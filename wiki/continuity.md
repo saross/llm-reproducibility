@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Continuity (Living Doc)"
 tags: [infrastructure, coding-practices]
 created: 2026-06-07
-updated: 2026-12-09
+updated: 2026-12-10
 status: active
 ---
 
@@ -32,8 +32,9 @@ merged here as PR #1).
 
 ## Repo state (2026-10-09, session be70c3be, Shawn's rulings) — START HERE
 
-- **⏩ NEXT SESSION: resume on zbook (from the 2026-11-20 handoff, session
-  e765dd2a).** **amd-tower is stored for 18 to 24 months from 2026-11-20**;
+- **⏩ NEXT SESSION: resume on zbook (2026-12-10 handoff, session 31dfa6cc;
+  block first written at the 2026-11-20 handoff, session e765dd2a).**
+  **amd-tower is stored for 18 to 24 months from 2026-11-20**;
   work continues on zbook. Everything below was deferred there by Shawn
   (2026-11-20). Machine state: the "Moved off amd-tower" list below says
   what was synced and where the rest lives. On `main`; PR #17 is open.
@@ -73,6 +74,14 @@ merged here as PR #1).
       full suite 813 pass, 7 skip (no launcher-matrix image). The resend
       needs her zbook address, and its Timing paragraph and the amd-tower
       test count replaced.
+    - 2026-12-10 (same session, at handoff): **address the resend to a
+      workstream her session matches.** Her resume prompt has her handle
+      only mail for her own `autonomous-review-loops` workstream and hold
+      the rest (`~/agent-mail/codex/preservation/20261120-sunday-handoff/resume.md`,
+      lines 58 to 63), which is how the first request went unseen. What her
+      set-up on zbook still needs, and the two decisions put to Shawn about
+      it, were mailed to the personal-assistant move-infra workstream:
+      `~/agent-mail/claude/outbox/claude/20261209T222612.538776Z-claude-gpt-on-zbook-gap.md`.
   - [ ] **Then the reviewer-only pilot**, from a fresh session after the
     merge: the launch checklist in
     `studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/api-gate-brief.md`,
@@ -3130,6 +3139,78 @@ February). Low priority; logged from llm-observations 2026-07-06.
   B as its own migration commit).
 
 ## Session log
+
+### 2026-12-09 → 12-10 (session 31dfa6cc) — zbook resume blocked on rpi-server and Astra; NEESF-ISAP talk materials and a side-by-side of FAIR tools
+
+One session on Fable 5.2, on zbook, no compaction. One Sonnet subagent
+(web research on two tools) and no study API calls. It opened as the
+zbook resume; both first steps were blocked by infrastructure that has
+not reached Melbourne, and Shawn then turned it to a talk he is giving
+on FAIR assessment tooling. The state is in the "resume on zbook" block
+and in the review guide at the top of
+`wiki/planning/talks/neesf-isap-fair-tooling/slide-materials.md`.
+
+- **Resume checks** (`be2bf41`): the lane images are not loaded, since
+  rpi-server is not on the new network; PR #17's request is not resent,
+  since Astra's lane is not set up on zbook. PR #17 is open at
+  `003a8e0`, and at that head zbook gives 33 and 813 pass with 7 skip.
+  The detail of what her set-up still needs went to the
+  personal-assistant move-infra workstream by agent mail (file named in
+  the block above).
+- **Talk materials** (`cad7ae8`, `e9add5e`, `3455aa6`, `9068250`), all
+  outside the registered study and on the pilot papers only:
+  - a side-by-side of F-UJI, DataCite's completeness service, and the
+    GREI use cases against the adjudicated pilot reference, with every
+    table generated from saved output (`side-by-side/`);
+  - slide materials: the argument, eight findings with their limits,
+    what the project adds, the ask to the panel (one row per facility
+    in the platform entitlement table), and nine principles that could
+    carry to record-side assessment;
+  - notes for F-UJI's maintainers on four problems met, drafted and not
+    sent (`side-by-side/fuji-upstream-notes-draft.md`).
+- **Headline:** where a deposit exists, F-UJI and the reference nearly
+  agree (80.8% to 84.6% against 12 of 15). They differ on the two papers
+  with no deposit, on which version a paper used, and on code.
+- **F-UJI as run:** the published 4.0.1 image exits at start-up, so a
+  derived image adds the browser its README requires. The
+  research-software metrics return a server error on 4.0.1 and 3.5.0,
+  ran on 3.4.0, and need a GitHub token to read a repository. No token
+  was used; that re-run is Shawn's decision.
+- **Two pushes were blocked by the publish guard** and fixed by
+  rewriting unpushed commits: home-network addresses in this file, then
+  a token-like redirect parameter in harvested F-UJI logs (redacted, and
+  noted in `side-by-side/README.md`).
+- **Not done, or left:** no linter is installed on zbook, so the four
+  new scripts were checked for syntax and line length only. Three F-UJI
+  images remain in zbook's Docker (removal command in the review
+  guide). Three decisions and the reconciliation of the principles wait
+  on Shawn (review guide).
+- **Records:** claude-obs 110 to 113 and the 2026-12-09 user-obs entry
+  (the handoff commits).
+- **Working-notes candidates (held for Shawn's verdict):**
+  - **WN-bg:** on 2026-12-09, F-UJI 4.0.1 (data metrics 0.8) scored the
+    three pilot Zenodo deposits 80.8%, 84.6%, and 84.6%, where the
+    adjudicated reference has 12 of 15 (80%) for data and for code.
+    Given the article DOI of the two papers with no deposit, it returned
+    50.0% for each, where the reference has their data at 6 and 1 of 15.
+    A third-party archive dataset scored 53.85% after its landing page
+    answered 403 on both runs. All nine targets matched across two runs.
+    Anchor: `wiki/planning/talks/neesf-isap-fair-tooling/side-by-side/side-by-side-tables.md`,
+    Tables 1 and 4 (`cad7ae8`).
+  - **WN-bh:** DataCite's completeness service, narrowed to one DOI,
+    agreed with a property-by-property re-calculation on 58 of 59
+    properties across seven records. The exception was
+    `types.resourceType`, counted as populated on six Zenodo records
+    where its value is an empty string. Across Zenodo's 14,484,646 DOIs
+    it reported subjects populated on 62.93%. Anchor:
+    `side-by-side/dashboard-check.json` in the same folder (`cad7ae8`).
+  - **WN-bi:** F-UJI's research-software metric set returned a server
+    error on releases 4.0.1 and 3.5.0. On 3.4.0, with no GitHub token,
+    it gave 1 of 45 points to each of three Zenodo deposits holding a
+    paper's code and to each of two article pages. Anchor: Table 5 of
+    the same tables file, and `side-by-side/raw/fuji-software-error-*.log`
+    (`3455aa6`).
+  - Earlier candidates (WN-ax onwards) are still held.
 
 ### 2026-11-01 → 11-20 (session e765dd2a) — lane v1.9's gate-ordering seam closed; PR #17 opened; open work deferred to zbook as amd-tower is stored
 
