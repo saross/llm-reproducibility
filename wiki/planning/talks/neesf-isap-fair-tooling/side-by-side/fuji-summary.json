@@ -1,0 +1,3471 @@
+{
+  "what": "F-UJI assessments of the objects in targets.json (see run-fuji.py docstring).",
+  "metric_version_requested": "metrics_v0.8",
+  "targets": [
+    {
+      "id": "crema-v1-0-0",
+      "paper": "crema-et-al-2024",
+      "identifier": "https://doi.org/10.5281/zenodo.10782943",
+      "kind": "deposit, scored version",
+      "note": "Zenodo v1.0.0, the version the study scores and reproduces (registry: scored_version)",
+      "runs": [
+        {
+          "file": "raw/fuji-crema-v1-0-0-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:19:09Z",
+          "resolved_url": "https://zenodo.org/records/10782943",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-crema-v1-0-0-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:22:37Z",
+          "resolved_url": "https://zenodo.org/records/10782943",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "crema-concept",
+      "paper": "crema-et-al-2024",
+      "identifier": "https://doi.org/10.5281/zenodo.10782942",
+      "kind": "deposit, concept DOI as cited",
+      "note": "The concept DOI the paper cites; it resolves to the latest version",
+      "runs": [
+        {
+          "file": "raw/fuji-crema-concept-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:19:43Z",
+          "resolved_url": "https://zenodo.org/records/10816946",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-crema-concept-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:23:06Z",
+          "resolved_url": "https://zenodo.org/records/10816946",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "herskind-v2",
+      "paper": "herskind-riede-2024",
+      "identifier": "https://doi.org/10.5281/zenodo.10801706",
+      "kind": "deposit, scored version",
+      "note": "Zenodo v2, the version the study scores (registry: scored_version)",
+      "runs": [
+        {
+          "file": "raw/fuji-herskind-v2-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:20:13Z",
+          "resolved_url": "https://zenodo.org/records/10801706",
+          "fair_percent": 80.77,
+          "fair_earned": 21.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 83.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 1.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-herskind-v2-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:23:39Z",
+          "resolved_url": "https://zenodo.org/records/10801706",
+          "fair_percent": 80.77,
+          "fair_earned": 21.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 83.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 1.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "herskind-v1-cited",
+      "paper": "herskind-riede-2024",
+      "identifier": "https://doi.org/10.5281/zenodo.10623550",
+      "kind": "deposit, version DOI as cited",
+      "note": "The version DOI given in the paper's code availability statement",
+      "runs": [
+        {
+          "file": "raw/fuji-herskind-v1-cited-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:20:37Z",
+          "resolved_url": "https://zenodo.org/records/10623550",
+          "fair_percent": 80.77,
+          "fair_earned": 21.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 83.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 1.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-herskind-v1-cited-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:24:02Z",
+          "resolved_url": "https://zenodo.org/records/10623550",
+          "fair_percent": 80.77,
+          "fair_earned": 21.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 83.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 1.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "marwick-v1-3",
+      "paper": "marwick-2025",
+      "identifier": "https://doi.org/10.5281/zenodo.15603267",
+      "kind": "deposit, scored version",
+      "note": "Zenodo v1.3, the version the study scores (registry: scored_version)",
+      "runs": [
+        {
+          "file": "raw/fuji-marwick-v1-3-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:21:00Z",
+          "resolved_url": "https://zenodo.org/records/15603267",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-marwick-v1-3-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:24:30Z",
+          "resolved_url": "https://zenodo.org/records/15603267",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "marwick-concept",
+      "paper": "marwick-2025",
+      "identifier": "https://doi.org/10.5281/zenodo.14897252",
+      "kind": "deposit, concept DOI as cited",
+      "note": "The concept DOI the paper cites; it resolves to the latest version",
+      "runs": [
+        {
+          "file": "raw/fuji-marwick-concept-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:21:26Z",
+          "resolved_url": "https://zenodo.org/records/15603267",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-marwick-concept-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:24:55Z",
+          "resolved_url": "https://zenodo.org/records/15603267",
+          "fair_percent": 84.62,
+          "fair_earned": 22.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 85.71,
+            "A": 85.71,
+            "I": 66.67,
+            "R": 100.0
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 1.0,
+            "F3": 1.0,
+            "F4": 2.0,
+            "A1": 2.0,
+            "A1.1": 2.0,
+            "A1.2": 2.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 2.0,
+            "R1": 2.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 2.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "dye-article",
+      "paper": "dye-et-al-2023",
+      "identifier": "https://doi.org/10.1016/j.jas.2023.105765",
+      "kind": "article DOI, no deposit exists",
+      "note": "Data and code are in the journal supplement and on a personal server; there is no deposit record to assess, so the article DOI is the only identifier available",
+      "runs": [
+        {
+          "file": "raw/fuji-dye-article-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:21:54Z",
+          "resolved_url": "https://linkinghub.elsevier.com/retrieve/pii/S0305440323000432",
+          "fair_percent": 50.0,
+          "fair_earned": 13.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 28.57,
+            "A": 42.86,
+            "I": 100.0,
+            "R": 33.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 0.0,
+            "F3": 0.0,
+            "F4": 0.0,
+            "A1": 1.0,
+            "A1.1": 1.0,
+            "A1.2": 1.0,
+            "I1": 2.0,
+            "I2": 2.0,
+            "I3": 2.0,
+            "R1": 0.0,
+            "R1.1": 0.0,
+            "R1.2": 1.0,
+            "R1.3": 1.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-dye-article-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:25:24Z",
+          "resolved_url": "https://linkinghub.elsevier.com/retrieve/pii/S0305440323000432",
+          "fair_percent": 50.0,
+          "fair_earned": 13.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 28.57,
+            "A": 42.86,
+            "I": 100.0,
+            "R": 33.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 0.0,
+            "F3": 0.0,
+            "F4": 0.0,
+            "A1": 1.0,
+            "A1.1": 1.0,
+            "A1.2": 1.0,
+            "I1": 2.0,
+            "I2": 2.0,
+            "I3": 2.0,
+            "R1": 0.0,
+            "R1.1": 0.0,
+            "R1.2": 1.0,
+            "R1.3": 1.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "dye-upstream-ads",
+      "paper": "dye-et-al-2023",
+      "identifier": "https://doi.org/10.5284/1018290",
+      "kind": "third-party upstream dataset",
+      "note": "Archaeology Data Service dataset the paper builds on; not one of the paper's own inputs (registry role: upstream)",
+      "runs": [
+        {
+          "file": "raw/fuji-dye-upstream-ads-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:22:10Z",
+          "resolved_url": "not defined",
+          "fair_percent": 53.85,
+          "fair_earned": 14.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 57.14,
+            "A": 57.14,
+            "I": 33.33,
+            "R": 66.67
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 2.0,
+            "F3": 0.0,
+            "F4": 0.0,
+            "A1": 2.0,
+            "A1.1": 1.0,
+            "A1.2": 1.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 0.0,
+            "R1": 1.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 1.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-dye-upstream-ads-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:25:41Z",
+          "resolved_url": "not defined",
+          "fair_percent": 53.85,
+          "fair_earned": 14.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 57.14,
+            "A": 57.14,
+            "I": 33.33,
+            "R": 66.67
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 2.0,
+            "F3": 0.0,
+            "F4": 0.0,
+            "A1": 2.0,
+            "A1.1": 1.0,
+            "A1.2": 1.0,
+            "I1": 2.0,
+            "I2": 0.0,
+            "I3": 0.0,
+            "R1": 1.0,
+            "R1.1": 1.0,
+            "R1.2": 1.0,
+            "R1.3": 1.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    },
+    {
+      "id": "key-article",
+      "paper": "key-et-al-2024",
+      "identifier": "https://doi.org/10.1016/j.jas.2023.105921",
+      "kind": "article DOI, no deposit exists",
+      "note": "Code is in the journal supplement; 10 of 13 required datasets are deposited nowhere; the article DOI is the only identifier available",
+      "runs": [
+        {
+          "file": "raw/fuji-key-article-run1.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:22:19Z",
+          "resolved_url": "https://linkinghub.elsevier.com/retrieve/pii/S0305440323002017",
+          "fair_percent": 50.0,
+          "fair_earned": 13.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 28.57,
+            "A": 42.86,
+            "I": 100.0,
+            "R": 33.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 0.0,
+            "F3": 0.0,
+            "F4": 0.0,
+            "A1": 1.0,
+            "A1.1": 1.0,
+            "A1.2": 1.0,
+            "I1": 2.0,
+            "I2": 2.0,
+            "I3": 2.0,
+            "R1": 0.0,
+            "R1.1": 0.0,
+            "R1.2": 1.0,
+            "R1.3": 1.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            }
+          ]
+        },
+        {
+          "file": "raw/fuji-key-article-run2.json",
+          "software_version": "4.0.1",
+          "metric_version": "0.8",
+          "metric_specification": "https://doi.org/10.5281/zenodo.15045911",
+          "started": "2026-12-09T12:25:51Z",
+          "resolved_url": "https://linkinghub.elsevier.com/retrieve/pii/S0305440323002017",
+          "fair_percent": 50.0,
+          "fair_earned": 13.0,
+          "fair_total": 26.0,
+          "letter_percent": {
+            "F": 28.57,
+            "A": 42.86,
+            "I": 100.0,
+            "R": 33.33
+          },
+          "principle_earned": {
+            "F1": 2.0,
+            "F2": 0.0,
+            "F3": 0.0,
+            "F4": 0.0,
+            "A1": 1.0,
+            "A1.1": 1.0,
+            "A1.2": 1.0,
+            "I1": 2.0,
+            "I2": 2.0,
+            "I3": 2.0,
+            "R1": 0.0,
+            "R1.1": 0.0,
+            "R1.2": 1.0,
+            "R1.3": 1.0
+          },
+          "principle_total": {
+            "F1": 2,
+            "F2": 2,
+            "F3": 1,
+            "F4": 2,
+            "A1": 3,
+            "A1.1": 2,
+            "A1.2": 2,
+            "I1": 2,
+            "I2": 2,
+            "I3": 2,
+            "R1": 2,
+            "R1.1": 1,
+            "R1.2": 1,
+            "R1.3": 2
+          },
+          "metrics": [
+            {
+              "id": "FsF-F1-01MD",
+              "name": "Metadata and data are assigned a globally unique identifier.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-F1-02MD",
+              "name": "Metadata and data are assigned a persistent identifier.",
+              "earned": 1.0,
+              "total": 1,
+              "maturity": 3,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F2-01M",
+              "name": "Metadata includes descriptive core elements (creator, title, data identifier, publisher, publication date, summary and keywords) to support data findability.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F3-01M",
+              "name": "Metadata includes the identifier of the data it describes.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-F4-01M",
+              "name": "Metadata is offered in such a way that it can be registered or indexed by search engines.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-01M",
+              "name": "Metadata contains access level and access conditions of the data.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-A1-02MD",
+              "name": "Metadata and data are retrievable by their identifier",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.1-01MD",
+              "name": "A standardized communication protocol is used to access metadata and data.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-A1.2-01MD",
+              "name": "Metadata and data are accessible through a standardized communication protocol which supports authentication.",
+              "earned": 1,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I1-01M",
+              "name": "Metadata is represented using a formal knowledge representation language.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I2-01M",
+              "name": "Metadata uses registered semantic resources",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-I3-01M",
+              "name": "Metadata includes qualified references between the data and its related entities.",
+              "earned": 2,
+              "total": 2,
+              "maturity": 3,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1-01M",
+              "name": "Metadata specifies the content of the data.",
+              "earned": 0,
+              "total": 2,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.1-01M",
+              "name": "Metadata includes license information under which data can be reused.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            },
+            {
+              "id": "FsF-R1.2-01M",
+              "name": "Metadata includes provenance information about data creation or generation.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 2,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-01M",
+              "name": "Metadata follows a standard recommended by the target research community of the data.",
+              "earned": 1,
+              "total": 1,
+              "maturity": 1,
+              "status": "pass"
+            },
+            {
+              "id": "FsF-R1.3-02D",
+              "name": "Data is available in a file format recommended by the target research community.",
+              "earned": 0,
+              "total": 1,
+              "maturity": 0,
+              "status": "fail"
+            }
+          ]
+        }
+      ],
+      "repeatable": true,
+      "metrics_differing_between_runs": []
+    }
+  ]
+}
