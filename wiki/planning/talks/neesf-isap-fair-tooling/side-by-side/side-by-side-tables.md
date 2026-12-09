@@ -60,7 +60,21 @@ F-UJI's figure is points earned of points available on its tests for that princi
 | dye-upstream-ads | https://doi.org/10.5284/1018290 | 53.85%, 53.85% | yes | none |
 | key-article | https://doi.org/10.1016/j.jas.2023.105921 | 50.00%, 50.00% | yes | none |
 
-## Table 5. The dashboard's own unit: whole repositories
+## Table 5. F-UJI's research-software metrics beside our code scores
+
+F-UJI release 3.4.0, metric set `metrics_v0.7_software` (45 points), two runs per target, no GitHub access token configured. Releases 4.0.1 and 3.5.0 return a server error for this metric set. Our code score is the adjudicated reference, of 15.
+
+| Paper | Object given to F-UJI | F-UJI research-software metrics | Metrics with any points | Ours: code |
+|---|---|---|---|---|
+| crema-et-al-2024 | deposit, scored version | 1 of 45 (2.2%) | FRSM-08-F4 (1 of 3) | 12 of 15 |
+| herskind-riede-2024 | deposit, scored version | 1 of 45 (2.2%) | FRSM-08-F4 (1 of 3) | 12 of 15 |
+| marwick-2025 | deposit, scored version | 1 of 45 (2.2%) | FRSM-08-F4 (1 of 3) | 12 of 15 |
+| dye-et-al-2023 | article DOI, no deposit exists | 1 of 45 (2.2%) | FRSM-08-F4 (1 of 3) | 8 of 15 |
+| key-et-al-2024 | article DOI, no deposit exists | 1 of 45 (2.2%) | FRSM-08-F4 (1 of 3) | 8 of 15 |
+| crema-et-al-2024 | development repository, assessed without the GitHub interface | 0 of 45 (0.0%) | none | n/a (we score the deposit) |
+| crema-et-al-2024 | development repository, assessed through the GitHub interface, no access token | no assessment: server error (HTTP 500) | n/a | n/a (we score the deposit) |
+
+## Table 6. The dashboard's own unit: whole repositories
 
 Share of each repository account's DOIs in which the property is populated, from the DataCite completeness service.
 

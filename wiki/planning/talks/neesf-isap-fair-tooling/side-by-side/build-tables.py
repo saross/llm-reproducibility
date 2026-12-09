@@ -10,7 +10,8 @@ registered open-science-compliance study.
 Every number in `side-by-side-tables.md` is written by this script from files, so
 that no figure in the talk is typed by hand:
 
-* `fuji-summary.json`       F-UJI assessments (run-fuji.py)
+* `fuji-summary.json`       F-UJI assessments, data metrics (run-fuji.py)
+* `fuji-software-summary.json`  F-UJI assessments, research-software metrics
 * `dashboard-check.json`    DataCite completeness service output (dashboard-check.py)
 * `datacite-measures.json`  our re-calculation of the GREI use cases (datacite-measures.py)
 * the study's adjudicated pilot reference scores, read from
@@ -200,8 +201,39 @@ def main() -> None:
                      f"{'yes' if entry['repeatable'] else 'no'} | {differing} |")
     lines.append("")
 
-    # --- Table 5: repository-level context ------------------------------------------------
-    lines += ["## Table 5. The dashboard's own unit: whole repositories", "",
+    # --- Table 5: research-software metrics ------------------------------------------------
+    software_path = HERE / "fuji-software-summary.json"
+    if software_path.exists():
+        software = load("fuji-software-summary.json")["targets"]
+        lines += ["## Table 5. F-UJI's research-software metrics beside our code scores", "",
+                  "F-UJI release 3.4.0, metric set `metrics_v0.7_software` (45 points), two runs "
+                  "per target, no GitHub access token configured. Releases 4.0.1 and 3.5.0 "
+                  "return a server error for this metric set. Our code score is the adjudicated "
+                  "reference, of 15.", "",
+                  "| Paper | Object given to F-UJI | F-UJI research-software metrics | "
+                  "Metrics with any points | Ours: code |", "|---|---|---|---|---|"]
+        for entry in software:
+            completed = [run for run in entry["runs"] if not run["failed"]]
+            if completed:
+                run = completed[0]
+                percents = sorted({r["fair_percent"] for r in completed})
+                score = (f"{run['fair_earned']:g} of {run['fair_total']:g} ("
+                         + " / ".join(f"{p:.1f}%" for p in percents) + ")")
+                earned = ", ".join(f"{m['id']} ({m['earned']:g} of {m['total']:g})"
+                                   for m in run["metrics"] if m["earned"]) or "none"
+            else:
+                statuses = sorted({str(r["http_status"]) for r in entry["runs"]})
+                score = "no assessment: server error (HTTP " + ", ".join(statuses) + ")"
+                earned = "n/a"
+            if entry["id"] in HEADLINE_TARGET.values():
+                ours = f"{sum(reference_scores(entry['paper'])['code_fair'].values())} of 15"
+            else:
+                ours = "n/a (we score the deposit)"
+            lines.append(f"| {entry['paper']} | {entry['kind']} | {score} | {earned} | {ours} |")
+        lines.append("")
+
+    # --- Table 6: repository-level context ------------------------------------------------
+    lines += ["## Table 6. The dashboard's own unit: whole repositories", "",
               "Share of each repository account's DOIs in which the property is populated, "
               "from the DataCite completeness service.", ""]
     accounts = list(dashboard["repositories"].items())

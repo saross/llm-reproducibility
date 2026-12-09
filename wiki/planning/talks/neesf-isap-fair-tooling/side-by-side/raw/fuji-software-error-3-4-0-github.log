@@ -1,0 +1,14 @@
+F-UJI 3.4.0, research-software metrics, use_github true, no GitHub token configured.
+Excerpt of the server log for the request that returned HTTP 500 (2026-12-09).
+Lines from F-UJI's own code and the GitHub client only; framework frames omitted.
+
+Traceback (most recent call last):
+  File "/usr/src/app/fuji_server/controllers/fair_object_controller.py", line 91, in assess_by_id
+    ft.harvest_github()
+  File "/usr/src/app/fuji_server/controllers/fair_check.py", line 403, in harvest_github
+    github_harvester.harvest()
+  File "/usr/src/app/fuji_server/harvester/github_harvester.py", line 120, in harvest
+  File "/usr/local/lib/python3.11/site-packages/github/PaginatedList.py", line 226, in totalCount
+  File "/usr/local/lib/python3.11/site-packages/github/Requester.py", line 586, in requestJsonAndCheck
+  File "/usr/local/lib/python3.11/site-packages/github/Requester.py", line 744, in __check
+github.GithubException.GithubException: 401 {"message": "Requires authentication", "documentation_url": "https://docs.github.com/rest", "status": "401"}

@@ -6,7 +6,8 @@
       "paper": "crema-et-al-2024",
       "identifier": "https://doi.org/10.5281/zenodo.10782943",
       "kind": "deposit, scored version",
-      "note": "Zenodo v1.0.0, the version the study scores and reproduces (registry: scored_version)"
+      "note": "Zenodo v1.0.0, the version the study scores and reproduces (registry: scored_version)",
+      "software": true
     },
     {
       "id": "crema-concept",
@@ -20,7 +21,8 @@
       "paper": "herskind-riede-2024",
       "identifier": "https://doi.org/10.5281/zenodo.10801706",
       "kind": "deposit, scored version",
-      "note": "Zenodo v2, the version the study scores (registry: scored_version)"
+      "note": "Zenodo v2, the version the study scores (registry: scored_version)",
+      "software": true
     },
     {
       "id": "herskind-v1-cited",
@@ -34,7 +36,8 @@
       "paper": "marwick-2025",
       "identifier": "https://doi.org/10.5281/zenodo.15603267",
       "kind": "deposit, scored version",
-      "note": "Zenodo v1.3, the version the study scores (registry: scored_version)"
+      "note": "Zenodo v1.3, the version the study scores (registry: scored_version)",
+      "software": true
     },
     {
       "id": "marwick-concept",
@@ -48,7 +51,8 @@
       "paper": "dye-et-al-2023",
       "identifier": "https://doi.org/10.1016/j.jas.2023.105765",
       "kind": "article DOI, no deposit exists",
-      "note": "Data and code are in the journal supplement and on a personal server; there is no deposit record to assess, so the article DOI is the only identifier available"
+      "note": "Data and code are in the journal supplement and on a personal server; there is no deposit record to assess, so the article DOI is the only identifier available",
+      "software": true
     },
     {
       "id": "dye-upstream-ads",
@@ -62,7 +66,27 @@
       "paper": "key-et-al-2024",
       "identifier": "https://doi.org/10.1016/j.jas.2023.105921",
       "kind": "article DOI, no deposit exists",
-      "note": "Code is in the journal supplement; 10 of 13 required datasets are deposited nowhere; the article DOI is the only identifier available"
+      "note": "Code is in the journal supplement; 10 of 13 required datasets are deposited nowhere; the article DOI is the only identifier available",
+      "software": true
+    }
+  ],
+  "software_note": "Targets flagged \"software\": true also receive F-UJI's research-software metrics: the three scored deposits (each holds the paper's code as well as its data) and the two article DOIs (code in the journal supplement; no other identifier exists). The software_only_targets are code repositories that are not deposits.",
+  "software_only_targets": [
+    {
+      "id": "crema-github-no-api",
+      "paper": "crema-et-al-2024",
+      "identifier": "https://github.com/ercrema/diffusionCurve",
+      "kind": "development repository, assessed without the GitHub interface",
+      "use_github": false,
+      "note": "The GitHub repository the Zenodo deposit archives (registry role: mirror)"
+    },
+    {
+      "id": "crema-github-api",
+      "paper": "crema-et-al-2024",
+      "identifier": "https://github.com/ercrema/diffusionCurve",
+      "kind": "development repository, assessed through the GitHub interface, no access token",
+      "use_github": true,
+      "note": "Same repository with F-UJI's GitHub harvesting switched on and no token configured"
     }
   ]
 }
