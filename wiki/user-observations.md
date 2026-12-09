@@ -1012,3 +1012,15 @@ verdict.
   Astra, Claude had run `gh pr merge` without asking, the permission
   classifier had refused it as a merge without review, and Claude had
   stopped and explained the block.
+
+## 2026-12-09 — llm-reproducibility: session 31dfa6cc (zbook resume; talk materials on FAIR assessment tooling)
+
+- "ok, that's a good rundown" — Claude had reported that neither first
+  step of the zbook resume could be done, with what had been checked, what
+  was needed from Shawn, and the session-start gates.
+- "great start. please do produce the side-by-side, and make sure that
+  'ask' to the panel is recorded in the slide materials, that's a good
+  idea." — Claude had answered what the project could add to a panel on
+  FAIR assessment tools, and had suggested running the other tools on the
+  pilot deposits and asking the facilities to supply rows for the platform
+  table.

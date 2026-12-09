@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Claude Observations"
 tags: [human-ai-collaboration, llm-craft]
 created: 2026-07-03
-updated: 2026-11-20
+updated: 2026-12-10
 status: seed
 ---
 
@@ -2159,3 +2159,86 @@ against the steps that follow it, not just the state before it.
 **How to apply.** Before excluding an item from a backup because another
 copy exists, list the planned operations that touch that copy (prunes,
 cleanups, moves), and include the item unless none can remove it.
+
+## claude-obs 110 — 2026-12-10 (self-critique): the publish guard stopped two of my pushes to a public repository
+
+**Pattern.** Twice in one session a push to this repository was blocked.
+First I wrote the home network's addresses into the continuity note while
+recording why a server could not be reached. Later I committed raw output
+from a third-party tool whose debug log held a token-like parameter from a
+publisher's redirect. Both times the guard refused the push and I rewrote
+the unpushed commits. I had run neither check myself before committing,
+and I learned that the repository was public from the guard's message.
+
+**Lesson.** In a public repository two kinds of text need a look before
+they are committed: anything describing Shawn's machines or network, and
+anything a tool harvested from the web. The guard is the last check and
+should not be the first.
+
+**How to apply.** Before the first commit of a session, check whether the
+repository is public (`gh repo view --json visibility`). If it is,
+describe infrastructure by role and leave addresses and ports to the
+private network reference, and scan harvested output for token-like
+strings and addresses before staging it. A blocked push is fixed in the
+commit; the guard's override is for a person.
+
+## claude-obs 111 — 2026-12-10 (self-critique): I framed the comparison before I ran it
+
+**Pattern.** Asked what this project could add to a panel on FAIR
+assessment tools, I answered with a pitch that set our approach against
+the record-side tools, and offered a side-by-side as an extra. When Shawn
+asked for it and the tools were run, F-UJI scored the three deposits
+80.8% to 84.6%, where our reference has 80%. The differences that held
+were narrower than the pitch: papers with no deposit, the version
+question, and code. The materials had to be reframed around
+near-agreement.
+
+**Lesson.** A claim about how another tool behaves on our objects is a
+hypothesis until the tool has been run on them. The run was free and took
+under an hour, and I had the means when I wrote the first answer.
+
+**How to apply.** When positioning this project against another tool, run
+that tool on the same objects before writing the positioning. If that
+cannot be done yet, label the positioning as untested and say which run
+would test it. Lead with the measured table.
+
+## claude-obs 112 — 2026-12-10: an overnight instruction met a credential, and stopping short was the right reading
+
+**Pattern.** Shawn asked for F-UJI's research-software metrics to be run
+and said he would review in the morning. The run turned out to need a
+GitHub access token placed in a third-party container, and his own token
+was available on the machine. I ran everything that worked without it,
+saved the failures as results, and left the token run as a numbered
+decision with its cost and its benefit. He delegates overnight with one
+line and does not restate the boundaries, so the work depends on my
+holding them.
+
+**Lesson.** "Go ahead and run X" authorises the run. It does not
+authorise the credentials the run turns out to need. Overnight, the
+useful product is the finished part and a decision he can answer in a
+word.
+
+**How to apply.** When unattended work reaches a step that needs a
+credential, a payment, or a message under Shawn's name, finish what does
+not need it, record exactly what failed and why, and put the step to him
+as a numbered decision with a recommendation and what is given up.
+
+## claude-obs 113 — 2026-12-10: a relayed side-agent note improved the method as well as the labels
+
+**Pattern.** Mid-run, Shawn passed on a side agent's note: two of the
+three tools report per repository, so per-deposit figures would be our
+own re-calculation and should be labelled so, or compared at repository
+level. Acting on it, I looked for the tool's own output at the level of
+one record and found that DataCite's service accepts a query filter. That
+replaced a re-calculation with the service's own figures, and gave a
+check on mine (58 of 59 properties agreed).
+
+**Lesson.** A caution about attribution is also a prompt to look for the
+authoritative source. Shawn uses side agents as a second reader during
+long runs and passes their notes on without ceremony; they carry the
+weight of his own steering.
+
+**How to apply.** When a figure about someone else's tool is going into
+material other people will see, first try to get it from the tool itself.
+If that fails, label it as ours in every table header where it appears,
+and say what the tool reports natively.
