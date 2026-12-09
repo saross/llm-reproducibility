@@ -37,6 +37,14 @@ merged here as PR #1).
   work continues on zbook. Everything below was deferred there by Shawn
   (2026-11-20). Machine state: the "Moved off amd-tower" list below says
   what was synced and where the rest lives. On `main`; PR #17 is open.
+  - [ ] **NEESF-ISAP talk on FAIR assessment tooling (opened 2026-12-09,
+    session 31dfa6cc).** Slide materials, and a side-by-side of F-UJI, the
+    DataCite completeness service, and the GREI use cases against the pilot
+    reference, are in `wiki/planning/talks/neesf-isap-fair-tooling/`. It
+    sits outside the registered study and uses the pilot papers only. Open
+    items are the checklist in `slide-materials.md` section 10, among them
+    reconciling its carried-over principles with the answer Shawn is
+    getting from the agent that built the Research Data Australia rubric.
   - [ ] **PR #17, Astra's review (deferred, Shawn 2026-11-20).**
     https://github.com/saross/llm-reproducibility/pull/17, branch
     `fix/review-only-independence`, head `003a8e0` (lane v1.9: the
