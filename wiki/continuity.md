@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Continuity (Living Doc)"
 tags: [infrastructure, coding-practices]
 created: 2026-06-07
-updated: 2026-11-20
+updated: 2026-12-09
 status: active
 ---
 
@@ -50,6 +50,17 @@ merged here as PR #1).
     move-infra workstream's Sunday resume), send it again by whatever mail
     path exists there, or have Shawn paste it; say it is a resend. Merge
     only after her approval and on Shawn's word.
+    - 2026-12-09 (session 31dfa6cc, zbook): **not resent; Astra's lane is
+      not on zbook yet.** No `~/gpt-hub`, no admitted clone at
+      `~/worktrees/llm-reproducibility/sol-repro-entry`, and her newest
+      mail in `~/agent-mail/codex/outbox/claude/` dates from 2026-11-20,
+      before the move. Codex itself is installed here (`codex --version`:
+      0.172.0), without her hub. PR #17 is unchanged (`gh pr view 17`): open
+      at `003a8e0`, mergeable and clean against `main`, no reviews. At that
+      head on zbook, `tests/test_review_only_mode.py` gives 33 pass and the
+      full suite 813 pass, 7 skip (no launcher-matrix image). The resend
+      needs her zbook address, and its Timing paragraph and the amd-tower
+      test count replaced.
   - [ ] **Then the reviewer-only pilot**, from a fresh session after the
     merge: the launch checklist in
     `studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/api-gate-brief.md`,
@@ -103,6 +114,15 @@ merged here as PR #1).
     `gunzip -c <archive> | docker load`, and compare every tag's ID
     with `manifest.txt`. At least attempt 04's image (the pilot) and
     `llmr-launcher-matrix:4.3.2` (seven tests skip without it).
+    - 2026-12-09 (session 31dfa6cc, zbook): **not loaded; rpi-server is
+      not on the Melbourne network.** Space no longer limits it (`df -h /`:
+      75 GB free, 92% used). The `rpi-server` SSH alias still points at
+      the old network and has no route, `rpi-server.local` does not
+      resolve, and no host on the new network answers on its SSH port
+      (addresses are in the network reference). Neither image is on zbook:
+      attempt 04's is `sha256:d333d728...` (`attempt-04/environment.md`
+      line 23), and zbook's `herskind-riede:local` is a different image.
+      Load once rpi-server is powered and unlocked here.
   - **amd-tower's workflow transcripts are on zbook as a tarball**:
     `~/scratch/llmr-runs/amd-tower-claude-projects/llmr-claude-projects-amd-tower-20261119T2259Z.tar.gz`
     (and on rpi-server under
