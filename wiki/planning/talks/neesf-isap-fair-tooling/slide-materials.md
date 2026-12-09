@@ -8,6 +8,48 @@ status: draft
 
 # NEESF-ISAP talk on FAIR assessment tooling — slide materials
 
+## Review guide for Shawn
+
+Written 2026-12-09, after the overnight run of F-UJI's research-software metrics.
+
+**Read first (about five minutes).**
+
+- Section 4.1 and findings 1, 2, and 8 in section 4.2. The result is more modest
+  than the pitch we started with: where a deposit exists, F-UJI and our reference
+  nearly agree. Check that section 2 now says what you want the talk to say.
+- Section 7, the ask to the panel. Check the wording, and whether the second,
+  smaller ask should stay.
+- Section 8, the principles. It is a draft waiting on the other agent's answer.
+
+**Decisions needed.**
+
+1. **Send the side-by-side to the other three presenters before the session?**
+   Recommended: yes. It reports on their tools, and they can correct a misuse
+   before it is on a slide. You give up some time and the chance to present it
+   fresh.
+2. **Tell F-UJI's maintainers about the four problems we met?** Recommended: yes,
+   before the talk. The text is drafted in
+   `side-by-side/fuji-upstream-notes-draft.md` and has not been sent. Posting it
+   needs your approval of the wording. You give up a few minutes.
+3. **Re-run F-UJI's research-software metrics with a GitHub access token?**
+   Recommended: only if code will feature in the talk. It needs a token with no
+   permissions, created by you, placed in the local container. It would produce a
+   figure for one development repository and still nothing for code held in a
+   deposit or a supplement (finding 8). Skipping it costs that one figure.
+4. **Confirm the two tool identifications** in section 1.
+
+**Optional reading.** `side-by-side/README.md` for the method and its limits, and
+`side-by-side/side-by-side-tables.md` for every table.
+
+**Left on zbook.** Three F-UJI container images, about 2.5 GB in all, kept in case
+a re-run is wanted. No container is running. To remove them:
+
+```bash
+docker rmi fuji-talk:4.0.1-playwright \
+    ghcr.io/pangaea-data-publisher/fuji:4.0.1 \
+    ghcr.io/pangaea-data-publisher/fuji:3.4.0
+```
+
 ## 1. Purpose and status
 
 Source material for Shawn's presentation to the National Earth and Environmental
@@ -67,7 +109,9 @@ method and its limits are in `side-by-side/README.md`.
 | Key et al. 2024 | article DOI, no deposit exists | 50.0% (13 of 26) | no DataCite record | no DataCite record | 1 of 15 | 8 of 15 |
 
 F-UJI's percentage is weighted points out of 26. Ours counts 15 binary criteria
-and comes from the human-adjudicated reference. The two are not on one scale.
+and comes from the human-adjudicated reference. The two are not on one scale. The
+F-UJI column uses its data metrics. Its research-software metrics gave no usable
+counterpart to our code column (finding 8).
 
 ### 4.2 What the comparison shows
 
@@ -119,6 +163,16 @@ and comes from the human-adjudicated reference. The two are not on one scale.
 7. **F-UJI repeated itself exactly.** Each of the nine targets was assessed
    twice, and every metric matched. What a rule-based tool leaves open is
    agreement with a careful human reading, which is what a reference set tests.
+8. **F-UJI's research-software metrics gave no usable counterpart to our code
+   scores.** The metric set is marked "draft" by its authors. Releases 4.0.1 and
+   3.5.0 return a server error for it, so release 3.4.0 was used. Its tests read
+   a code repository through GitHub and need an access token to do that, and
+   none was configured. Without it, each Zenodo deposit holding a paper's code
+   earned 1 of 45 points, for having a persistent metadata record, and each
+   article page earned the same. Our reference scores that code at 12 of 15 in
+   the three deposits and 8 of 15 in the two supplements. In this run the tool
+   read nothing from inside a deposit, so code that is archived, versioned, and
+   licensed scored the same as no code at all (generated Table 5).
 
 ### 4.3 Which version did the tool assess?
 
@@ -138,9 +192,10 @@ and comes from the human-adjudicated reference. The two are not on one scale.
   one DOI. The dashboard itself reports per repository.
 - The GREI figures are **our re-calculation using their property lists**. The
   notebook reports whole repositories and was not run.
-- F-UJI was run with its default data metrics. Its separate metric set for
-  research software was not run, so there is no F-UJI figure to set beside our
-  code scores.
+- The F-UJI percentages use its data metrics on release 4.0.1. Its
+  research-software metrics ran only on release 3.4.0 and without GitHub access,
+  so those figures describe a limit of the tool run and say nothing about the
+  papers' code.
 - Our scores are the human-adjudicated reference. The selected machine
   configuration agreed with that reference on 0.929 of items.
 - Giving F-UJI an article DOI is outside its intended use. It was the only
@@ -215,8 +270,10 @@ All paths in this section are relative to `studies/open-science-compliance/`.
 - **Dependence.** Our harvested evidence comes from the same registries the other
   tools read (DataCite, Zenodo, Crossref, GitHub).
 - **Question asked.** None of the record-side tools claims to measure
-  reproducibility, and the GREI notebook describes its figures as completeness
-  against a recommendation and not as a measure of quality.
+  reproducibility. The GREI notebook's own text says its results "measure
+  completeness with respect to a known recommendation" and "should not be
+  construed as a measure of metadata quality" (read from the notebook file on
+  2026-12-09).
 
 ## 7. The ask to the panel
 
@@ -319,8 +376,9 @@ with this list.*
 1. Four tools, four questions (the table in section 3).
 2. The side-by-side (section 4.1), with its limits (section 4.4) on the slide.
 3. Where a deposit exists we mostly agree (section 4.2, findings 1 and 3).
-4. What a record cannot show, namely what was never deposited and which version
-   was used (findings 2 and 4, with the examples in section 5, point 1).
+4. What a record cannot show, namely what was never deposited, which version was
+   used, and code as a thing of its own (findings 2, 4, and 8, with the examples
+   in section 5, point 1).
 5. Presence is not substance (section 5, point 2, and findings 5 and 6).
 6. Testing the assessor (section 5, point 3, and finding 7).
 7. Do the scores predict reuse? (section 5, point 4).
@@ -332,13 +390,15 @@ with this list.*
 
 - [ ] The two tool identifications in section 1.
 - [ ] The talk's date and length.
-- [ ] The statement in section 6 that the GREI notebook describes its figures as
-  completeness and not quality. It comes from a research agent's reading of the
-  notebook on 2026-12-09 and has not been checked a second time.
+- [x] 2026-12-09 The statement in section 6 about the GREI notebook, checked
+  against the notebook file itself and now quoted.
+- [x] 2026-12-09 F-UJI's research-software metrics run as far as they go without
+  a GitHub access token (finding 8).
 - [ ] Whether to send the side-by-side to the presenters of the other three tools
-  before the session, since it reports on their tools. Shawn's decision.
-- [ ] Whether to run F-UJI's research-software metrics so that our code scores
-  have a counterpart.
+  before the session (review guide, decision 1).
+- [ ] Whether to send the notes for F-UJI's maintainers (review guide, decision 2).
+- [ ] Whether to re-run the research-software metrics with a GitHub access token
+  (review guide, decision 3).
 - [ ] Reconcile section 8 with the answer from the agent that built the Research
   Data Australia rubric.
 
@@ -361,7 +421,9 @@ Project files, relative to `studies/open-science-compliance/`:
 External:
 
 - F-UJI: <https://github.com/pangaea-data-publisher/fuji>; Devaraju and Huber
-  2021, doi:10.1016/j.patter.2021.100370
+  2021, doi:10.1016/j.patter.2021.100370. Data metrics 0.8,
+  doi:10.5281/zenodo.15045911. Research-software metrics as cited by release
+  3.4.0, doi:10.5281/zenodo.6461229
 - DataCite Metadata Dashboard: <https://metadata.datacite.org>; documentation at
   <https://support.datacite.org/docs/datacite-metadata-dashboard>; source at
   <https://github.com/datacite/puli> and <https://github.com/datacite/pekingese>
