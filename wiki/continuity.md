@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Continuity (Living Doc)"
 tags: [infrastructure, coding-practices]
 created: 2026-06-07
-updated: 2026-12-10
+updated: 2026-12-16
 status: active
 ---
 
@@ -50,6 +50,12 @@ merged here as PR #1).
     carried-over principles still need reconciling with the answer Shawn
     is getting from the agent that built the Research Data Australia
     rubric.
+    - 2026-12-16: the notes for F-UJI's maintainers are now four GitHub
+      issues in F-UJI's own template, rechecked against its `master` and
+      issue list, **not posted** (`side-by-side/fuji-upstream-notes-draft.md`).
+      Settle them before sharing the folder, which mentions them. One
+      claim corrected: a response does say `resolved_url` "not defined"
+      when the landing page was not read, outside the score summary.
   - [ ] **PR #17, Astra's review (deferred, Shawn 2026-11-20).**
     https://github.com/saross/llm-reproducibility/pull/17, branch
     `fix/review-only-independence`, head `003a8e0` (lane v1.9: the
@@ -82,6 +88,15 @@ merged here as PR #1).
       set-up on zbook still needs, and the two decisions put to Shawn about
       it, were mailed to the personal-assistant move-infra workstream:
       `~/agent-mail/claude/outbox/claude/20261209T222612.538776Z-claude-gpt-on-zbook-gap.md`.
+    - 2026-12-16 (zbook): **still not resent.** No `~/gpt-hub`, no
+      admitted clone, no mail from her since 2026-11-20; PR #17 open at
+      `003a8e0`, no reviews. With the launcher image loaded, the full
+      suite at that head gives 788 passed and none skipped (41 subtests
+      reported separately), and `tests/test_review_only_mode.py` 33. Use
+      these in the resend: 788 is the number of tests collected, and the
+      earlier 813 and 820 seem to count subtests as well. A second
+      checkout needs a `venv` link, since two tests call
+      `venv/bin/python`.
   - [ ] **Then the reviewer-only pilot**, from a fresh session after the
     merge: the launch checklist in
     `studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/api-gate-brief.md`,
@@ -127,7 +142,7 @@ merged here as PR #1).
     final sync's results are in this session's log entry. Astra's own
     runtime and agent mail move with the personal-assistant move-infra
     workstream, not this project.
-  - [ ] **On zbook, first: load the lane's Docker images** (needs
+  - [x] 2026-12-16 **On zbook, first: load the lane's Docker images** (needs
     space: zbook's root was 99% full at handoff; Shawn is pruning its
     Docker). From rpi-server's
     `/opt/encrypted/workspace/llm-reproducibility-docker-images/`, check
@@ -144,6 +159,11 @@ merged here as PR #1).
       attempt 04's is `sha256:d333d728...` (`attempt-04/environment.md`
       line 23), and zbook's `herskind-riede:local` is a different image.
       Load once rpi-server is powered and unlocked here.
+    - 2026-12-16 (zbook): **loaded.** rpi-server is on the Melbourne
+      network and unlocked. The archive's sha256 matched `README.md`, and
+      all nine tags' IDs match `manifest.txt` (the Marwick probe was
+      already here). The seven launcher-matrix tests now run; the full
+      suite on `main` gives 781 passed, none skipped.
   - **amd-tower's workflow transcripts are on zbook as a tarball**:
     `~/scratch/llmr-runs/amd-tower-claude-projects/llmr-claude-projects-amd-tower-20261119T2259Z.tar.gz`
     (and on rpi-server under
