@@ -37,8 +37,8 @@ Repository Ecosystem Initiative. A DOI is a Digital Object Identifier.
   article DOIs, its `key=` parameter is replaced with `key=REDACTED`. No score
   or other field is affected. The three `.log` files are excerpts of F-UJI's
   server log for requests that ended in a server error.
-- `fuji-upstream-notes-draft.md`: three problems met while running F-UJI,
-  written up in case Shawn wants to tell its maintainers. Not sent.
+- `fuji-upstream-notes-draft.md`: four problems met while running F-UJI, drafted
+  as issues for its maintainers. Not posted.
 
 ## Method notes and limits
 
@@ -76,8 +76,9 @@ article DOI describes the article's registry metadata.
 answered F-UJI's request with HTTP 403 on both runs. F-UJI then assessed that
 dataset from registry metadata alone and logged "Metadata checks probably
 unreliable: landing page URL could not be determined". The warning is in the
-debug log of `raw/fuji-dye-upstream-ads-run1.json`, and the overall score does
-not carry it.
+debug log of `raw/fuji-dye-upstream-ads-run1.json`, and the score summary does not
+carry it. The same response gives `resolved_url` as "not defined", where the other
+eight objects have an address.
 
 **DataCite service.** The dashboard reports per account. Narrowing its service to
 one DOI with `query=doi:"<doi>"` is our use of it. The service and our

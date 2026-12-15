@@ -2,7 +2,7 @@
 title: "NEESF-ISAP talk on FAIR assessment tooling — slide materials"
 tags: [talks, fair, planning]
 created: 2026-12-09
-updated: 2026-12-09
+updated: 2026-12-16
 status: draft
 ---
 
@@ -28,9 +28,11 @@ Written 2026-12-09, after the overnight run of F-UJI's research-software metrics
    before it is on a slide. You give up some time and the chance to present it
    fresh.
 2. **Tell F-UJI's maintainers about the four problems we met?** Recommended: yes,
-   before the talk. The text is drafted in
-   `side-by-side/fuji-upstream-notes-draft.md` and has not been sent. Posting it
-   needs your approval of the wording. You give up a few minutes.
+   before the talk, and before decision 1's sharing, since the shared folder
+   mentions them. `side-by-side/fuji-upstream-notes-draft.md` holds four GitHub
+   issues in F-UJI's own template, rechecked against its current source on
+   2026-12-16 and not posted. Posting needs your approval of the wording. You
+   give up a few minutes.
 3. **Re-run F-UJI's research-software metrics with a GitHub access token?**
    Recommended: only if code will feature in the talk. It needs a token with no
    permissions, created by you, placed in the local container. It would produce a
@@ -150,11 +152,13 @@ counterpart to our code column (finding 8).
    F-UJI gives it full marks for descriptive metadata and 53.8% overall, barely
    above the article pages. The archive's landing page refused F-UJI's request
    on both runs, so the tests that need the landing page scored zero. F-UJI's
-   log says "Metadata checks probably unreliable", and the score carries no such
-   flag. On our re-calculation of the GREI concepts this record also has the
-   fewest present (19 of 56, against 24 to 31 for the Zenodo records), because
-   it has no related identifiers and few identifier schemes. That recommendation
-   is written for generalist repositories, which this archive is not.
+   log says "Metadata checks probably unreliable", and the summary that holds
+   the score carries no such flag. The one other sign is a field elsewhere in
+   the response that gives the resolved address as "not defined". On our
+   re-calculation of the GREI concepts this record also has the fewest present
+   (19 of 56, against 24 to 31 for the Zenodo records), because it has no
+   related identifiers and few identifier schemes. That recommendation is
+   written for generalist repositories, which this archive is not.
 6. **"Populated" is not always "informative".** DataCite's service counts
    `resourceType` as populated on the six Zenodo records where its value is an
    empty string. That was the only difference from our own re-calculation
