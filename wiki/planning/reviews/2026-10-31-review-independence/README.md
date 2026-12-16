@@ -7,6 +7,13 @@ e765dd2a on amd-tower for the gate-ordering seam and the pre-launch scan.
 The change is described in `wiki/planning/reproduction-gate-1-3-design.md`,
 "Independence of a re-review".
 
+**Update (2026-12-16, session ed45c5ae): the request went unseen, and a
+resend is prepared.** `astra-review-request-resend.md` is the same request
+with a new header, timing, and test counts, addressed to the workstream
+Astra's session matches. Not sent; it waits for Shawn's go-ahead. To send:
+set `Date`, and copy it to `~/agent-mail/claude/outbox/codex/` under a
+timestamped name.
+
 **Status (2026-11-20, session e765dd2a): PR #17 opened and the review
 request sent.** Shawn approved the PR text on 2026-11-20; it was opened
 as https://github.com/saross/llm-reproducibility/pull/17 (head `003a8e0`)
