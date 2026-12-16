@@ -32,30 +32,50 @@ merged here as PR #1).
 
 ## Repo state (2026-10-09, session be70c3be, Shawn's rulings) — START HERE
 
-- **⏩ NEXT SESSION: resume on zbook (2026-12-10 handoff, session 31dfa6cc;
-  block first written at the 2026-11-20 handoff, session e765dd2a).**
-  **amd-tower is stored for 18 to 24 months from 2026-11-20**;
-  work continues on zbook. Everything below was deferred there by Shawn
-  (2026-11-20). Machine state: the "Moved off amd-tower" list below says
-  what was synced and where the rest lives. On `main`; PR #17 is open.
-  - [ ] **NEESF-ISAP talk on FAIR assessment tooling (opened 2026-12-09,
-    session 31dfa6cc).** Slide materials, and a side-by-side of F-UJI, the
-    DataCite completeness service, and the GREI use cases against the pilot
-    reference, are in `wiki/planning/talks/neesf-isap-fair-tooling/`. It
-    sits outside the registered study and uses the pilot papers only.
-    Start at the review guide at the top of `slide-materials.md`: three
-    decisions wait on Shawn (sharing the comparison with the other
-    presenters, the drafted notes for F-UJI's maintainers, and a re-run of
-    its research-software metrics with a GitHub token). Section 8's
-    carried-over principles still need reconciling with the answer Shawn
-    is getting from the agent that built the Research Data Australia
-    rubric.
-    - 2026-12-16: the notes for F-UJI's maintainers are now four GitHub
-      issues in F-UJI's own template, rechecked against its `master` and
-      issue list, **not posted** (`side-by-side/fuji-upstream-notes-draft.md`).
-      Settle them before sharing the folder, which mentions them. One
-      claim corrected: a response does say `resolved_url` "not defined"
-      when the landing page was not read, outside the score summary.
+- **⏩ NEXT SESSION: back to the project, at gate 1.3.2 (2026-12-16
+  handoff, session ed45c5ae; block first written at the 2026-11-20
+  handoff, session e765dd2a).** The talk is done. Shawn, 2026-12-16:
+  "when we return next time, we'll go back to working on the actual
+  project". **Where it was left (2026-11-20):** the reproduction lane's
+  gate 1.3.2. Its fix for re-reviews (PR #17) waits on Astra's review, a
+  paid reviewer-only pilot waits on the merge, and the long-term planner
+  fix comes after that. Both things that blocked zbook on 10 December
+  have cleared: the lane images are loaded, and Astra's set-up runs here.
+  **In order:**
+  1. **Send Astra the prepared resend** for PR #17, with Shawn's go-ahead
+     (he asked for it to be held on 2026-12-16 while she was being set
+     up). Text, updated and addressed to the workstream her session
+     matches:
+     `wiki/planning/reviews/2026-10-31-review-independence/astra-review-request-resend.md`.
+  2. While she reviews: the operational follow-ups below, and Shawn's
+     decision on blinded references in the planner's definition.
+  3. After her approval and Shawn's word: merge PR #17, then the
+     reviewer-only pilot from a fresh session.
+
+  **amd-tower is stored for 18 to 24 months from 2026-11-20**; work
+  continues on zbook. Machine state: the "Moved off amd-tower" list below
+  says what was synced and where the rest lives.
+  - ⚠ **Run one test suite at a time.** On 2026-12-16 the pre-commit hook
+    reported a failing suite while another full run was going in the
+    background; the suite passed alone straight after (781), and so did
+    the commit. The clash was not diagnosed.
+  - [x] 2026-12-16 **NEESF-ISAP talk on FAIR assessment tooling (opened
+    2026-12-09, session 31dfa6cc).** Done (Shawn, 2026-12-16: "the
+    presentation is done"). Materials and the side-by-side stay in
+    `wiki/planning/talks/neesf-isap-fair-tooling/`; they sit outside the
+    registered study and use the pilot papers only.
+    - **The slide deck is on zbook only and deliberately not in git:**
+      `wiki/planning/talks/neesf-isap-fair-tooling/deck/` holds ARDC
+      template artwork and contact details, and this repository is
+      public. It is listed in zbook's `.git/info/exclude`, so
+      `git status` does not show it. Where it should live is put to
+      Shawn at this handoff.
+    - [ ] **Deferred by Shawn (2026-12-16):** posting the four F-UJI
+      issues (`side-by-side/fuji-upstream-notes-draft.md`, rechecked
+      against its `master` and issue list that day; he has not read them
+      yet), and re-running F-UJI's research-software metrics with a
+      GitHub token. Three F-UJI images (about 2.5 GB) stay in zbook's
+      Docker for that; the removal command is in the review guide.
   - [ ] **PR #17, Astra's review (deferred, Shawn 2026-11-20).**
     https://github.com/saross/llm-reproducibility/pull/17, branch
     `fix/review-only-independence`, head `003a8e0` (lane v1.9: the
@@ -88,21 +108,24 @@ merged here as PR #1).
       set-up on zbook still needs, and the two decisions put to Shawn about
       it, were mailed to the personal-assistant move-infra workstream:
       `~/agent-mail/claude/outbox/claude/20261209T222612.538776Z-claude-gpt-on-zbook-gap.md`.
-    - 2026-12-16 (zbook): **still not resent.** No `~/gpt-hub`, no
-      admitted clone, no mail from her since 2026-11-20; PR #17 open at
-      `003a8e0`, no reviews. With the launcher image loaded, the full
+    - 2026-12-16 (zbook): **her set-up now runs here; resend prepared, not
+      sent.** She reported the installed session and its mail route working
+      at 12:43 (`~/agent-mail/codex/outbox/claude/20261216T014330.223990Z-codex-zbook-attended-acceptance.md`).
+      Her admitted clone for this repository does not exist on zbook yet
+      (`~/worktrees/llm-reproducibility/` is absent). PR #17 is open at
+      `003a8e0`, mergeable and clean, no reviews. With the launcher image loaded, the full
       suite at that head gives 788 passed and none skipped (41 subtests
-      reported separately), and `tests/test_review_only_mode.py` 33. Use
-      these in the resend: 788 is the number of tests collected, and the
-      earlier 813 and 820 seem to count subtests as well. A second
+      reported separately), and `tests/test_review_only_mode.py` 33. 788 is
+      the number of tests collected; the earlier 813 and 820 seem to count
+      subtests as well. A second
       checkout needs a `venv` link, since two tests call
       `venv/bin/python`.
   - [ ] **Then the reviewer-only pilot**, from a fresh session after the
     merge: the launch checklist in
     `studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/api-gate-brief.md`,
-    a pre-run review, and the API gate ($3.50 to $5.50). Needs attempt 04's
-    image on zbook (`docker image inspect llmr-herskind-riede-2024-attempt-04`;
-    if absent, load it from the rpi-server archive below). Post-run order is
+    a pre-run review, and the API gate ($3.50 to $5.50). Attempt 04's
+    image is on zbook (loaded 2026-12-16, its ID checked against
+    `manifest.txt`). Post-run order is
     now audit, then the authoritative gate. Expect to re-rule about 15
     carried issues plus the new review's.
   - [ ] **The long-term planner fix, under Astra's conditions** (her reply
@@ -123,8 +146,8 @@ merged here as PR #1).
   - [ ] **Operational follow-ups**, each on a branch + PR: the launch word
     rule, the args-builder guard, the cost and time watcher, the one-turn
     cost lag, and Bash write detection for planners and reviewers.
-  - [ ] Working-notes candidates WN-ax to WN-bc await Shawn's verdict
-    (session log).
+  - [ ] Working-notes candidates await Shawn's verdict (session log):
+    WN-ax to WN-bc, WN-be to WN-bi, and WN-bj.
   - **Open question, not yet asked:** is re-ruling every carried issue
     worth its cost in routine production re-reviews, or only when a review
     is replaced for cause?
@@ -3159,6 +3182,50 @@ February). Low priority; logged from llm-observations 2026-07-06.
   B as its own migration commit).
 
 ## Session log
+
+### 2026-12-16 (session ed45c5ae) — lane images loaded on zbook; the NEESF-ISAP talk built and closed
+
+One session on Fable 5.2, on zbook, no compaction, no subagents, and no
+paid API calls. It opened as the zbook resume and turned to the talk,
+which was the same day. The state is in the "back to the project" block.
+
+- **Lane images** (`c472127`): rpi-server reached the new network, so the
+  load deferred since 2026-11-20 is done. The archive's checksum and all
+  nine image IDs match. The seven launcher-matrix tests now run: 781 pass
+  on `main` and 788 at PR #17's head, none skipped.
+- **F-UJI notes** (`63fbd2e`): recast as four issues in its own template
+  and rechecked. One claim of ours was wrong and is corrected in the
+  notes, finding 5, and the side-by-side README: a response does show
+  that a landing page was not read, outside the score summary. Not
+  posted; Shawn deferred them.
+- **The talk:** an 11-slide Quarto deck with speaker notes, built to
+  Shawn's outline in the ARDC template, a PDF for sharing, and two Gmail
+  drafts, neither sent by Claude. The audit chart is redrawn from Alex
+  Byrnes's MIT-licensed data. The deck is not in git (block above).
+- **How the pilot reference scores should be described:** Claude scored
+  the papers, then Shawn adjudicated all 150 items and changed 39
+  (`manifest.yaml`, `pilot_fair_assessments_v2`). "Human-adjudicated"
+  alone led a side agent to read them as scores made by people, so the
+  slides say "AI-scored, then checked and corrected by a human".
+- **The Research Data Australia rubric's answer arrived.** It took design
+  choices, and no text or code, from this project's FAIR instrument. That
+  rubric is ARDC work and stays there; section 8 of the slide materials is
+  closed without a rewrite.
+- **Astra's set-up on zbook** was finished the same day by the
+  personal-assistant workstream. The PR #17 resend is prepared and waits
+  for Shawn's go-ahead.
+- **Working-notes candidate (held for Shawn's verdict):**
+  - **WN-bj:** at paper level, the selected configuration's own scores
+    (majority of three runs) are within two points of the adjudicated
+    reference on all ten totals, and equal on six. Reference, then AI, of
+    15: Crema data 12 and 12, code 12 and 12; Herskind and Riede 12 and
+    12, 12 and 13; Marwick 12 and 12, 12 and 13; Dye 6 and 8, 8 and 8;
+    Key 1 and 0, 8 and 8. Totals can agree where items do not, so this
+    does not replace the per-item figure. Anchors, under
+    `studies/open-science-compliance/outputs/validation/`:
+    `opus-5-5-arms-2026-10/arm-opus-5-5-medium/run-1` to `run-3`, and
+    `e8-v2-rederivation/reference/`.
+  - Earlier candidates (WN-ax onwards) are still held.
 
 ### 2026-12-09 → 12-10 (session 31dfa6cc) — zbook resume blocked on rpi-server and Astra; NEESF-ISAP talk materials and a side-by-side of FAIR tools
 

@@ -3,10 +3,22 @@ title: "NEESF-ISAP talk on FAIR assessment tooling — slide materials"
 tags: [talks, fair, planning]
 created: 2026-12-09
 updated: 2026-12-16
-status: draft
+status: done
 ---
 
 # NEESF-ISAP talk on FAIR assessment tooling — slide materials
+
+**Closed 2026-12-16, the day of the talk.** This file is the source material; the
+slides themselves are not in this repository. What was settled that day:
+
+- Decision 2 (F-UJI's maintainers) and decision 3 (the token re-run) are deferred
+  by Shawn. Decision 1 (sharing beforehand) lapsed with the talk.
+- Section 8 stays as drafted. The answer about the Research Data Australia rubric
+  arrived: it took design choices, and no text or code, from this project's FAIR
+  instrument. Everything that depends on reading a paper stayed behind.
+- "Our" scores in section 4 are Claude's pilot scores after Shawn adjudicated all
+  150 items and changed 39 (`manifest.yaml`, `pilot_fair_assessments_v2`). The
+  slides labelled them "AI-scored, then checked and corrected by a human".
 
 ## Review guide for Shawn
 
@@ -393,7 +405,7 @@ with this list.*
 ## 10. To confirm before the talk
 
 - [ ] The two tool identifications in section 1.
-- [ ] The talk's date and length.
+- [x] 2026-12-16 The talk's date and length: 16 December 2026, 10 minutes.
 - [x] 2026-12-09 The statement in section 6 about the GREI notebook, checked
   against the notebook file itself and now quoted.
 - [x] 2026-12-09 F-UJI's research-software metrics run as far as they go without
@@ -403,8 +415,8 @@ with this list.*
 - [ ] Whether to send the notes for F-UJI's maintainers (review guide, decision 2).
 - [ ] Whether to re-run the research-software metrics with a GitHub access token
   (review guide, decision 3).
-- [ ] Reconcile section 8 with the answer from the agent that built the Research
-  Data Australia rubric.
+- [x] 2026-12-16 Reconcile section 8 with the answer from the agent that built the
+  Research Data Australia rubric: closed without a rewrite (note at the top).
 
 ## 11. Sources
 
