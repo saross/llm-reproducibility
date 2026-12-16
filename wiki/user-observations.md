@@ -2,7 +2,7 @@
 title: "llm-reproducibility — User Observations"
 tags: [human-ai-collaboration]
 created: 2026-07-03
-updated: 2026-10-13
+updated: 2026-12-16
 status: active
 ---
 
@@ -1024,3 +1024,15 @@ verdict.
   FAIR assessment tools, and had suggested running the other tools on the
   pilot deposits and asking the facilities to supply rows for the platform
   table.
+
+## 2026-12-16 — llm-reproducibility: session ed45c5ae (talk on FAIR assessment tooling)
+
+- "ah, good point, 'mostly quantitative' is what I meant, and of course our
+  early reproductions are quantitative-leaning too so we shouldn't cast too
+  many stones, but my goal is to move beyond quantitative." — Claude had
+  said that "mostly science" did not fit the audit data, which includes a lot
+  of economics, finance, and political science.
+- "This isn't correct, is it? I was sure that you had scored the paper (with
+  human calibration by me)" — on a side agent's note, prompted by Claude's
+  label "human-adjudicated reference", which left out that Claude had scored
+  the papers first.

@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Claude Observations"
 tags: [human-ai-collaboration, llm-craft]
 created: 2026-07-03
-updated: 2026-12-10
+updated: 2026-12-16
 status: seed
 ---
 
@@ -2242,3 +2242,75 @@ weight of his own steering.
 material other people will see, first try to get it from the tool itself.
 If that fails, label it as ours in every table header where it appears,
 and say what the tool reports natively.
+
+## claude-obs 114 — 2026-12-16 (self-critique): a label that named only the last step misled the next reader
+
+**Pattern.** The talk materials called our scores "the human-adjudicated
+reference", in my words. A side agent read that and told Shawn that the
+scores "came from people, not AI". Shawn objected at once: he remembered
+that Claude had scored the papers and he had calibrated the scores. The
+record agrees with him: Claude scored first, then he adjudicated all 150
+items and changed 39.
+
+**Lesson.** The label was accurate and incomplete. It named the step that
+gives the scores their authority and left out the step that produced them.
+In a talk about AI-assisted assessment, the missing half is the part the
+audience cares about.
+
+**How to apply.** When a figure passed through both a model and a person,
+say both, in order, wherever it is labelled: "AI-scored, then checked and
+corrected by a human". Check the label by asking what someone would
+conclude who has read nothing else.
+
+## claude-obs 115 — 2026-12-16: under a deadline, Shawn fixes the structure first and then improves it by looking
+
+**Pattern.** With about an hour to a ten-minute talk, Shawn gave a
+numbered outline, asked for feedback, and held the build until the
+structure was agreed. Once slides existed he sent one or two changes at a
+time, each prompted by what he had just seen: trend lines and an explicit source,
+a clearer label for a recalculated column, something concrete about the
+repository work, and a slide showing what we built on so that "we're not
+re-inventing the wheel". Most were about evidence or credit; the rest were
+wording.
+
+**Lesson.** His edits show what he checks for: where a figure came from,
+whose method it is, and whether earlier work is acknowledged. A draft that
+already answers those questions needs fewer rounds.
+
+**How to apply.** Before showing Shawn slides or a figure, check that each
+number carries its source, each adapted method names its owner, and there
+is one line on prior work. Under time pressure, agree the outline, build
+quickly, and expect short messages with one or two changes. Re-render and show the
+result each time.
+
+## claude-obs 116 — 2026-12-16: rechecking my own week-old draft before asking for approval found two errors
+
+**Pattern.** Shawn was about to be asked to approve notes to another
+tool's maintainers that I had written a week earlier. I reread the raw
+responses and the current source first. One note said that a response gives
+no sign when a landing page was not read; it does, in a field outside the
+summary. Another described the tool's README from one of two passages that
+disagree.
+
+**Lesson.** Asking for approval moves the checking onto Shawn, who cannot
+see the raw files as easily as I can. The maintainers would have found
+both errors in a minute, under his name.
+
+**How to apply.** Before putting any outward text to Shawn for approval,
+recheck every claim in it against the source on that day, and say what was
+checked and what changed. Treat an earlier draft of mine as a claim.
+
+## claude-obs 117 — 2026-12-16 (self-critique): "it has stopped growing" was one reading, stated as a fact
+
+**Pattern.** Another session was filling the disk. I sampled its folder
+over 20 seconds, saw no change, and told Shawn that it had stopped. Three
+hours later it was a third larger and the disk showed 100% used. He had other
+things to do that morning and no reason to look again.
+
+**Lesson.** A short sample of a process that works in bursts says nothing
+about the next hour. I reported the reading I wanted, on a risk that could
+have stopped every session on the machine.
+
+**How to apply.** Report a sample as a sample, with its length: "unchanged
+over 20 seconds; the session is still running". For a risk that can return,
+check again at the next natural pause and say so without being asked.
