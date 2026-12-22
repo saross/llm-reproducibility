@@ -6789,10 +6789,15 @@ def role_identity(run_audit: dict, role: str) -> dict:
 
 def review_identity(reviewer: dict) -> str:
     """The identity a review-only review's issues are bound to: the
-    reviewer's run, workflow run, and agent (Astra's review of PR #15, F2)."""
+    reviewer's run, workflow run, and agent (Astra's review of PR #15, F2),
+    and its accepted payload's digest, so that a review whose content changed
+    under the same agent is another review (the full review's F4,
+    2026-12-22). An audit with no digest cannot say which content was ruled
+    on: it binds to a null digest, apart from every review that has one."""
     return json_digest({"run_id": reviewer.get("run_id"),
                         "workflow_run": reviewer.get("workflow_run"),
-                        "agent_id": reviewer.get("agent_id")})
+                        "agent_id": reviewer.get("agent_id"),
+                        "payload_sha256": reviewer.get("payload_sha256")})
 
 
 def replacing_review(run_audit: dict | None) -> str | None:
@@ -6822,9 +6827,9 @@ def review_bound(issues: list | None, run_audit: dict | None) -> list[dict]:
     are (F2): no earlier ruling applies, each issue is ruled again on the
     new review, and the earlier rulings stay in the rulings file as history
     (Shawn, 2026-10-31). Binding is idempotent, so the new review's own
-    issues keep their fingerprints, and a re-audit of the same run keeps
-    the rulings made on it. An execute-mode run audit binds nothing, so its
-    rulings stand as before.
+    issues keep their fingerprints, and a re-audit of the same run that
+    accepts the same review keeps the rulings made on it. An execute-mode run
+    audit binds nothing, so its rulings stand as before.
 
     Args:
         issues: Issue records, from any of the attempt's records.
@@ -7681,9 +7686,10 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
             are derived again from its payload, so they keep their
             fingerprints and rulings. The reviewer's issues, and the review
             run's launch message, are bound to the review's identity (its
-            run, workflow run, and agent), so a fresh reviewer never meets
-            an earlier reviewer's rulings, while a re-audit of the same run
-            keeps its own (Astra's review of PR #15, F2). The identity sits
+            run, workflow run, agent, and payload digest), so a fresh
+            reviewer never meets an earlier reviewer's rulings, while a
+            re-audit of the same run and review keeps its own (Astra's
+            review of PR #15, F2). The identity sits
             under its own key, ``review_identity``, beside the issue's
             content digests: the verdict flag's ``review`` digest of the
             dimensions and verdict challenge must still change its

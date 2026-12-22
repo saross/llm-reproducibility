@@ -568,7 +568,9 @@ class ReviewOnlyTests(unittest.TestCase):
         """Astra's re-check of F2 at ac0d99c: the review identity overwrote the
         verdict flag's content digest, so a review that stopped supporting the
         executor's verdict kept its ruling on re-audit. The identity has its
-        own key; the content still moves the fingerprint."""
+        own key, and the content's digest still moves under its own. Since the
+        identity covers the payload too, the verdict flag is one of all the
+        issues that wait for a ruling."""
         payload = new_review(self.locked)
         staged = self.stage("wf_review-1")
         first = self.audit("wf_review-1", payload, staged=staged)
@@ -583,10 +585,11 @@ class ReviewOnlyTests(unittest.TestCase):
         changed["verdict_challenge"]["reviewer_supports_verdict"] = False
         again = self.audit("wf_review-1", changed, staged=staged)
         after = next(i for i in again["issues"] if i["id"] == "review:qualified")
+        self.assertNotEqual(after["files"]["review"], verdict["files"]["review"])
         self.assertNotEqual(after["fingerprint"], verdict["fingerprint"])
         self.assertIsNone(lane.ruling_for(after, rulings))
-        self.assertTrue(any("review:qualified" in r for r in
-                            lane.run_audit_reasons(self.dir, {}, rulings, None)))
+        self.assertIn(f"{len(again['issues'])} unruled run-audit issue(s)",
+                      " | ".join(lane.run_audit_reasons(self.dir, {}, rulings, None)))
 
     def test_the_staged_copy_must_be_unchanged_and_the_one_reviewed(self):
         """F3: a staged copy changed after staging, a reviewer handed another
@@ -852,6 +855,54 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual(unruled(), set())
         self.audit("wf_review-2", new_review(self.locked), "rev-2")
         self.assertEqual(unruled(), set(lane.attempt_issues(self.dir, report)))
+
+    def test_a_changed_review_in_the_same_run_keeps_no_ruling(self):
+        """The full review's F4: under one run, workflow run, and agent, a
+        review whose provenance finding changed kept 17 of attempt 04's 18
+        rulings, 4 of them discharged obligations, and the gate report's
+        binding. The identity covers the accepted payload, so every issue
+        waits for a ruling on the new content, and the gate must run again.
+        An identical re-audit still keeps every ruling."""
+        payload = new_review(self.locked)
+        staged = self.stage("wf_review-1")
+        self.audit("wf_review-1", payload, staged=staged)
+        report = self.authoritative_gate()
+        self.rule_unruled()
+
+        def ruled() -> set[str]:
+            rulings = lane.load_rulings(self.dir)
+            return {i["id"] for i in lane.attempt_issues(self.dir, report).values()
+                    if lane.ruling_for(i, rulings) is not None}
+        everything = set(lane.attempt_issues(self.dir, report))
+        self.assertEqual(ruled(), everything)
+        self.audit("wf_review-1", json.loads(json.dumps(payload)), staged=staged)
+        self.assertEqual(ruled(), everything)
+        self.assertEqual(report["review_binding"], lane.replacing_review(
+            lane.read_record(self.dir, lane.RUN_AUDIT_FILE)))
+        # A finding that raises no issue of its own.
+        changed = json.loads(json.dumps(payload))
+        changed["dimensions"]["provenance"]["findings"] = ["the wrapper was not checked"]
+        self.audit("wf_review-1", changed, staged=staged)
+        self.assertEqual(ruled(), set())
+        self.assertNotEqual(report["review_binding"], lane.replacing_review(
+            lane.read_record(self.dir, lane.RUN_AUDIT_FILE)))
+
+    def test_an_audit_without_the_payload_digest_inherits_no_ruling(self):
+        """An audit that never recorded the reviewer's payload digest cannot
+        say which review its rulings were made on, so it binds its issues
+        apart from any review that can, the same way each time it is read.
+        An execute-mode audit binds nothing, with the digest or without."""
+        audit = self.audit("wf_review-1", new_review(self.locked))
+        bare = json.loads(json.dumps(audit))
+        del bare["roles"]["reviewer"]["payload_sha256"]
+        self.assertIsNotNone(lane.replacing_review(bare))
+        self.assertNotEqual(lane.replacing_review(bare), lane.replacing_review(audit))
+        self.assertEqual(lane.replacing_review(bare),
+                         lane.replacing_review(json.loads(json.dumps(bare))))
+        execute = lane.read_record(ATTEMPT_04, lane.RUN_AUDIT_FILE)
+        self.assertIsNone(lane.replacing_review(execute))
+        del execute["roles"]["reviewer"]["payload_sha256"]
+        self.assertIsNone(lane.replacing_review(execute))
 
     def test_binding_is_idempotent_for_the_reviews_own_issues(self):
         """The new review's issues were bound to its identity when audited
