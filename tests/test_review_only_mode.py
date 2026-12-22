@@ -809,6 +809,47 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertTrue(lane.shows_rulings(
             self.dir, json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))))
 
+    def test_the_source_digest_is_of_the_report_that_was_staged(self):
+        """The digest was taken after the copy, so a gate run finishing in
+        between left a record of a report the reviewer's was not made from."""
+        source = self.dir / lane.GATE_FILE
+        before = json.loads(source.read_text(encoding="utf-8"))
+        digest, real = lane.sha256_file(source), lane.write_json
+
+        def gate_runs_again(path: Path, payload: dict) -> None:
+            source.write_text(json.dumps({**before, "checked_at": "later"}), encoding="utf-8")
+            real(path, payload)
+        with mock.patch.object(lane, "write_json", gate_runs_again):
+            result = lane.stage_review(self.dir, self.root / "review")
+        self.assertNotEqual(lane.sha256_file(source), digest)
+        self.assertEqual(result["gate_report_source_sha256"], digest)
+        staged = json.loads((self.root / "review" / lane.GATE_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(staged["checked_at"], before["checked_at"])
+
+    def test_a_report_made_from_another_plan_or_manifest_is_not_staged(self):
+        """Staging reads the attempt's own plan and authors'-code manifest,
+        so a report checked with ``--plan`` or ``--code-manifest`` elsewhere
+        would give the reviewer coverage of neither. The report records both
+        digests; an older one that lacks them is staged as before."""
+        source = self.dir / lane.GATE_FILE
+        report = json.loads(source.read_text(encoding="utf-8"))
+        code = report["code_integrity"]
+        for n, (other, name) in enumerate((
+                ({"plan_sha256": "0" * 64}, lane.PLAN_FILE),
+                ({"code_integrity": {**code, "manifest_sha256": "0" * 64}},
+                 lane.CODE_MANIFEST_FILE),
+                ({"plan_sha256": None, "code_integrity": {**code, "manifest_sha256": None}},
+                 None))):
+            with self.subTest(name=name):
+                source.write_text(json.dumps({**report, **other}), encoding="utf-8")
+                copy = self.root / f"review-{n}"
+                if name is None:
+                    self.assertTrue(lane.stage_review(self.dir, copy)["gate_report_sha256"])
+                    continue
+                with self.assertRaisesRegex(lane.LaneError, f"another {name}"):
+                    lane.stage_review(self.dir, copy)
+                self.assertFalse((copy / lane.GATE_FILE).exists())
+
     def test_the_unruled_coverage_is_the_gates_own_without_rulings(self):
         """The recomputation equals check-attempt's admitted coverage on the
         same attempt with no rulings file, so the staged report is what the

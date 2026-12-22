@@ -7519,7 +7519,8 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
     copied gate report's admitted coverage is computed with no rulings
     (``unruled_coverage``), and its ``review_binding`` cleared, as a first
     reviewer meets it, since the rulings the attempt holds follow the
-    review being replaced (v1.9).
+    review being replaced (v1.9). The attempt's report is read once, and is
+    itself never written into the copy.
 
     Returns:
         The state copied (``artefact_state_sha256``, as check-attempt
@@ -7531,7 +7532,8 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
     Raises:
         LaneError: when the attempt has symlink problems or no gate report,
             the copy would sit inside the attempt, the destination is not
-            empty, or the copy's state differs.
+            empty, the copy's state differs, or the gate report records
+            another plan or authors'-code manifest than the attempt's.
     """
     files, problems = walk_tree(target_dir)
     if problems:
@@ -7543,11 +7545,17 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
         raise LaneError("the review copy cannot sit inside the attempt")
     if review_dir.exists() and any(review_dir.iterdir()):
         raise LaneError(f"{display_path(review_dir)} is not empty: stage into a fresh folder")
+    source = (target_dir / GATE_FILE).read_bytes()
+    try:
+        report = json.loads(source)
+    except ValueError as exc:
+        raise LaneError(f"{GATE_FILE} does not parse, so it cannot be staged: {exc}") from exc
     copied, withheld = [], []
     for path in files:
         rel = path.relative_to(target_dir).as_posix()
-        if rel in POST_REVIEW_FILES and rel != GATE_FILE:
-            withheld.append(rel)
+        if rel in POST_REVIEW_FILES:
+            if rel != GATE_FILE:
+                withheld.append(rel)
             continue
         dest = review_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -7557,23 +7565,30 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
     if artefact_state(review_dir) != state:
         raise LaneError("the review copy's state differs from the attempt's: the attempt "
                         "changed while it was copied; stage again into a fresh folder")
-    # The gate report sits outside the reviewed state, so rewriting the
+    # The coverage below is computed from the copy's plan and manifest, so a
+    # report checked against others (``--plan``, ``--code-manifest``) is
+    # refused. One that records no digest cannot be told apart.
+    for name, recorded in ((PLAN_FILE, report.get("plan_sha256")),
+                           (CODE_MANIFEST_FILE,
+                            (report.get("code_integrity") or {}).get("manifest_sha256"))):
+        if recorded and file_digests(review_dir, name)[name] != recorded:
+            raise LaneError(f"{GATE_FILE} was made from another {name} than the attempt's: "
+                            f"re-run check-attempt with the attempt's own, then stage again "
+                            f"into a fresh folder")
+    # The gate report sits outside the reviewed state, so writing the
     # copy's leaves the state as checked above.
-    try:
-        report = json.loads((review_dir / GATE_FILE).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise LaneError(f"{GATE_FILE} does not parse, so it cannot be staged: {exc}") from exc
-    report["coverage_admitted"] = unruled_coverage(target_dir, report)
+    report["coverage_admitted"] = unruled_coverage(review_dir, report)
     # A first reviewer's report is bound to no review. The binding is an
     # identity digest with no review content, so the audit does not refuse
     # it; it is cleared so that the copy is exactly a first reviewer's.
     report["review_binding"] = None
     write_json(review_dir / GATE_FILE, report)
+    copied.append(GATE_FILE)
     return {"attempt_dir": display_path(target_dir), "review_dir": str(review_dir),
             "artefact_state_sha256": state, "files_copied": len(copied),
             "withheld": sorted(withheld),
             "gate_report_sha256": sha256_file(review_dir / GATE_FILE),
-            "gate_report_source_sha256": sha256_file(target_dir / GATE_FILE),
+            "gate_report_source_sha256": hashlib.sha256(source).hexdigest(),
             "staged_copy_sha256": json_digest(copy_inventory(review_dir))}
 
 
