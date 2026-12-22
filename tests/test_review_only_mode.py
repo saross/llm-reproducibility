@@ -55,6 +55,8 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -118,6 +120,48 @@ def new_review(locked: list[str], summary: str = "T02's comparison rests on one 
                 {"target_id": t, "as_planned": "yes", "aspects": [], "departure": None,
                  "outcome_affected": "no", "after_published_value": "no", "evidence": []}
                 for t in locked]}
+
+
+def run_node(script: str) -> subprocess.CompletedProcess:
+    """Run a script under node, or skip the test where there is none."""
+    if shutil.which("node") is None:
+        raise unittest.SkipTest("node not installed")
+    # Through stdin: real args, schemas included, outgrow one argument.
+    return subprocess.run(["node", "-"], input=script, capture_output=True, text=True,
+                          timeout=60)
+
+
+def run_workflow(args: dict, staged: bool = True) -> dict:
+    """Run the review workflow under node with stub agents; returns its
+    result and the prompt each phase was given."""
+    body = WORKFLOW.read_text(encoding="utf-8").replace("export const meta", "const meta")
+    gate = {"slug": SLUG, "exit_code": 0, "verdict": "pass", "report_path": "r",
+            "errors": [], "warnings": [], "flags": [], "staged": staged,
+            "artefact_state_sha256": "s" * 64 if staged else ""}
+    review = {"status": "OK", "overall": "QUALIFIED", "paper_slug": SLUG}
+    out = run_node(f"""
+const args = {json.dumps(args)};
+const calls = [];
+const log = () => {{}};
+async function agent(prompt, opts) {{
+  calls.push({{phase: opts.phase, agentType: opts.agentType, prompt}});
+  return opts.phase === 'Gate' ? {json.dumps(gate)} : {json.dumps(review)};
+}}
+async function pipeline(items, ...stages) {{
+  return Promise.all(items.map(async item => {{
+    let value = await stages[0](item);
+    for (const stage of stages.slice(1)) value = await stage(value, item);
+    return value;
+  }}));
+}}
+(async () => {{
+  const result = await (async () => {{ {body} }})();
+  process.stdout.write(JSON.stringify({{result, calls}}));
+}})().catch(e => {{ process.stderr.write(String(e)); process.exit(1); }});
+""")
+    if out.returncode != 0:
+        raise AssertionError(out.stderr)
+    return json.loads(out.stdout)
 
 
 @unittest.skipUnless((ATTEMPT_04 / lane.RUN_AUDIT_FILE).is_file(),
@@ -796,24 +840,39 @@ class ReviewOnlyTests(unittest.TestCase):
         """A side agent's note on F3: deleting the scratch copy after the first
         audit must not undo the result; a re-audit of the same run keeps that
         run's verification of the same record. Another run, a changed record,
-        or a copy present but changed do not."""
+        or a copy present but changed do not. Each of those starts from the
+        verified audit, since every audit overwrites the one it reads."""
         staged = self.stage("wf_review-1")
         first = self.audit("wf_review-1", new_review(self.locked), staged=staged)
         self.assertTrue(first["staging"]["verified"])
+        record = self.dir / lane.RUN_AUDIT_FILE
+        verified = record.read_bytes()
+        stray = Path(staged["review_dir"]) / "stray.txt"
+        stray.write_text("added later", encoding="utf-8")
+        changed = self.audit("wf_review-1", new_review(self.locked), staged=staged)
+        self.assertFalse(changed["staging"]["verified"])
+        self.assertIn("added stray.txt", changed["staging"]["problems"][0])
+        record.write_bytes(verified)
         shutil.rmtree(staged["review_dir"])
         again = self.audit("wf_review-1", new_review(self.locked), staged=staged)
         self.assertTrue(again["staging"]["verified"])
         self.assertEqual(again["staging"]["verified_at"], first["staging"]["verified_at"])
         self.assertFalse(any("staged copy" in r
                              for r in lane.run_audit_reasons(self.dir, {}, [], None)))
-        moved = {**staged, "gate_report_sha256": "0" * 64}
-        self.assertFalse(self.audit("wf_review-1", new_review(self.locked),
-                                    staged=moved)["staging"]["verified"])
+        for key in ("gate_report_sha256", "staged_copy_sha256"):
+            record.write_bytes(verified)
+            moved = self.audit("wf_review-1", new_review(self.locked),
+                               staged={**staged, key: "0" * 64})
+            self.assertEqual(moved["staging"]["problems"], [lane.STAGED_COPY_GONE], key)
+        record.write_bytes(verified)
         other = self.audit("wf_review-2", new_review(self.locked), "rev-2", staged=staged)
         self.assertEqual(other["staging"]["problems"], [lane.STAGED_COPY_GONE])
 
     def test_staging_is_read_only_from_a_successful_stage_review(self):
-        """F3: a failed stage-review never falls back to a check-attempt digest."""
+        """F3: a failed stage-review never falls back to a check-attempt digest.
+        The failed call, and a command that only prints a record, both carry a
+        complete one here, so that nothing but the failure, or the command,
+        can be what refuses it."""
         run = self.root / "runs" / "wf_gate"
         run.mkdir(parents=True)
         staged = self.stage("wf_gate")
@@ -828,8 +887,9 @@ class ReviewOnlyTests(unittest.TestCase):
         state = '{"artefact_state_sha256": "' + "a" * 64 + '"}'
         entries = [{"message": {"role": "user", "content": f"Paper: {SLUG}\n"}}]
         entries += call(1, "reproduction-lane.py check-attempt x", state, False)
-        entries += call(2, "reproduction-lane.py stage-review x --to y", "error: not empty",
+        entries += call(2, "reproduction-lane.py stage-review x --to y", json.dumps(staged),
                         True)
+        entries += call(4, "cat /tmp/an-earlier-record.json", json.dumps(staged), False)
         (run / "agent-g.meta.json").write_text(json.dumps({"agentType": "general-purpose"}),
                                                encoding="utf-8")
         (run / "agent-g.jsonl").write_text("\n".join(json.dumps(e) for e in entries) + "\n",
@@ -1126,6 +1186,36 @@ class ReviewOnlyTests(unittest.TestCase):
                                  {fault: [SECOND]})
                 self.assertIn(reason, " ".join(report[fault][SECOND]))
 
+    def test_the_built_prompts_carry_the_blinding_and_real_commands(self):
+        """The args the lane builds, run through the workflow. The review
+        prompt must list every blinding entry, configured or added by the
+        lane: the args alone reach no reviewer. The gate prompt's two
+        commands must parse with the lane's own parser."""
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["blinding"]["forbidden_substrings"] = ["wiki/", "an-earlier-run"]
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        self.config = lane.load_config(self.config_path)
+        args = self.built_args()
+        prompts = {c["phase"]: c["prompt"] for c in run_workflow(args)["calls"]}
+        entries = ["wiki/", "an-earlier-run", *lane.withheld_records(self.config)]
+        self.assertEqual(len(entries), 19)
+        self.assertIn(f"substrings, with any tool (Read, Grep, Glob, Bash, git): "
+                      f"{' ; '.join(entries)}. ", prompts["Review"])
+        paper, commands = args["papers"][0], []
+        for line in prompts["Gate"].splitlines():
+            words = line.strip()
+            if words.startswith("venv/bin/python scripts/reproduction-lane.py "):
+                commands.append(lane.build_parser().parse_args(shlex.split(words)[2:]))
+        self.assertEqual([c.func for c in commands],
+                         [lane.cmd_check_attempt, lane.cmd_stage_review])
+        check, stage = commands
+        self.assertEqual((str(check.attempt_dir), str(check.plan), check.image,
+                          check.launch_commit, check.forbid_sha256),
+                         (str(self.dir), str(self.dir / lane.PLAN_FILE), paper["image_tag"],
+                          paper["executor"]["launch_commit"], [paper["paper_pdf_sha256"]]))
+        self.assertEqual((str(stage.attempt_dir), str(stage.to)),
+                         (str(self.dir), paper["review_dir"]))
+
     def test_every_papers_withheld_records_are_blinded(self):
         """Two papers: the second's records are blinded as the first's are,
         under its attempt and in its copy, for either paper's reviewer."""
@@ -1339,6 +1429,22 @@ class ReviewOnlyTests(unittest.TestCase):
                           stored["coverage"]["targets_enumerated"]), (13, 18))
 
 
+class ReviewerDefinitionTests(unittest.TestCase):
+    """What the reviewer's own definition may say."""
+
+    # A run or paper the definition has no reason to name. Its text reaches
+    # every reviewer outside any blinding, and the scans before a launch look
+    # for file names, so a result told in a sentence passed them twice.
+    EARLIER_RUN = re.compile(r"pilot|attempt[- ]0\d|herskind", re.IGNORECASE)
+
+    def test_the_definition_names_no_earlier_run(self):
+        text = (REPO_ROOT / ".claude" / "agents" / "adversarial-reviewer.md").read_text(
+            encoding="utf-8")
+        self.assertEqual(self.EARLIER_RUN.findall(text), [])
+        # The sentence that v1.4.2 removed ended so (its result is not repeated).
+        self.assertRegex("in the\n     gate 1.3.1 pilot.", self.EARLIER_RUN)
+
+
 class ReviewWorkflowTests(unittest.TestCase):
     """The review-only workflow script against the lane's contracts."""
 
@@ -1357,18 +1463,12 @@ class ReviewWorkflowTests(unittest.TestCase):
         self.assertIn("--launch-commit ${p.executor.launch_commit}", self.SOURCE)
         self.assertIn("stage-review ${p.attempt_dir} --to ${p.review_dir}", self.SOURCE)
 
-    def node(self, script: str) -> subprocess.CompletedProcess:
-        if shutil.which("node") is None:
-            self.skipTest("node not installed")
-        return subprocess.run(["node", "-e", script], capture_output=True, text=True,
-                              timeout=60)
-
     def test_the_checksum_guard_is_the_lanes(self):
         payload = {"mode": "review-only", "papers": [{"note": "ü & 'q' \"x\" \\ \n 🦴"}]}
         block = self.SOURCE[self.SOURCE.index("const { args_checksum, ...UNSUMMED } = ARGS"):
                             self.SOURCE.index("if (COMPUTED !== args_checksum)")]
-        result = self.node(f"const ARGS = {json.dumps(dict(payload, args_checksum='x'))};\n"
-                           f"{block}\nprocess.stdout.write(COMPUTED)")
+        result = run_node(f"const ARGS = {json.dumps(dict(payload, args_checksum='x'))};\n"
+                          f"{block}\nprocess.stdout.write(COMPUTED)")
         self.assertEqual(result.stdout, lane.args_checksum(payload), result.stderr)
 
     def dry_run(self, staged: bool) -> dict:
@@ -1389,34 +1489,7 @@ class ReviewWorkflowTests(unittest.TestCase):
                 "blinding": {"forbidden_substrings": ["wiki/"], "cross_paper_slugs": []},
                 "papers": [paper], "skipped": []}
         args["args_checksum"] = lane.args_checksum(args)
-        body = self.SOURCE.replace("export const meta", "const meta")
-        gate = {"slug": SLUG, "exit_code": 0, "verdict": "pass", "report_path": "r",
-                "errors": [], "warnings": [], "flags": [], "staged": staged,
-                "artefact_state_sha256": "s" * 64 if staged else ""}
-        review = {"status": "OK", "overall": "QUALIFIED", "paper_slug": SLUG}
-        script = f"""
-const args = {json.dumps(args)};
-const calls = [];
-const log = () => {{}};
-async function agent(prompt, opts) {{
-  calls.push({{phase: opts.phase, agentType: opts.agentType, prompt}});
-  return opts.phase === 'Gate' ? {json.dumps(gate)} : {json.dumps(review)};
-}}
-async function pipeline(items, ...stages) {{
-  return Promise.all(items.map(async item => {{
-    let value = await stages[0](item);
-    for (const stage of stages.slice(1)) value = await stage(value, item);
-    return value;
-  }}));
-}}
-(async () => {{
-  const result = await (async () => {{ {body} }})();
-  process.stdout.write(JSON.stringify({{result, calls}}));
-}})().catch(e => {{ process.stderr.write(String(e)); process.exit(1); }});
-"""
-        out = self.node(script)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        return json.loads(out.stdout)
+        return run_workflow(args, staged)
 
     def test_the_reviewer_reads_only_the_staged_copy(self):
         run = self.dry_run(staged=True)
