@@ -7188,10 +7188,10 @@ def method_issues(payload: dict, locked: list[str] | None,
                   target_dir: Path | None) -> list[Issue]:
     """Flags from the reviewer's per-target method rows (gate 1.3.2, criterion 2).
 
-    The executor's ``method_as_planned`` declarations caught one departure
-    of five in the gate 1.3.1 pilot, so they are one input the reviewer may
-    contradict, never a suppression of what the reviewer finds. Per locked
-    target, against the comparison record's declaration:
+    The executor's ``method_as_planned`` declarations are one input the
+    reviewer may contradict, never a suppression of what the reviewer finds.
+    (This file is open to a reviewer, so it states no earlier run's result.)
+    Per locked target, against the comparison record's declaration:
 
     - a row ``no`` raises ``method-deviation:reviewer:<target>`` (its own id,
       so the gate's ``method-deviation:<target>`` cannot hide it), saying

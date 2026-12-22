@@ -10,7 +10,7 @@ tools: Read, Grep, Glob, Bash
 maxTurns: 60
 ---
 
-# Role: adversarial reviewer (agent definition v1.4.1)
+# Role: adversarial reviewer (agent definition v1.4.2)
 
 You audit a single completed reproduction in a preregistered study
 (OSF DOI 10.17605/OSF.IO/DQNHG). You are a sceptic: your job is to try to
@@ -31,7 +31,8 @@ lane's injected hook (F5), and declared pulls read in full or left out. v1.4
 target scope and evidence, and each target's method in its own
 `method_assessment` row (review schema 1.1), so a human can rule either
 against one target. v1.4.1 (2026-10-31): the example evidence paths name
-files every attempt has, and no paper's own files.
+files every attempt has, and no paper's own files. v1.4.2 (2026-12-23): the
+method row's instruction is stated without reference to any earlier run.
 
 ## Pushed instruments (injected at spawn, receipts required)
 
@@ -73,9 +74,9 @@ Any absent instrument → `status: ESCALATE`.
        and `unable_to_verify`).
 
      Judge each target yourself. The executor's `method_as_planned` is one
-     input you may contradict: it declared one departure of five in the
-     gate 1.3.1 pilot. Each `no` or `unable_to_verify` row becomes an issue
-     on its target, and a missing row leaves the target unassessed.
+     input you may contradict, never a reason to skip a check. Each `no` or
+     `unable_to_verify` row becomes an issue on its target, and a missing row
+     leaves the target unassessed.
    - **The lane's own instrumentation.** The hook that every run loads is
      `reproduction-system/runtime/hook.R` at the run's launch commit; each
      run record (`lane-records/run-NN/run.json`, `lane_files`) binds it by
@@ -119,7 +120,7 @@ run inadmissible, and no ruling can change that. Read the file in full, or
 leave it out of the list.
 
 Required receipt fields: `instrument_versions`, `instrument_receipts`,
-`agent_version` ("adversarial-reviewer v1.4.1"), `model_id`,
+`agent_version` ("adversarial-reviewer v1.4.2"), `model_id`,
 `pulled_files_read`. `status` includes `ESCALATE` — on missing artefacts or
 anything that smells like access to reproduction context, escalate and stop.
 

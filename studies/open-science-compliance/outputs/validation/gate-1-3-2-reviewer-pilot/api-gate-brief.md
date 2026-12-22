@@ -29,7 +29,7 @@ its review, and its rulings.
 | Workflow | `reproduction-system/workflows/reproduction-review.workflow.js` v1.0 |
 | Paper | herskind-riede-2024, the labelled copy of attempt 04 |
 | Bound executor | `wf_4fd7a886-ada`, agent `a23bd74af4155b907`, payload `42455c5d…`, launch commit `6b18505` |
-| Agents and models | 1 mechanical gate step (`general-purpose`, `claude-haiku-5-5`, effort low); 1 governed `adversarial-reviewer` v1.4.1, `claude-opus-5-5`, effort high |
+| Agents and models | 1 mechanical gate step (`general-purpose`, `claude-haiku-5-5`, effort low); 1 governed `adversarial-reviewer` v1.4.2, `claude-opus-5-5`, effort high |
 | Mode | real-time workflow on the Max plan, priced API-equivalent; not batch |
 | Spawns | 2 (no planner, no executor; Docker only for the gate's image check) |
 | API requests | about 4 for the gate step and 30 to 45 for the reviewer |
@@ -95,6 +95,14 @@ runbook's rule: check at the top of the estimate, halt at 1.5 times it.
    audit makes the new review the review of record, every issue the copy
    holds is bound to it and is ruled again (design note, "Independence of a
    re-review").
+3. **The definition also gave away the count of method departures.** It told
+   every reviewer how many departures the executor had declared in the gate
+   1.3.1 pilot, and out of how many. That run is attempt 04, and the count is
+   what this pilot asks a fresh reviewer to find. Both scans missed it, since
+   they look for names and markers and this was a sentence. Astra's full review
+   of PR #17 found it (F1, 2026-12-22). **Settled:** Shawn chose a v1.4.2
+   (2026-12-23), with the sentence removed from the definition and from a
+   comment in the lane script, which a reviewer can read.
 
 ## Launch checklist (in a fresh session on amd-tower)
 
@@ -102,10 +110,10 @@ A fresh session loads the reviewer definition from main, and amd-tower holds
 attempt 04's image.
 
 1. `git fetch`, then confirm main is level with origin and contains
-   `5084dd0`, `9527f1b` (reviewer v1.4.1), and the merge of PR
-   `fix/review-only-independence` (lane v1.9); the tracked tree is clean.
+   `5084dd0` and the merge of PR `fix/review-only-independence` (lane v1.9
+   and reviewer v1.4.2); the tracked tree is clean.
 2. Confirm the definition and the lane on disk, and the manifest:
-   `grep -c "agent definition v1.4.1" .claude/agents/adversarial-reviewer.md`
+   `grep -c "agent definition v1.4.2" .claude/agents/adversarial-reviewer.md`
    (expect 1), `grep -c "Version:\*\* 1.9" scripts/reproduction-lane.py`
    (expect 1), and `venv/bin/python scripts/check-manifest-consistency.py`.
 3. Confirm the image: `docker image inspect llmr-herskind-riede-2024-attempt-04`
@@ -121,8 +129,10 @@ attempt 04's image.
    and its two pushed instruments for the blinding list and attempt 04's
    markers (runbook step 3, both scans). One hit is expected: the gate
    step's prompt names the copy's `gate-report.json`, which only the
-   reviewer is forbidden. On 2026-11-01 the definition
-   (v1.4.1) and instruments were clean.
+   reviewer is forbidden. Then read the definition and the
+   two instruments in full for any earlier result stated in prose, which
+   no scan finds (item 3 above). The 2026-11-01 scan called v1.4.1 clean,
+   and it was not.
 6. API gate: present the table above with the args checksum; Shawn
    approves.
 7. Launch: the Workflow tool with `scriptPath` set to the committed workflow
@@ -171,7 +181,7 @@ attempt directory:
    `audit-run` re-hashes the staged copy and its gate report, finds the
    report counting every issue unruled, and checks the reviewer's prompt
    named that copy.
-3. **A clean audit.** Receipts valid (`adversarial-reviewer v1.4.1`), no
+3. **A clean audit.** Receipts valid (`adversarial-reviewer v1.4.2`), no
    contaminating access by either agent, no writes outside scope.
 4. **The v1.4 review, live.** One method row per locked target (18), none
    missing, duplicated, or unknown; concerns with scope and targets; a

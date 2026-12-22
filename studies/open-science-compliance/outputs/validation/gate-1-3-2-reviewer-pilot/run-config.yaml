@@ -82,9 +82,10 @@ schemas:
 # - The copy's withheld records (the earlier review, the executor's report,
 #   the rulings, the audits, the adjudicated result, superseded/) are added
 #   by the lane in review-only mode (withheld_records), as substrings that
-#   match the original attempt 04's records as well. The copy's reviewable
-#   files stay readable: they are byte-identical to the staged copy the
-#   reviewer is handed, so reading them conveys nothing.
+#   match the original attempt 04's records as well. So is the copy's own
+#   gate report, for the reviewer alone, since it holds the ruled figures.
+#   The other reviewable files stay readable: they are byte-identical to the
+#   staged copy the reviewer is handed, so reading them conveys nothing.
 # - Two reviewable records in the copy name the original location
 #   (plan-approval.json's plan_file; lane-records/build-01/build.json's build
 #   context). A Bash command printing either gives a "named in command

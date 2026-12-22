@@ -487,7 +487,10 @@ needs every issue ruled, so every re-review meets a fully ruled attempt.
   (`9527f1b`, on main). The definition's example evidence path,
   `comparisons/t17-cluster-objects-vs-table3.csv`, named the file the
   earlier review cited for its T17 concern, and the definition is pushed
-  to every reviewer outside any blinding.
+  to every reviewer outside any blinding. **v1.4.2** (Shawn, 2026-12-23)
+  removes the sentence that gave the executor's declared count of method
+  departures from the gate 1.3.1 pilot, found by Astra's full review of
+  PR #17. The same count is out of the lane script's comments.
 
 **Operational follow-ups, as separate PRs outside the gate's review**
 (Fable's placement; Astra's test requirements kept):
