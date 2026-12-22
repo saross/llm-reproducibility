@@ -7694,7 +7694,8 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
             content digests: the verdict flag's ``review`` digest of the
             dimensions and verdict challenge must still change its
             fingerprint (her re-check, which found the identity written over
-            it). Every other issue the attempt holds, the executor's
+            it). Evidence naming the gate report binds the staged report the
+            reviewer was handed. Every other issue the attempt holds, the executor's
             included, is bound to the same identity wherever the attempt's
             issues are read (``review_bound``), so a ruling made on the
             replaced review lapses with it; the records here keep their own
@@ -7727,12 +7728,21 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
         # The same identity binds every other issue once this audit is
         # written (``review_bound``), so it is computed in one place.
         identity = review_identity(audits["reviewer"])
+    # The attempt's gate report is not the one the reviewer read, and the
+    # authoritative gate rewrites it after this audit: evidence citing it
+    # binds the staged report, by the digest its staging recorded, which
+    # outlasts the copy (the full review's F3, 2026-12-22).
+    gate_path = (target_dir / GATE_FILE).resolve()
+    handed = str((staging or {}).get("gate_report_sha256") or "missing")
     for role, payload in sorted(payloads.items()):
         found = review_issues(role, payload, audits[role].get("warnings") or [], target_dir,
                               locked)
         if role == "reviewer" and identity:
             found = [Issue(str(i), kind=i.kind, code=i.code, subject=i.subject,
-                           targets=i.targets, files={**i.files, "review_identity": identity})
+                           targets=i.targets, files={
+                               **{rel: handed if resolve_stored(target_dir, rel) == gate_path
+                                  else digest for rel, digest in i.files.items()},
+                               "review_identity": identity})
                      for i in found]
         issues += found
     # The executor's (or a shared run's) launch message keeps its issue; a

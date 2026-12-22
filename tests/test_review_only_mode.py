@@ -887,6 +887,39 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertNotEqual(report["review_binding"], lane.replacing_review(
             lane.read_record(self.dir, lane.RUN_AUDIT_FILE)))
 
+    def test_evidence_citing_the_gate_report_binds_the_staged_one(self):
+        """The full review's F3: a concern and a method row citing
+        gate-report.json were fingerprinted with the attempt's report, which
+        the authoritative gate then rewrites, so an identical re-audit lost
+        both rulings. They bind the report the reviewer was handed, however
+        the path is spelt, and still do once the scratch copy is gone. Other
+        evidence is read from the attempt as before."""
+        payload = new_review(self.locked)
+        payload["concerns"][0]["evidence"] = [lane.GATE_FILE, "comparisons/comparison.json"]
+        row = next(r for r in payload["method_assessment"] if r["target_id"] == "T13")
+        row["evidence"] = [f"./{lane.GATE_FILE}"]
+        cited = ("review-concern:C1", "method-disagreement:T13")
+        staged = self.stage("wf_review-1")
+        self.audit("wf_review-1", payload, staged=staged)
+        report = self.authoritative_gate()
+        self.rule_unruled()
+
+        def lapsed() -> list[str]:
+            rulings = lane.load_rulings(self.dir)
+            return [i["id"] for i in lane.attempt_issues(self.dir, report).values()
+                    if lane.ruling_for(i, rulings) is None]
+        self.assertEqual(lapsed(), [])
+        again = self.audit("wf_review-1", payload, staged=staged)
+        self.assertEqual(lapsed(), [])
+        files = {i["id"]: i["files"] for i in again["issues"] if i["id"] in cited}
+        self.assertEqual(files[cited[0]][lane.GATE_FILE], staged["gate_report_sha256"])
+        self.assertEqual(files[cited[1]][f"./{lane.GATE_FILE}"], staged["gate_report_sha256"])
+        self.assertEqual(files[cited[0]]["comparisons/comparison.json"],
+                         lane.sha256_file(self.dir / lane.COMPARISON_FILE))
+        shutil.rmtree(staged["review_dir"])
+        self.assertTrue(self.audit("wf_review-1", payload, staged=staged)["staging"]["verified"])
+        self.assertEqual(lapsed(), [])
+
     def test_an_audit_without_the_payload_digest_inherits_no_ruling(self):
         """An audit that never recorded the reviewer's payload digest cannot
         say which review its rulings were made on, so it binds its issues
