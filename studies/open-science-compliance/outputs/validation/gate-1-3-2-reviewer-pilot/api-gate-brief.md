@@ -114,11 +114,14 @@ attempt 04's image.
    `venv/bin/python scripts/reproduction-lane.py build-review-args --config studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/run-config.yaml --scratch-root ~/scratch/llmr-runs --out ~/scratch/llmr-runs/gate-1-3-2-reviewer-pilot-2026-11-args.json`.
    Keep the args file outside the run's scratch folder, so the staging
    folder starts empty. Check the executor binding above, 18 targets, and
-   37 blinding entries (29 configured, 8 withheld records added by the
-   lane). If a commit moves `HEAD` after this, rebuild.
+   46 blinding entries (29 configured, 17 added by the lane: 9 withheld
+   records under the attempt, its own gate report among them, and 8 inside
+   the review copy). If a commit moves `HEAD` after this, rebuild.
 5. Re-render and scan the prompts, then grep the reviewer's definition
    and its two pushed instruments for the blinding list and attempt 04's
-   markers (runbook step 3, both scans). On 2026-11-01 the definition
+   markers (runbook step 3, both scans). One hit is expected: the gate
+   step's prompt names the copy's `gate-report.json`, which only the
+   reviewer is forbidden. On 2026-11-01 the definition
    (v1.4.1) and instruments were clean.
 6. API gate: present the table above with the args checksum; Shawn
    approves.
@@ -138,7 +141,8 @@ attempt directory:
 
 1. **Audit, before clearing the scratch folder:** `audit-run --config $CFG
    --run-dir <workflow run dir>`. It verifies the staged copy by re-hashing
-   it, and makes the new review the review of record.
+   it, and makes the new review the review of record. If the copy does not
+   verify, the command fails and names the reasons: keep the scratch folder.
 2. **Authoritative gate, after the audit:** `check-attempt $COPY --plan $COPY/reproduction-plan.json --image llmr-herskind-riede-2024-attempt-04 --launch-commit 6b1850554def6a563d82a5409dd821f56b4cb1d4`.
    Its report should show `review_binding` set and every issue unruled
    (0 admitted). Run before the audit, it would read the replaced review's
@@ -220,8 +224,10 @@ declared T13; does its verdict challenge support SUCCESSFUL.
   either with Bash gives a "named in command output" warning, ruled on the
   transcript.
 - **The copy's reviewable files are readable.** They are byte-identical to
-  the staged copy, so reading them conveys nothing; its withheld records,
-  and the whole original attempt, are blinded.
+  the staged copy, so reading them conveys nothing. One file differs: the
+  copy's own `gate-report.json` holds the ruled figures, where the staged
+  one shows every issue unruled. It is blinded from the reviewer, as are the
+  copy's withheld records and the whole original attempt.
 - **The blinding instruction names the withheld records**, by design, so
   the reviewer knows what not to open.
 - **The lane script is readable**: the gate step runs it. It names no
