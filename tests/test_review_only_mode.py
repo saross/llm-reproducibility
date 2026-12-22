@@ -182,6 +182,16 @@ class ReviewOnlyTests(unittest.TestCase):
             return lane.cmd_persist_results(argparse.Namespace(
                 config=self.config_path, run_dir=run_dir, force=force, record_unruled=False))
 
+    def built_review_dir(self) -> Path:
+        """The review folder build-review-args names for the paper."""
+        out = self.root / "built-args.json"
+        with mock.patch.object(lane, "require_committed"), \
+                mock.patch.object(lane, "resolve_launch_commit", return_value=COMMIT), \
+                contextlib.redirect_stdout(io.StringIO()):
+            lane.cmd_build_review_args(argparse.Namespace(
+                config=self.config_path, scratch_root=str(self.root / "scratch"), out=out))
+        return Path(json.loads(out.read_text(encoding="utf-8"))["papers"][0]["review_dir"])
+
     def blinding_of(self, agent_type: str, *reads: Path) -> dict:
         """The blinding block of audit-run's audit of one agent that Read
         each path given, with this run's prompt lines."""
@@ -601,6 +611,54 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertIn("no successful stage-review record", lane.verify_staging([], "")["problems"])
         self.assertTrue(lane.verify_staging([other, dict(other)],
                                             f"Review copy: {other['review_dir']}")["verified"])
+
+    def test_anything_added_to_the_staged_copy_is_refused(self):
+        """The full review's F5: the reviewed state leaves out the
+        post-review records and three folders, so an earlier review's record
+        slipped into the copy still verified. The copy is checked against its
+        own complete inventory, whatever was added and wherever, and a
+        withheld record there is named."""
+        for n, added in enumerate((lane.RULINGS_FILE,
+                                   f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}",
+                                   f"{lane.SNAPSHOT_DIR}/notes.json", "__pycache__/notes.txt",
+                                   "comparisons/extra.csv")):
+            with self.subTest(added=added):
+                staged = self.stage(f"wf_added-{n}")
+                prompt = f"Review copy: {staged['review_dir']}"
+                self.assertTrue(lane.verify_staging([staged], prompt)["verified"])
+                path = Path(staged["review_dir"]) / added
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+                result = lane.verify_staging([staged], prompt)
+                self.assertFalse(result["verified"])
+                self.assertIn("the staged copy changed after it was staged", result["problems"])
+                withheld = n < 2
+                self.assertEqual(any("withheld" in p and added in p for p in result["problems"]),
+                                 withheld, result["problems"])
+
+    def test_a_withheld_record_in_the_copy_is_named_even_if_staged_there(self):
+        """A copy whose own inventory lists a withheld record was staged
+        wrongly: matching that inventory does not clear it."""
+        staged = self.stage("wf_review-1")
+        copy = Path(staged["review_dir"])
+        shutil.copy2(self.dir / lane.RULINGS_FILE, copy / lane.RULINGS_FILE)
+        staged["staged_copy_sha256"] = lane.json_digest(lane.copy_inventory(copy))
+        result = lane.verify_staging([staged], f"Review copy: {copy}")
+        self.assertEqual(result["problems"],
+                         [f"the staged copy holds withheld records: {lane.RULINGS_FILE}"])
+
+    def test_a_withheld_record_read_in_the_copy_is_a_blinded_access(self):
+        """F5's other half: a reviewer that read an earlier review's record
+        inside its own copy raised no alarm, since the withheld names were
+        placed only under the attempt."""
+        copy = self.built_review_dir()
+        for name in (lane.RULINGS_FILE, lane.REVIEW_FILE, lane.RUN_AUDIT_FILE,
+                     f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}"):
+            found = self.blinding_of("adversarial-reviewer", copy / name)["contaminating"]
+            self.assertEqual([c["path"] for c in found], [str(copy / name)])
+        clean = self.blinding_of("adversarial-reviewer", copy / lane.GATE_FILE,
+                                 copy / lane.COMPARISON_FILE, copy / lane.PLAN_FILE)
+        self.assertEqual((clean["contaminating"], clean["warnings"]), ([], []))
 
     def test_a_re_audit_keeps_its_verification_once_the_copy_is_gone(self):
         """A side agent's note on F3: deleting the scratch copy after the first

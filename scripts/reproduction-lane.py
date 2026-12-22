@@ -875,6 +875,11 @@ def receipt_keys(agent_type: str) -> list[str]:
     return names
 
 
+def review_copy_folder(config: dict, slug: str) -> str:
+    """Where a review-only run stages one paper's copy, under its scratch root."""
+    return f"{config['run_id']}/{slug}/review"
+
+
 def withheld_records(config: dict, gate_step: bool = False) -> list[str]:
     """In review-only mode, the records each attempt withholds from its
     reviewer, as blinded substrings: the earlier review, the executor's
@@ -882,7 +887,9 @@ def withheld_records(config: dict, gate_step: bool = False) -> list[str]:
     under ``superseded/``, and the attempt's own gate report, whose admitted
     coverage counts the rulings. The reviewer reads a staged copy without
     them, with a gate report that shows no ruling (``stage_review``); these
-    blind the attempt's own, for the prompt and for the audit alike.
+    blind the attempt's own, for the prompt and for the audit alike. All but
+    the gate report are blinded in the copy too, where none should be: one
+    that strayed there is no more the reviewer's to read.
 
     Args:
         config: The run configuration.
@@ -892,10 +899,14 @@ def withheld_records(config: dict, gate_step: bool = False) -> list[str]:
     """
     if config.get("mode") != "review-only":
         return []
-    names = sorted(n for n in POST_REVIEW_FILES if not (gate_step and n == GATE_FILE)) \
-        + [f"{SUPERSEDED_DIR}/"]
-    return [f"{paper['slug']}/reproduction/attempt-{config['attempt']:02d}/{name}"
-            for paper in config["papers"] for name in names]
+    names = sorted(POST_REVIEW_FILES) + [f"{SUPERSEDED_DIR}/"]
+    found: list[str] = []
+    for paper in config["papers"]:
+        attempt = f"{paper['slug']}/reproduction/attempt-{config['attempt']:02d}"
+        copy = review_copy_folder(config, paper["slug"])
+        found += [f"{attempt}/{name}" for name in names if not (gate_step and name == GATE_FILE)]
+        found += [f"{copy}/{name}" for name in names if name != GATE_FILE]
+    return found
 
 
 def blinding_args(config: dict) -> dict:
@@ -1997,8 +2008,8 @@ def cmd_build_review_args(args: argparse.Namespace) -> int:
             raise LaneError(f"{slug}: {EXECUTION_FILE} was persisted ineligible: finish its "
                             f"own run's rulings and persist-results --force for that run "
                             f"before a review-only run")
-        scratch = (Path(args.scratch_root).expanduser() / config["run_id"] / slug).resolve()
-        papers.append({**item, "review_dir": str(scratch / "review"),
+        review_dir = Path(args.scratch_root).expanduser() / review_copy_folder(config, slug)
+        papers.append({**item, "review_dir": str(review_dir.resolve()),
                        "executor": {key: entry.get(key) for key in (
                            "run_id", "workflow_run", "agent_id", "payload_sha256",
                            "launch_commit")}})
@@ -7472,6 +7483,20 @@ def carried_executor(target_dir: Path, workflow_run: str | None = None
     return entry, payload, problems
 
 
+def copy_inventory(review_dir: Path) -> dict[str, str]:
+    """Everything in a staged copy, by relative path: each file's sha256,
+    and each link and folder as such.
+
+    Unlike the reviewed state (``artefact_state``), it leaves nothing out,
+    so a record the reviewer should never meet cannot sit in the copy
+    unnoticed (the full review's F5, 2026-12-22).
+    """
+    return {path.relative_to(review_dir).as_posix():
+            f"link to {os.readlink(path)}" if path.is_symlink()
+            else sha256_file(path) if path.is_file() else "folder"
+            for path in sorted(review_dir.rglob("*"))}
+
+
 def stage_review(target_dir: Path, review_dir: Path) -> dict:
     """Copy an attempt's reviewable state, with its gate report, for a
     review-only reviewer (Shawn, 2026-10-30: a clean copy, never the
@@ -7490,7 +7515,8 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
         The state copied (``artefact_state_sha256``, as check-attempt
         prints it, so that the harness records the reviewed state), the
         copy's path, the files copied, those withheld, and the digests of
-        the reviewer's gate report and of the attempt's it was made from.
+        the reviewer's gate report, of the attempt's it was made from, and
+        of the copy's complete inventory (``copy_inventory``).
 
     Raises:
         LaneError: when the attempt has symlink problems or no gate report,
@@ -7537,7 +7563,8 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
             "artefact_state_sha256": state, "files_copied": len(copied),
             "withheld": sorted(withheld),
             "gate_report_sha256": sha256_file(review_dir / GATE_FILE),
-            "gate_report_source_sha256": sha256_file(target_dir / GATE_FILE)}
+            "gate_report_source_sha256": sha256_file(target_dir / GATE_FILE),
+            "staged_copy_sha256": json_digest(copy_inventory(review_dir))}
 
 
 def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
@@ -7551,8 +7578,7 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
     PR #15, F3).
 
     Returns:
-        ``{slug: [record]}``, each ``{review_dir, artefact_state_sha256,
-        gate_report_sha256}``.
+        ``{slug: [record]}``, each holding the ``STAGING_KEYS``.
     """
     governed = {config["agents"]["executor"], config["agents"]["reviewer"]}
     found: dict[str, list[dict]] = {}
@@ -7578,7 +7604,7 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
 
 
 STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
-                "gate_report_source_sha256")
+                "gate_report_source_sha256", "staged_copy_sha256")
 STAGED_COPY_GONE = "the staged copy is gone, so it cannot be shown unchanged"
 
 
@@ -7591,7 +7617,8 @@ def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
     must still digest as staged. A reviewer that changed the copy, or a
     copy changed by anything else after staging, fails, and so does a copy
     no longer there: audit a review-only run before clearing its scratch
-    folder.
+    folder. The copy is compared whole (``copy_inventory``), so a file added
+    anywhere in it fails too, and a withheld record there is named.
 
     Returns:
         The staging record with ``verified``, ``problems``, and the time.
@@ -7610,8 +7637,14 @@ def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
     if record and not copy_dir.is_dir():
         problems.append(STAGED_COPY_GONE)
     elif record:
-        if artefact_state(copy_dir) != record["artefact_state_sha256"]:
+        inventory = copy_inventory(copy_dir)
+        if json_digest(inventory) != record["staged_copy_sha256"] \
+                or artefact_state(copy_dir) != record["artefact_state_sha256"]:
             problems.append("the staged copy changed after it was staged")
+        strays = [rel for rel in inventory if rel.startswith(f"{SUPERSEDED_DIR}/")
+                  or (rel in POST_REVIEW_FILES and rel != GATE_FILE)]
+        if strays:
+            problems.append(f"the staged copy holds withheld records: {', '.join(strays)}")
         gate = copy_dir / GATE_FILE
         if not gate.is_file() or sha256_file(gate) != record["gate_report_sha256"]:
             problems.append("the staged gate report changed after it was staged")
