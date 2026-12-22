@@ -875,17 +875,25 @@ def receipt_keys(agent_type: str) -> list[str]:
     return names
 
 
-def withheld_records(config: dict) -> list[str]:
+def withheld_records(config: dict, gate_step: bool = False) -> list[str]:
     """In review-only mode, the records each attempt withholds from its
     reviewer, as blinded substrings: the earlier review, the executor's
-    report, the rulings, the audits, the adjudicated result, and the history
-    under ``superseded/``. The reviewer reads a staged copy without them
-    (``stage_review``); these blind the attempt's own, for the prompt and
-    for the audit alike. The gate step names none of them.
+    report, the rulings, the audits, the adjudicated result, the history
+    under ``superseded/``, and the attempt's own gate report, whose admitted
+    coverage counts the rulings. The reviewer reads a staged copy without
+    them, with a gate report that shows no ruling (``stage_review``); these
+    blind the attempt's own, for the prompt and for the audit alike.
+
+    Args:
+        config: The run configuration.
+        gate_step: For the audit of the mechanical gate step, which writes
+            the attempt's gate report and is told to read it: leaves that
+            one file out. The gate step names none of the others.
     """
     if config.get("mode") != "review-only":
         return []
-    names = sorted(n for n in POST_REVIEW_FILES if n != GATE_FILE) + [f"{SUPERSEDED_DIR}/"]
+    names = sorted(n for n in POST_REVIEW_FILES if not (gate_step and n == GATE_FILE)) \
+        + [f"{SUPERSEDED_DIR}/"]
     return [f"{paper['slug']}/reproduction/attempt-{config['attempt']:02d}/{name}"
             for paper in config["papers"] for name in names]
 
@@ -9376,12 +9384,16 @@ def shell_directories(command: str) -> list[str]:
 
 
 class Blinding:
-    """Judges paths against a run's blinded set for one paper's agents."""
+    """Judges paths against a run's blinded set for one paper's agents.
 
-    def __init__(self, config: dict, own_slug: str) -> None:
+    ``gate_step`` marks the mechanical gate step, the one agent a review-only
+    run lets read the attempt's own gate report (``withheld_records``).
+    """
+
+    def __init__(self, config: dict, own_slug: str, gate_step: bool = False) -> None:
         blinding = config["blinding"]
         self.forbidden = [str(s) for s in blinding["forbidden_substrings"]] \
-            + withheld_records(config)
+            + withheld_records(config, gate_step)
         pattern = blinding.get("exempt_regex")
         self.exempt = re.compile(pattern) if pattern else None
         self.others = [s for s in blinding.get("cross_paper_slugs") or [] if s != own_slug]
@@ -9410,7 +9422,8 @@ def audit_agent(lines: list[str], agent_type: str, config: dict, manifest: dict,
     prompt = first_user_text(lines)
     paper = PAPER_RE.search(prompt)
     own_slug = paper.group(1) if paper else ""
-    blinding = Blinding(config, own_slug)
+    # The mechanical gate step is the one agent holding no configured role.
+    blinding = Blinding(config, own_slug, agent_type not in config["agents"].values())
     governed = agent_type in (manifest.get("agent_definitions") or {})
     record: dict[str, Any] = {"agent_type": agent_type, "paper": own_slug,
                               "governed": governed}

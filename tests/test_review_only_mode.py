@@ -182,6 +182,21 @@ class ReviewOnlyTests(unittest.TestCase):
             return lane.cmd_persist_results(argparse.Namespace(
                 config=self.config_path, run_dir=run_dir, force=force, record_unruled=False))
 
+    def blinding_of(self, agent_type: str, *reads: Path) -> dict:
+        """The blinding block of audit-run's audit of one agent that Read
+        each path given, with this run's prompt lines."""
+        calls = [{"type": "tool_use", "id": f"r{n}", "name": "Read",
+                  "input": {"file_path": str(path)}} for n, path in enumerate(reads)]
+        entries = [{"message": {"role": "user", "content": f"Paper: {SLUG}\n"}},
+                   {"message": {"role": "assistant", "content": calls}},
+                   {"message": {"role": "user", "content": [
+                       {"type": "tool_result", "tool_use_id": call["id"], "content": "{}"}
+                       for call in calls]}}]
+        reconcile = load_script("reconcile_run_review_only", "reconcile-run.py")
+        return lane.audit_agent([json.dumps(e) for e in entries], agent_type, self.config,
+                                {"agent_definitions": {}}, reconcile,
+                                reconcile.load_gate_module(), None)["blinding"]
+
     def rule_unruled(self) -> list[str]:
         """Rule every unruled issue admissible (an obligation discharged);
         returns their ids."""
@@ -319,12 +334,31 @@ class ReviewOnlyTests(unittest.TestCase):
                      self.dir / lane.SUPERSEDED_DIR / ORIGINAL_RUN / lane.REVIEW_FILE):
             self.assertIsNotNone(blind.hit(str(path)), path)
         for path in (review_dir / lane.GATE_FILE, review_dir / lane.COMPARISON_FILE,
-                     self.dir / lane.GATE_FILE, self.dir / lane.COMPARISON_FILE):
+                     self.dir / lane.COMPARISON_FILE):
             self.assertIsNone(blind.hit(str(path)), path)
         self.assertEqual(lane.blinding_args(self.config)["forbidden_substrings"],
                          lane.withheld_records(self.config))
         execute = {**self.config, "mode": "execute"}
         self.assertEqual(lane.withheld_records(execute), [])
+
+    def test_the_attempts_own_gate_report_is_blinded_from_the_reviewer(self):
+        """The full review's F2 (2026-12-22): the attempt's gate report holds
+        the ruled figures that the staged copy leaves out, and the staged
+        report names the attempt's folder. The prompt forbids the reviewer
+        that file and the audit makes reading it a blinded access; the
+        staged copy's report stays readable, and the mechanical gate step,
+        whose prompt tells it to read the attempt's, stays clean."""
+        source = self.dir / lane.GATE_FILE
+        copy = self.root / "scratch" / "review-only-test" / SLUG / "review" / lane.GATE_FILE
+        self.assertIn(f"{SLUG}/reproduction/attempt-04/{lane.GATE_FILE}",
+                      lane.blinding_args(self.config)["forbidden_substrings"])
+        found = self.blinding_of("adversarial-reviewer", copy, source)["contaminating"]
+        self.assertEqual([c["path"] for c in found], [str(source)])
+        gate_step = self.blinding_of("general-purpose", source)
+        self.assertEqual((gate_step["contaminating"], gate_step["warnings"]), ([], []))
+        # The gate step's licence is for that one file.
+        found = self.blinding_of("general-purpose", self.dir / lane.RULINGS_FILE)
+        self.assertEqual(len(found["contaminating"]), 1)
 
     def test_withheld_records_and_the_scan_work_together(self):
         """PR #14 with PR #15 (Astra's merge note): in review-only mode a
