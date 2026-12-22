@@ -483,6 +483,21 @@ needs every issue ruled, so every re-review meets a fully ruled attempt.
   - **Staging trusted the default plan, and took its source digest last.**
     It now reads the attempt's report once, and refuses one that records
     another plan or authors'-code manifest.
+- **The audits of the fixes (2026-12-23).** Two fresh ones, closed on the
+  branch: `audit-run` also passed when no review came back, or when the
+  executor's clearance was lost, and now fails for any configured paper; a
+  compiled cache in the copy failed an honest reviewer, so the `.pyc` files
+  in a `__pycache__` folder are passed over, and any other difference is
+  named file by file; and comments in the lane script told what earlier runs
+  had found, where a reviewer could read them.
+- **Not detected: a search of the original attempt's folder.** The withheld
+  records are blinded by name, and the folder that holds them is not. A
+  recursive search that prints no file name (`grep -rh`, `cat *.json`, a Grep
+  tool result without names) reads them and raises no alarm. Where the names
+  are printed, Bash gives a warning; the Grep tool's result is contaminating,
+  except under a folder whose name holds a number between hyphens, where the
+  path is cut short and not recognised. Blinding the whole folder would
+  change what counts as a warning, so it waits for Shawn.
 - **Also from the pilot's preparation:** `adversarial-reviewer` v1.4.1
   (`9527f1b`, on main). The definition's example evidence path,
   `comparisons/t17-cluster-objects-vs-table3.csv`, named the file the

@@ -338,6 +338,16 @@ follow the main runbook, with these differences:
   built by command substitution; and a `cd` or a read inside a heredoc fed
   to a shell (`bash <<EOF`), whose words are judged as text but whose
   directory changes are not followed.
+- **A review-only reviewer can search the original attempt's folder unseen.**
+  Its withheld records are blinded by name; the folder that holds them is
+  not. Reading one by name is a blinded access, but a command that reads the
+  whole folder is judged only by what it prints: `grep -r` that prints the
+  file names gives a warning to rule, and `grep -rh`, `cat <attempt>/*.json`,
+  or a Grep tool result without file names raises nothing, though the text
+  of a ruling or an earlier review was read. The Grep tool has a second gap:
+  a returned path is cut at the first number between hyphens, so under a
+  folder such as `gate-1-3-2-x/` even a named record goes unseen. The
+  prompt puts the whole folder out of bounds; the audit does not enforce it.
 - **The receipt gate's `schema_version` check is FAIR-specific**
   (`subagent-receipt-gate.py` compares any declared `schema_version` with the
   benchmark contract). The reproduction schemas therefore carry no
