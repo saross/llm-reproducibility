@@ -789,7 +789,7 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual(first["coverage_admitted"]["targets_admitted"], 0)
         self.assertIsNone(first.get("review_binding"))
         ruled = self.ruled_report()
-        self.assertTrue(lane.shows_rulings(ruled))
+        self.assertTrue(lane.shows_rulings(self.dir, ruled))
         self.assertEqual(ruled["coverage_admitted"]["unruled_issues"], [])
         # As a re-gate after an earlier review-only run records it.
         ruled["review_binding"] = "b" * 64
@@ -798,7 +798,7 @@ class ReviewOnlyTests(unittest.TestCase):
         staged = json.loads((self.root / "review" / lane.GATE_FILE).read_text(encoding="utf-8"))
         self.assertEqual(staged["coverage_admitted"], first["coverage_admitted"])
         self.assertIsNone(staged["review_binding"])
-        self.assertFalse(lane.shows_rulings(staged))
+        self.assertFalse(lane.shows_rulings(self.root / "review", staged))
         derived = ("coverage_admitted", "review_binding")
         self.assertEqual({k: v for k, v in staged.items() if k not in derived},
                          {k: v for k, v in ruled.items() if k not in derived})
@@ -807,7 +807,7 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual(result["gate_report_sha256"],
                          lane.sha256_file(self.root / "review" / lane.GATE_FILE))
         self.assertTrue(lane.shows_rulings(
-            json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))))
+            self.dir, json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))))
 
     def test_the_unruled_coverage_is_the_gates_own_without_rulings(self):
         """The recomputation equals check-attempt's admitted coverage on the
@@ -843,6 +843,30 @@ class ReviewOnlyTests(unittest.TestCase):
         result = lane.verify_staging([record], f"Review copy: {record['review_dir']}")
         self.assertFalse(result["verified"])
         self.assertTrue(any("counts issues as ruled" in p for p in result["problems"]))
+
+    def test_ruled_figures_under_unruled_names_are_refused(self):
+        """Both restricted reviews of 2026-12-22: the check compared the list
+        of unruled issues alone, so a staged report naming all of them but
+        admitting 14 targets passed. The whole admitted coverage must be the
+        one computed with no rulings; the digests here match, so nothing
+        else can refuse it."""
+        ruled = self.ruled_report()["coverage_admitted"]
+        staged = self.stage("wf_review-1")
+        copy = Path(staged["review_dir"])
+        prompt = f"Review copy: {copy}"
+        report = json.loads((copy / lane.GATE_FILE).read_text(encoding="utf-8"))
+        honest = report["coverage_admitted"]
+        self.assertEqual((ruled["targets_admitted"], honest["targets_admitted"]), (14, 0))
+        for leak in ({**ruled, "unruled_issues": honest["unruled_issues"]},
+                     {**honest, "reasons": [*honest["reasons"], "T13 ruled uplift"]}, honest):
+            report["coverage_admitted"] = leak
+            (copy / lane.GATE_FILE).write_text(json.dumps(report), encoding="utf-8")
+            record = {**staged, "gate_report_sha256": lane.sha256_file(copy / lane.GATE_FILE),
+                      "staged_copy_sha256": lane.json_digest(lane.copy_inventory(copy))}
+            result = lane.verify_staging([record], prompt)
+            self.assertEqual(result["verified"], leak is honest, result["problems"])
+            self.assertEqual(any("counts issues as ruled" in p for p in result["problems"]),
+                             leak is not honest)
 
     def test_audit_run_fails_when_the_staged_copy_does_not_verify(self):
         """The full review's F6: the attempt's audit refused a staged report

@@ -6596,13 +6596,18 @@ def unruled_coverage(target_dir: Path, report: dict) -> dict | None:
                              locked, reproduced_ids, structural)
 
 
-def shows_rulings(report: dict) -> bool:
-    """Whether a gate report's admitted coverage counts any issue as ruled."""
-    admitted = report.get("coverage_admitted")
-    if admitted is None:
-        return False
-    return set(admitted.get("unruled_issues") or []) \
-        != {i.get("id") for i in report.get("issues") or [] if isinstance(i, dict)}
+def shows_rulings(target_dir: Path, report: dict) -> bool:
+    """Whether a gate report's admitted coverage counts any issue as ruled.
+
+    The whole object is compared with the one computed from the same records
+    with no rulings: a report can list every issue as unruled and still show
+    the ruled count, its exclusions, or its reasons.
+
+    Args:
+        target_dir: The attempt, or the staged copy, holding the records.
+        report: Its gate report.
+    """
+    return report.get("coverage_admitted") != unruled_coverage(target_dir, report)
 
 
 # Astra's delta review of gate 1.3.1, D-Astra-3: a run audit clears one
@@ -7653,7 +7658,7 @@ def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
         gate = copy_dir / GATE_FILE
         if not gate.is_file() or sha256_file(gate) != record["gate_report_sha256"]:
             problems.append("the staged gate report changed after it was staged")
-        elif shows_rulings(read_record(copy_dir, GATE_FILE) or {}):
+        elif shows_rulings(copy_dir, read_record(copy_dir, GATE_FILE) or {}):
             # v1.9: the reviewer is handed every issue unruled, as a first
             # reviewer is; a staged report counting any as ruled told it what
             # a human admitted after the review it replaces.
