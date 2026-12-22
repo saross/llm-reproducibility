@@ -10284,7 +10284,8 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
 
 def cmd_audit_run(args: argparse.Namespace) -> int:
     """Audit every agent in a workflow run directory; exit 1 if any is
-    unclean, or if a review-only run's staged copy does not verify."""
+    unclean, or if a review-only run left any configured paper without a
+    review, a verified copy, or its executor's clearance."""
     config = load_config(args.config)
     run_dir = args.run_dir.expanduser().resolve()
     reconcile = load_module("reconcile_run", "scripts/reconcile-run.py")
@@ -10355,6 +10356,13 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
     staged = staging_records(run_dir, config) if review_only else {}
     staging_problems: dict[str, list[str]] = {}
     executor_problems: dict[str, list[str]] = {}
+    # A paper with no reviewer result never enters the loop below, so it is
+    # named here: a review-only run reviews every paper it is configured for.
+    review_problems = {
+        paper["slug"]: ["no reviewer result"]
+        + ([] if staged.get(paper["slug"]) else ["no successful stage-review record"])
+        for paper in (config["papers"] if review_only else [])
+        if paper["slug"] not in selections["reviewer"]}
     for slug in sorted({slug for chosen in selections.values() for slug in chosen}):
         attempt_path = attempt_dir(config, slug)
         roles = {role: (records[chosen[slug]["agent_id"]], chosen[slug]["result"])
@@ -10390,11 +10398,12 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
             bucket["cost_usd"] = round(bucket["cost_usd"] + record["cost_usd"], 4)
         bucket["agent_wallclock_seconds"] += record["wallclock_seconds"] or 0.0
     clean = (bool(agents) and all(r["clean"] for r in agents)
-             and not staging_problems and not executor_problems)
+             and not (staging_problems or executor_problems or review_problems))
     report = {"audit_version": "1.0", "audited_at": now_utc(), "run_id": config["run_id"],
               "workflow_run": run_dir.name, "agents": agents, "per_paper": per_paper,
               **({"staging_problems": staging_problems,
-                  "executor_problems": executor_problems} if review_only else {}),
+                  "executor_problems": executor_problems,
+                  "review_problems": review_problems} if review_only else {}),
               "clean": clean}
     out = args.out or Path(config["_path"]).parent / f"audit-{run_dir.name}.json"
     write_json(out, report)
@@ -10407,11 +10416,12 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
 
 
 def attempt_failures(report: dict) -> list[str]:
-    """One line per paper whose staged copy did not verify, or whose
-    executor's clearance was not carried, with the reasons."""
+    """One line per paper whose staged copy did not verify, whose executor's
+    clearance was not carried, or that was not reviewed, with the reasons."""
     return [f"{slug}: {what}: {'; '.join(problems)}"
             for key, what in (("staging_problems", "the staged copy was not verified"),
-                              ("executor_problems", "the executor's clearance was not carried"))
+                              ("executor_problems", "the executor's clearance was not carried"),
+                              ("review_problems", "nothing was reviewed"))
             for slug, problems in sorted((report.get(key) or {}).items())]
 
 

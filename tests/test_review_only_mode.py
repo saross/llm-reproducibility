@@ -67,6 +67,8 @@ WORKFLOW = REPO_ROOT / "reproduction-system" / "workflows" / "reproduction-revie
 ATTEMPT_04 = (REPO_ROOT / "studies" / "open-science-compliance" / "outputs"
               / "herskind-riede-2024" / "reproduction" / "attempt-04")
 SLUG = "herskind-riede-2024"
+# A second paper for runs of two: its attempt is another copy of attempt 04.
+SECOND = "second-paper-2024"
 ORIGINAL_RUN = "wf_4fd7a886-ada"
 COMMIT = "c" * 40
 
@@ -165,27 +167,45 @@ class ReviewOnlyTests(unittest.TestCase):
             {"reviewer": (reviewer_record(agent_id, staged["review_dir"]), payload)},
             [], [staged])
 
-    def run_dir(self, run: str, *results: tuple[str, dict], staged: dict | None = None) -> Path:
-        """A workflow run directory holding reviewer results in its journal
-        and, given a staging record, the gate step that printed it."""
+    def add_second_paper(self) -> Path:
+        """Give the configuration a second paper; returns its attempt."""
+        target = self.root / "outputs" / SECOND / "reproduction" / "attempt-04"
+        shutil.copytree(self.dir, target)
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["papers"].append({**config["papers"][0], "slug": SECOND})
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        self.config = lane.load_config(self.config_path)
+        return target
+
+    def gate_step(self, path: Path, slug: str, output: str, errored: bool = False) -> None:
+        """Write the transcript of one paper's gate step into a run directory:
+        its stage-review call, and what the command printed."""
+        call = {"type": "tool_use", "id": "g1", "name": "Bash", "input": {
+            "command": "venv/bin/python scripts/reproduction-lane.py stage-review x --to y"}}
+        entries = [{"message": {"role": "user", "content": f"Paper: {slug}\n"}},
+                   {"message": {"role": "assistant", "content": [call]}},
+                   {"message": {"role": "user", "content": [
+                       {"type": "tool_result", "tool_use_id": "g1", "is_error": errored,
+                        "content": output}]}}]
+        path.mkdir(parents=True, exist_ok=True)
+        (path / f"agent-gate-{slug}.meta.json").write_text(
+            json.dumps({"agentType": "general-purpose"}), encoding="utf-8")
+        (path / f"agent-gate-{slug}.jsonl").write_text(
+            "\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+
+    def run_dir(self, run: str, *results: tuple[str, dict | None], staged: dict | None = None,
+                slug: str = SLUG) -> Path:
+        """A workflow run directory holding one paper's reviewer results in
+        its journal (None for an agent that died) and, given a staging
+        record, the gate step that printed it. Call it again to add a paper."""
         path = self.root / "runs" / run
-        path.mkdir(parents=True)
+        path.mkdir(parents=True, exist_ok=True)
         prompt = (f"Adversarial review task (run review-only-test, attempt 4; review-only "
-                  f"re-run).\nPaper: {SLUG}\nProvenance: run review-only-test; launch commit "
+                  f"re-run).\nPaper: {slug}\nProvenance: run review-only-test; launch commit "
                   f"{COMMIT}; reasoning effort pinned: high.\n")
         if staged is not None:
             prompt += f"Review copy: {staged['review_dir']}\n"
-            call = {"type": "tool_use", "id": "g1", "name": "Bash", "input": {
-                "command": f"reproduction-lane.py stage-review x --to {staged['review_dir']}"}}
-            entries = [{"message": {"role": "user", "content": f"Paper: {SLUG}\n"}},
-                       {"message": {"role": "assistant", "content": [call]}},
-                       {"message": {"role": "user", "content": [
-                           {"type": "tool_result", "tool_use_id": "g1", "is_error": False,
-                            "content": json.dumps(staged)}]}}]
-            (path / "agent-gate.meta.json").write_text(
-                json.dumps({"agentType": "general-purpose"}), encoding="utf-8")
-            (path / "agent-gate.jsonl").write_text(
-                "\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+            self.gate_step(path, slug, json.dumps(staged))
         journal = []
         for agent_id, payload in results:
             (path / f"agent-{agent_id}.meta.json").write_text(
@@ -194,7 +214,8 @@ class ReviewOnlyTests(unittest.TestCase):
                 {"message": {"role": "user", "content": prompt}}) + "\n", encoding="utf-8")
             journal.append(json.dumps({"type": "result", "agentId": agent_id,
                                        "result": payload}))
-        (path / "journal.jsonl").write_text("\n".join(journal) + "\n", encoding="utf-8")
+        with (path / "journal.jsonl").open("a", encoding="utf-8") as handle:
+            handle.writelines(line + "\n" for line in journal)
         return path
 
     def audit_command(self, run_dir: Path) -> tuple[int, dict, str]:
@@ -211,8 +232,8 @@ class ReviewOnlyTests(unittest.TestCase):
         out, printed = self.root / f"audit-{run_dir.name}.json", io.StringIO()
         with mock.patch.object(lane, "audit_agent", receipted), \
                 contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
-            status = lane.cmd_audit_run(argparse.Namespace(
-                config=self.config_path, run_dir=run_dir, out=out))
+            status = lane.main(["audit-run", "--config", str(self.config_path),
+                                "--run-dir", str(run_dir), "--out", str(out)])
         return (status, json.loads(out.read_text(encoding="utf-8")),
                 printed.getvalue() + out.with_suffix(".md").read_text(encoding="utf-8"))
 
@@ -222,15 +243,15 @@ class ReviewOnlyTests(unittest.TestCase):
             return lane.cmd_persist_results(argparse.Namespace(
                 config=self.config_path, run_dir=run_dir, force=force, record_unruled=False))
 
-    def built_review_dir(self) -> Path:
-        """The review folder build-review-args names for the paper."""
+    def built_args(self) -> dict:
+        """The args build-review-args writes for this configuration."""
         out = self.root / "built-args.json"
         with mock.patch.object(lane, "require_committed"), \
                 mock.patch.object(lane, "resolve_launch_commit", return_value=COMMIT), \
                 contextlib.redirect_stdout(io.StringIO()):
             lane.cmd_build_review_args(argparse.Namespace(
                 config=self.config_path, scratch_root=str(self.root / "scratch"), out=out))
-        return Path(json.loads(out.read_text(encoding="utf-8"))["papers"][0]["review_dir"])
+        return json.loads(out.read_text(encoding="utf-8"))
 
     def blinding_of(self, agent_type: str, *reads: Path) -> dict:
         """The blinding block of audit-run's audit of one agent that Read
@@ -718,7 +739,7 @@ class ReviewOnlyTests(unittest.TestCase):
         """F5's other half: a reviewer that read an earlier review's record
         inside its own copy raised no alarm, since the withheld names were
         placed only under the attempt."""
-        copy = self.built_review_dir()
+        copy = Path(self.built_args()["papers"][0]["review_dir"])
         for name in (lane.RULINGS_FILE, lane.REVIEW_FILE, lane.RUN_AUDIT_FILE,
                      f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}"):
             found = self.blinding_of("adversarial-reviewer", copy / name)["contaminating"]
@@ -984,6 +1005,97 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertIn("the run audit found the executor unclean",
                       report["executor_problems"][SLUG])
         self.assertIn(f"{SLUG}: the executor's clearance was not carried", text)
+
+    def test_audit_run_fails_when_no_review_came_back(self):
+        """Both audits of 2026-12-23: the loop covered only papers with a
+        reviewer result, so a reviewer that died, or one never started
+        because its copy was not staged, left audit-run clean and
+        successful with nothing reviewed."""
+        died = self.run_dir("wf_died", ("rev-1", None), staged=self.stage("wf_died"))
+        status, report, text = self.audit_command(died)
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(report["review_problems"], {SLUG: ["no reviewer result"]})
+        self.assertEqual(text.count(f"{SLUG}: nothing was reviewed: no reviewer result"), 2)
+        # The real command, refused, as the gate step's transcript records it.
+        copy = self.root / "scratch" / "full" / "review"
+        copy.mkdir(parents=True)
+        (copy / "stale.txt").write_text("left over", encoding="utf-8")
+        unstaged, printed = self.root / "runs" / "wf_unstaged", io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            self.assertEqual(lane.main(["stage-review", str(self.dir), "--to", str(copy)]), 1)
+        self.gate_step(unstaged, SLUG, printed.getvalue(), errored=True)
+        status, report, _ = self.audit_command(unstaged)
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(report["review_problems"],
+                         {SLUG: ["no reviewer result", "no successful stage-review record"]})
+
+    def test_the_real_staging_output_passes_the_audit(self):
+        """What the stage-review command prints is what the audit reads from
+        the gate step's transcript; the other tests hand it a record made in
+        Python, which would hide a key the command stopped printing."""
+        copy, printed = self.built_args()["papers"][0]["review_dir"], io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(lane.main(["stage-review", str(self.dir), "--to", copy]), 0)
+        run = self.run_dir("wf_review-1", ("rev-1", new_review(self.locked)),
+                           staged={"review_dir": copy})
+        self.gate_step(run, SLUG, printed.getvalue())
+        status, report, text = self.audit_command(run)
+        self.assertEqual((status, report["clean"]), (0, True), text)
+        staging = lane.read_record(self.dir, lane.RUN_AUDIT_FILE)["staging"]
+        self.assertTrue(staging["verified"])
+        self.assertEqual({k: staging[k] for k in STAGING_KEYS},
+                         {k: json.loads(printed.getvalue())[k] for k in STAGING_KEYS})
+
+    def test_a_fault_in_the_second_paper_alone_fails_the_run(self):
+        """A run of two papers, the first sound throughout: the audit reaches
+        the second, and names it and only it."""
+        second = self.add_second_paper()
+
+        def run(name: str, payload: dict | None, stray: bool = False,
+                unstaged: bool = False) -> tuple[int, dict, str]:
+            path = self.run_dir(name, ("rev-a", new_review(self.locked)),
+                                staged=self.stage(name))
+            other = lane.stage_review(second, self.root / "scratch" / name / SECOND / "review")
+            if stray:
+                shutil.copy2(second / lane.RULINGS_FILE, other["review_dir"])
+            if unstaged:
+                self.gate_step(path, SECOND, "ERROR: not empty", errored=True)
+            else:
+                self.run_dir(name, ("rev-b", payload), slug=SECOND,
+                             staged={key: other[key] for key in STAGING_KEYS})
+            return self.audit_command(path)
+        review = {**new_review(self.locked), "paper_slug": SECOND}
+        faults = ("staging_problems", "executor_problems", "review_problems")
+        status, report, text = run("wf_sound", review)
+        self.assertEqual((status, report["clean"]), (0, True), text)
+        for name, options, fault, reason in (
+                ("wf_stray", {"payload": review, "stray": True}, "staging_problems",
+                 lane.RULINGS_FILE),
+                ("wf_died", {"payload": None}, "review_problems", "no reviewer result"),
+                ("wf_unstaged", {"payload": None, "unstaged": True}, "review_problems",
+                 "no successful stage-review record")):
+            with self.subTest(name=name):
+                status, report, _ = run(name, **options)
+                self.assertEqual((status, report["clean"]), (1, False))
+                self.assertEqual({key: list(report[key]) for key in faults if report[key]},
+                                 {fault: [SECOND]})
+                self.assertIn(reason, " ".join(report[fault][SECOND]))
+
+    def test_every_papers_withheld_records_are_blinded(self):
+        """Two papers: the second's records are blinded as the first's are,
+        under its attempt and in its copy, for either paper's reviewer."""
+        second = self.add_second_paper()
+        copies = [Path(p["review_dir"]) for p in self.built_args()["papers"]]
+        self.assertEqual(len(lane.withheld_records(self.config)), 34)
+        for folder in (self.dir, second, *copies):
+            path = folder / lane.RULINGS_FILE
+            found = self.blinding_of("adversarial-reviewer", path)["contaminating"]
+            self.assertEqual([c["path"] for c in found], [str(path)])
+        self.assertEqual(len(self.blinding_of(
+            "adversarial-reviewer", second / lane.GATE_FILE)["contaminating"]), 1)
+        self.assertEqual(self.blinding_of(
+            "adversarial-reviewer", copies[1] / lane.GATE_FILE)["contaminating"], [])
 
     def test_rulings_on_the_replaced_review_lapse(self):
         """Output side (Shawn, 2026-10-31): rulings follow the review, and
