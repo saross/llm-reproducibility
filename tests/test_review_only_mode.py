@@ -968,6 +968,23 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual(text.count(f"{SLUG}: the staged copy was not verified: {reason}"), 2)
         self.assertIn("clean: False", text)
 
+    def test_audit_run_fails_when_the_executor_is_not_cleared(self):
+        """The same gap beside F6: a review-only audit that could not carry
+        the executor's clearance said so on stderr alone, then printed clean
+        and returned success, and only admission refused the attempt later."""
+        audit = json.loads((self.dir / lane.RUN_AUDIT_FILE).read_text(encoding="utf-8"))
+        audit["roles"]["executor"]["clean"] = False
+        (self.dir / lane.RUN_AUDIT_FILE).write_text(json.dumps(audit), encoding="utf-8")
+        status, report, text = self.audit_command(
+            self.run_dir("wf_review-1", ("rev-1", new_review(self.locked)),
+                         staged=self.stage("wf_review-1")))
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual(report["staging_problems"], {})
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertIn("the run audit found the executor unclean",
+                      report["executor_problems"][SLUG])
+        self.assertIn(f"{SLUG}: the executor's clearance was not carried", text)
+
     def test_rulings_on_the_replaced_review_lapse(self):
         """Output side (Shawn, 2026-10-31): rulings follow the review, and
         attempt 04's show it, since its obligations were discharged on the
