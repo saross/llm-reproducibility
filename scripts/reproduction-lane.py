@@ -7504,14 +7504,54 @@ def copy_inventory(review_dir: Path) -> dict[str, str]:
     """Everything in a staged copy, by relative path: each file's sha256,
     and each link and folder as such.
 
-    Unlike the reviewed state (``artefact_state``), it leaves nothing out,
-    so a record the reviewer should never meet cannot sit in the copy
-    unnoticed (the full review's F5, 2026-12-22).
+    Unlike the reviewed state (``artefact_state``), it leaves out no record
+    or folder of the lane's, so a record the reviewer should never meet
+    cannot sit in the copy unnoticed (the full review's F5, 2026-12-22). It
+    passes over one thing, which Python leaves when a reviewer compiles a
+    script to check that it parses: a ``__pycache__`` folder and the
+    ``.pyc`` files directly in it. Anything else there is listed.
     """
-    return {path.relative_to(review_dir).as_posix():
-            f"link to {os.readlink(path)}" if path.is_symlink()
-            else sha256_file(path) if path.is_file() else "folder"
-            for path in sorted(review_dir.rglob("*"))}
+    found: dict[str, str] = {}
+    for path in sorted(review_dir.rglob("*")):
+        rel = path.relative_to(review_dir).as_posix()
+        if path.is_symlink():
+            found[rel] = f"link to {os.readlink(path)}"
+        elif path.is_file():
+            if not (path.name.endswith(".pyc") and path.parent.name == "__pycache__"):
+                found[rel] = sha256_file(path)
+        elif path.name != "__pycache__":
+            found[rel] = "folder"
+    return found
+
+
+def copy_changes(inventory: dict[str, str], record: dict, target_dir: Path | None) -> str:
+    """Which files make a staged copy differ from what was staged, the first
+    few, as the end of the problem's sentence.
+
+    The staging record keeps only the inventory's digest (a transcript may
+    cut a long list short), so the list is rebuilt from the attempt, and
+    used only when it gives that digest.
+
+    Args:
+        inventory: The copy's inventory now (``copy_inventory``).
+        record: Its staging record.
+        target_dir: The attempt it was staged from; None names nothing.
+    """
+    if target_dir is None:
+        return ""
+    files = {rel: digest for rel, digest in tree_inventory(target_dir).items()
+             if rel not in POST_REVIEW_FILES} | {GATE_FILE: record["gate_report_sha256"]}
+    staged = {parent.as_posix(): "folder" for rel in files
+              for parent in Path(rel).parents if parent.name} | files
+    if json_digest(staged) != record["staged_copy_sha256"]:
+        return " (which files cannot be said: the attempt no longer matches what was staged)"
+    changed = sorted((rel for rel in inventory.keys() | staged.keys()
+                      if inventory.get(rel) != staged.get(rel)),
+                     key=lambda rel: ("folder" in (inventory.get(rel), staged.get(rel)), rel))
+    named = [f"{'added' if rel not in staged else 'changed' if rel in inventory else 'removed'} "
+             f"{rel}" for rel in changed[:5]]
+    more = [f"and {len(changed) - 5} more"] if len(changed) > 5 else []
+    return ": " + ", ".join(named + more) if changed else ""
 
 
 def stage_review(target_dir: Path, review_dir: Path) -> dict:
@@ -7640,7 +7680,8 @@ STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
 STAGED_COPY_GONE = "the staged copy is gone, so it cannot be shown unchanged"
 
 
-def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
+def verify_staging(records: list[dict], reviewer_prompt: str,
+                   target_dir: Path | None = None) -> dict:
     """Whether the staged copy a review-only reviewer read is the one that
     was staged, unchanged (Astra's review of PR #15, F3).
 
@@ -7650,7 +7691,8 @@ def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
     copy changed by anything else after staging, fails, and so does a copy
     no longer there: audit a review-only run before clearing its scratch
     folder. The copy is compared whole (``copy_inventory``), so a file added
-    anywhere in it fails too, and a withheld record there is named.
+    anywhere in it fails too, and a withheld record there is named. Given
+    the attempt (``target_dir``), the files that differ are named as well.
 
     Returns:
         The staging record with ``verified``, ``problems``, and the time.
@@ -7672,7 +7714,8 @@ def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
         inventory = copy_inventory(copy_dir)
         if json_digest(inventory) != record["staged_copy_sha256"] \
                 or artefact_state(copy_dir) != record["artefact_state_sha256"]:
-            problems.append("the staged copy changed after it was staged")
+            problems.append("the staged copy changed after it was staged"
+                            + copy_changes(inventory, record, target_dir))
         strays = [rel for rel in inventory if rel.startswith(f"{SUPERSEDED_DIR}/")
                   or (rel in POST_REVIEW_FILES and rel != GATE_FILE)]
         if strays:
@@ -10260,7 +10303,8 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
     carried = staging = None
     if config["mode"] == "review-only":
         reviewer = roles.get("reviewer", ({}, None))[0]
-        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""))
+        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""),
+                                 attempt_path)
         earlier = (read_record(attempt_path, RUN_AUDIT_FILE) or {})
         kept = earlier.get("staging") or {}
         if (earlier.get("workflow_run") == run_dir_name and kept.get("verified")

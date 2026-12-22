@@ -251,12 +251,16 @@ follow the main runbook, with these differences:
    reviewed state is the successful staging record's, never a
    `check-attempt` digest, and the audit re-hashes the staged copy and its
    gate report and checks the reviewer was handed that copy; admission
-   needs it verified. The copy is compared whole, with nothing left out, so
-   a file added anywhere in it fails, a bytecode cache included. It also
-   fails a staged gate report whose admitted coverage is not exactly the one
-   computed with no rulings. When any of this fails, `audit-run` names the
-   paper and the reasons, in the report and on the terminal, prints
-   `clean: False`, and returns 1. A later re-audit of the same run that finds
+   needs it verified. The copy is compared whole, so a file added anywhere
+   in it fails, and the first few files that were added, changed, or removed
+   are named. Only the compiled `.pyc` files that Python leaves in a
+   `__pycache__` folder are let pass, since a reviewer may compile a script
+   to check that it parses. It also fails a staged gate report whose admitted
+   coverage is not exactly the one computed with no rulings. When any of
+   this fails, or the executor's clearance cannot be carried, or a
+   configured paper has no reviewer result, `audit-run` names the paper and
+   the reasons, in the report and on the terminal, prints `clean: False`,
+   and returns 1. A later re-audit of the same run that finds
    the copy gone keeps that first verification, so the scratch folder may be
    cleared once this audit has passed; a copy still there but changed
    fails.

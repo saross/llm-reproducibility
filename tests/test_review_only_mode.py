@@ -57,6 +57,7 @@ import io
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -704,25 +705,68 @@ class ReviewOnlyTests(unittest.TestCase):
         """The full review's F5: the reviewed state leaves out the
         post-review records and three folders, so an earlier review's record
         slipped into the copy still verified. The copy is checked against its
-        own complete inventory, whatever was added and wherever, and a
-        withheld record there is named."""
+        own complete inventory, whatever was added and wherever; the file is
+        named, and a withheld record is said to be one. Of a bytecode cache
+        only the compiled files directly in it are let pass."""
         for n, added in enumerate((lane.RULINGS_FILE,
                                    f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}",
                                    f"{lane.SNAPSHOT_DIR}/notes.json", "__pycache__/notes.txt",
+                                   "__pycache__/deeper/compare.pyc", "comparisons/loose.pyc",
                                    "comparisons/extra.csv")):
             with self.subTest(added=added):
                 staged = self.stage(f"wf_added-{n}")
                 prompt = f"Review copy: {staged['review_dir']}"
-                self.assertTrue(lane.verify_staging([staged], prompt)["verified"])
+                self.assertTrue(lane.verify_staging([staged], prompt, self.dir)["verified"])
                 path = Path(staged["review_dir"]) / added
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("{}", encoding="utf-8")
-                result = lane.verify_staging([staged], prompt)
+                result = lane.verify_staging([staged], prompt, self.dir)
                 self.assertFalse(result["verified"])
-                self.assertIn("the staged copy changed after it was staged", result["problems"])
+                self.assertIn(f"changed after it was staged: added {added}",
+                              result["problems"][0])
                 withheld = n < 2
                 self.assertEqual(any("withheld" in p and added in p for p in result["problems"]),
                                  withheld, result["problems"])
+
+    def test_a_reviewers_bytecode_cache_does_not_fail_the_audit(self):
+        """The audits of 2026-12-23: a reviewer told to check that scripts
+        parse may compile one, and the cache that Python leaves failed an
+        honest review. A link dressed as a compiled file still counts."""
+        staged = self.stage("wf_review-1")
+        copy, prompt = Path(staged["review_dir"]), f"Review copy: {staged['review_dir']}"
+        subprocess.run([sys.executable, "-m", "py_compile", "comparisons/compare.py"], cwd=copy,
+                       check=True, timeout=60, env={"PATH": "/usr/bin:/bin"})
+        cache = copy / "comparisons" / "__pycache__"
+        self.assertEqual([p.suffix for p in cache.iterdir()], [".pyc"])
+        result = lane.verify_staging([staged], prompt, self.dir)
+        self.assertEqual((result["verified"], result["problems"]), (True, []))
+        (cache / "other.pyc").symlink_to(self.dir / lane.RULINGS_FILE)
+        self.assertFalse(lane.verify_staging([staged], prompt, self.dir)["verified"])
+
+    def test_a_changed_copy_is_reported_file_by_file(self):
+        """The message says what was added, changed, or removed, the first
+        few, so an operator can tell a harmless file from a stray record. The
+        list of what was staged is rebuilt from the attempt, so nothing is
+        named once the attempt too has changed."""
+        staged = self.stage("wf_review-1")
+        copy, prompt = Path(staged["review_dir"]), f"Review copy: {staged['review_dir']}"
+        (copy / "log.md").unlink()
+        (copy / "environment.md").write_text("edited", encoding="utf-8")
+        (copy / "notes").mkdir()
+        (copy / "notes" / "a.txt").write_text("a", encoding="utf-8")
+        said = "the staged copy changed after it was staged"
+        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
+        self.assertEqual(problem, f"{said}: changed environment.md, removed log.md, "
+                                  f"added notes/a.txt, added notes")
+        for n in range(9):
+            (copy / "notes" / f"b{n}.txt").write_text("b", encoding="utf-8")
+        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
+        self.assertEqual((problem.count("added"), problem.endswith(", and 8 more")), (3, True))
+        with (self.dir / "log.md").open("a", encoding="utf-8") as handle:
+            handle.write("later\n")
+        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
+        self.assertEqual(problem, f"{said} (which files cannot be said: the attempt no longer "
+                                  f"matches what was staged)")
 
     def test_a_withheld_record_in_the_copy_is_named_even_if_staged_there(self):
         """A copy whose own inventory lists a withheld record was staged
