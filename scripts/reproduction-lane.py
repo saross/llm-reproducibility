@@ -1227,10 +1227,10 @@ def load_lodged_rules(path: Path | None = None) -> dict[str, dict]:
 def rule_problems(plan: dict, rules: dict[str, dict]) -> list[str]:
     """Where a plan's use of the lodged rules fails (gate 1.3.2, criterion 3).
 
-    In the gate 1.3.1 pilot, an approved plan cited a lodged ruling by name
-    and stated its consequence without its input condition, and two
-    approvals passed it. A plan therefore quotes each rule it relies on whole, word
-    for word (whitespace aside), in ``rules_applied``, and for each target
+    A paraphrase can keep a rule's consequence and lose the condition it
+    rests on, and nobody approving the plan can see what is missing. A plan
+    therefore quotes each rule it relies on whole, word for word (whitespace
+    aside), in ``rules_applied``, and for each target
     states whether each of the rule's listed conditions holds, with the
     evidence, and the credit that follows. The checks:
 
@@ -1244,7 +1244,7 @@ def rule_problems(plan: dict, rules: dict[str, dict]) -> list[str]:
       ``unknown`` (Shawn, 2026-10-19), so a plan cannot leave an input
       condition open while planning credit;
     - a target whose text cites a rule (``cited_as``) carries an
-      application of it (the pilot's paraphrase fails here).
+      application of it (a rule cited only in a target's text fails here).
 
     What no check can settle is whether a stated condition is true of the
     target's inputs; plan approval checks that, from the plan's table.
@@ -6485,8 +6485,7 @@ def ruled_classifications(issues: list[dict], rulings: list[dict],
     """Each target's ruled classifications, from the rulings that apply.
 
     Gate 1.3.2: a ruling's ``classification`` relabels a target's outcome
-    (a ruled PAPER_ERROR over a raw MINOR_DISCREPANCY, for example) without
-    editing the reviewed comparison.
+    without editing the reviewed comparison.
     Only a ruling that still applies to its issue counts, and only for a
     target within that issue's scope.
 
@@ -6831,9 +6830,9 @@ def review_bound(issues: list | None, run_audit: dict | None) -> list[dict]:
 
     Rulings follow the review in the lane's order: a human rules on an
     audited run with its review in hand. A review obligation is discharged
-    on the review's findings by definition, and rulings on the executor's
-    own issues have cited the review's findings too; a ruling's note is
-    free text, so the lane cannot tell which rested on the review. Once a
+    on the review's findings by definition, and a ruling on any other issue
+    may rest on them too; a ruling's note is free text, so the lane cannot
+    tell which rested on the review. Once a
     review-only run replaces the review of record, every issue is therefore
     bound to the new review's identity, as that review's own issues already
     are (F2): no earlier ruling applies, each issue is ruled again on the
@@ -7190,7 +7189,6 @@ def method_issues(payload: dict, locked: list[str] | None,
 
     The executor's ``method_as_planned`` declarations are one input the
     reviewer may contradict, never a suppression of what the reviewer finds.
-    (This file is open to a reviewer, so it states no earlier run's result.)
     Per locked target, against the comparison record's declaration:
 
     - a row ``no`` raises ``method-deviation:reviewer:<target>`` (its own id,
