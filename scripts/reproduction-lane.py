@@ -21,7 +21,14 @@ admitted coverage reads the same binding, so the review-only runbook runs
 the gate would apply the replaced review's rulings, and ``adjudicate``
 would keep that figure as history. The report records the binding it read
 (``review_binding``), and ``adjudicate`` refuses a report made under
-another review of record. Execute-mode attempts are unchanged.
+another review of record. Execute-mode attempts are unchanged. After the
+reviews of 2026-12-22: the attempt's own gate report is blinded from the
+reviewer, as is any withheld record inside the copy; the audit checks the
+copy against its complete inventory and its report's whole admitted
+coverage, and ``audit-run`` fails when that check does; staging refuses a
+report checked against another plan or manifest; and rulings bind to the
+review's content (``review_identity``) and, where its evidence cites the
+gate report, to the staged one.
 
 v1.8 (2026-10-30) is gate 1.3.2, criterion 4's review-only mode (the
 design's "The review-only mode as designed"): a run configuration with

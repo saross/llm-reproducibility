@@ -223,7 +223,9 @@ follow the main runbook, with these differences:
    first.
 2. **API gate**, then run the workflow as in step 4. Launch from a fresh
    session after any change to agent definitions, hooks, or workflow
-   scripts.
+   scripts. The prompt scan (step 3) has one expected hit: the gate step's
+   prompt names the attempt's `gate-report.json`, which that step may read
+   and the reviewer may not.
 3. In the workflow, the gate step runs `check-attempt` with the
    **executor's** launch commit, since the sealed run records are checked
    against it, and then `stage-review <attempt> --to <review folder>`.
@@ -237,7 +239,11 @@ follow the main runbook, with these differences:
    no rulings (lane v1.9), so the reviewer meets every issue unruled, as a
    first reviewer does, and never learns what a human admitted with the
    replaced review in hand. The attempt's own gate report keeps the ruled
-   figure for the operator.
+   figure for the operator, so it is blinded from the reviewer, in the
+   prompt and in the audit; only the gate step may read it. The withheld
+   records are blinded inside the copy too, where none should be. Staging
+   refuses a gate report that records another plan or authors'-code
+   manifest than the attempt's own.
 4. **Audit** as in step 11, **before clearing the scratch folder**, and
    **before the authoritative gate** (the reverse of steps 10 and 11). The
    run audit (1.2) carries the executor's clearance from the attempt's
@@ -245,9 +251,13 @@ follow the main runbook, with these differences:
    reviewed state is the successful staging record's, never a
    `check-attempt` digest, and the audit re-hashes the staged copy and its
    gate report and checks the reviewer was handed that copy; admission
-   needs it verified. It also fails a staged gate report that counts any
-   issue as ruled. A later re-audit of the same run that finds the copy
-   gone keeps that first verification, so the scratch folder may be
+   needs it verified. The copy is compared whole, with nothing left out, so
+   a file added anywhere in it fails, a bytecode cache included. It also
+   fails a staged gate report whose admitted coverage is not exactly the one
+   computed with no rulings. When any of this fails, `audit-run` names the
+   paper and the reasons, in the report and on the terminal, prints
+   `clean: False`, and returns 1. A later re-audit of the same run that finds
+   the copy gone keeps that first verification, so the scratch folder may be
    cleared once this audit has passed; a copy still there but changed
    fails.
 5. **Authoritative gate** as in step 10, with the executor's launch
@@ -271,8 +281,10 @@ follow the main runbook, with these differences:
    flag are (lane v1.9). Rule each against the new review; where an
    earlier decision still holds, restate it, with a note saying it was
    checked against the new review. The earlier rulings stay in the
-   rulings file as history. A re-audit of the same run keeps the new
-   rulings.
+   rulings file as history. An identical re-audit of the same run keeps the
+   new rulings. The identity covers the review's content, so a re-audit that
+   accepts a changed review reopens every issue: run the authoritative gate
+   again, then rule again.
 7. **Persist results** as in step 14. Only the review is persisted. The
    review it replaces, and the adjudicated result derived from that
    review, move to `superseded/<their workflow run>/`. Admission binds the

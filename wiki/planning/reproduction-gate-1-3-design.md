@@ -411,9 +411,10 @@ needs every issue ruled, so every re-review meets a fully ruled attempt.
   `coverage_admitted` computed with no rulings (`unruled_coverage`). On
   attempt 04 that equals the first reviewer's report exactly, and it
   equals `check-attempt`'s own figure on the attempt without a rulings
-  file. `audit-run` fails a staged report that counts any issue as ruled,
-  and the staging record keeps the digest of the attempt's report it was
-  made from. The attempt's own report keeps the ruled figure.
+  file. `audit-run` fails a staged report whose admitted coverage is not
+  that one, and the staging record keeps the digest of the attempt's report
+  it was made from. The attempt's own report keeps the ruled figure, and is
+  blinded from the reviewer (the reviews of 2026-12-22, below).
 - **Output: every ruling lapses with the review it was made with.** First
   built for the review obligations only. A side agent noted, and the
   rulings file confirms, that three executor-side rulings on attempt 04
@@ -427,8 +428,8 @@ needs every issue ruled, so every re-review meets a fully ruled attempt.
   `check-attempt`'s admitted coverage, admission, `adjudicate`,
   `rule-flags`, and the human queue all read issues that way, so each is
   ruled again on the new review, and the earlier rulings stay in the file
-  as history. Binding is idempotent, and a re-audit of the same run keeps
-  the new rulings. Execute-mode attempts are unchanged; attempt 04 still
+  as history. Binding is idempotent, and an identical re-audit of the same
+  run keeps the new rulings. Execute-mode attempts are unchanged; attempt 04 still
   adjudicates to 13/18. **This reverses PR #15's "the executor's issues and
   gate issues whose fingerprints are unchanged keep theirs."**
 - **The order of gate and audit (2026-11-01, found at the 4c1fd032
@@ -453,6 +454,35 @@ needs every issue ruled, so every re-review meets a fully ruled attempt.
   had been tested with the gate run after the audit, an order the runbook
   never used (claude-obs 105); the end-to-end test now follows the
   runbook's steps.
+- **The reviews of 2026-12-22 (at `003a8e0`).** Two reviews restricted to
+  prepared files, then one of the whole repository. What they found in the
+  lane, closed on the branch:
+  - **The attempt's own gate report was readable.** The list of blinded
+    records left out `gate-report.json`, though it holds the ruled figures
+    and the staged report names its folder. It is now blinded from the
+    reviewer, in the prompt and in the audit; the mechanical gate step may
+    still read it.
+  - **Additions to the copy went unseen.** The copy was checked by the
+    reviewed state's digest, which leaves out the post-review records, so a
+    rulings file placed there verified, and reading it raised no alarm. The
+    staging record now holds a digest of the copy's complete inventory
+    (`staged_copy_sha256`), and the withheld records are blinded inside the
+    copy as well.
+  - **Rulings outlived a changed review.** The review's identity was its
+    run, workflow run, and agent, so a re-audit accepting other content from
+    the same agent kept the rulings and the gate's binding. The identity now
+    includes the accepted payload's digest. No review-only audit existed, so
+    no recorded ruling moved.
+  - **Evidence citing the gate report bound the wrong file:** the attempt's
+    report, which the authoritative gate rewrites after the audit. It now
+    binds the staged report the reviewer was handed.
+  - **`audit-run` returned success when the staging check failed.** It now
+    fails, and names the paper and the reasons.
+  - **The check for leaked rulings compared issue names only.** It now
+    compares the whole admitted coverage with one computed without rulings.
+  - **Staging trusted the default plan, and took its source digest last.**
+    It now reads the attempt's report once, and refuses one that records
+    another plan or authors'-code manifest.
 - **Also from the pilot's preparation:** `adversarial-reviewer` v1.4.1
   (`9527f1b`, on main). The definition's example evidence path,
   `comparisons/t17-cluster-objects-vs-table3.csv`, named the file the
