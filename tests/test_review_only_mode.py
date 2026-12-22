@@ -158,13 +158,27 @@ class ReviewOnlyTests(unittest.TestCase):
             {"reviewer": (reviewer_record(agent_id, staged["review_dir"]), payload)},
             [], [staged])
 
-    def run_dir(self, run: str, *results: tuple[str, dict]) -> Path:
-        """A workflow run directory holding reviewer results in its journal."""
+    def run_dir(self, run: str, *results: tuple[str, dict], staged: dict | None = None) -> Path:
+        """A workflow run directory holding reviewer results in its journal
+        and, given a staging record, the gate step that printed it."""
         path = self.root / "runs" / run
         path.mkdir(parents=True)
         prompt = (f"Adversarial review task (run review-only-test, attempt 4; review-only "
                   f"re-run).\nPaper: {SLUG}\nProvenance: run review-only-test; launch commit "
                   f"{COMMIT}; reasoning effort pinned: high.\n")
+        if staged is not None:
+            prompt += f"Review copy: {staged['review_dir']}\n"
+            call = {"type": "tool_use", "id": "g1", "name": "Bash", "input": {
+                "command": f"reproduction-lane.py stage-review x --to {staged['review_dir']}"}}
+            entries = [{"message": {"role": "user", "content": f"Paper: {SLUG}\n"}},
+                       {"message": {"role": "assistant", "content": [call]}},
+                       {"message": {"role": "user", "content": [
+                           {"type": "tool_result", "tool_use_id": "g1", "is_error": False,
+                            "content": json.dumps(staged)}]}}]
+            (path / "agent-gate.meta.json").write_text(
+                json.dumps({"agentType": "general-purpose"}), encoding="utf-8")
+            (path / "agent-gate.jsonl").write_text(
+                "\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
         journal = []
         for agent_id, payload in results:
             (path / f"agent-{agent_id}.meta.json").write_text(
@@ -175,6 +189,25 @@ class ReviewOnlyTests(unittest.TestCase):
                                        "result": payload}))
         (path / "journal.jsonl").write_text("\n".join(journal) + "\n", encoding="utf-8")
         return path
+
+    def audit_command(self, run_dir: Path) -> tuple[int, dict, str]:
+        """Run the audit-run command: its exit status, its workflow report,
+        and everything it printed or rendered. Only the reviewer's receipts
+        are taken as valid, since no synthetic transcript can carry them."""
+        real = lane.audit_agent
+
+        def receipted(*args) -> dict:
+            record = real(*args)
+            return {**record, "receipts": {"valid": True, "problems": []},
+                    "clean": not record["blinding"]["contaminating"]
+                    and not record["writes_outside_scope"]}
+        out, printed = self.root / f"audit-{run_dir.name}.json", io.StringIO()
+        with mock.patch.object(lane, "audit_agent", receipted), \
+                contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            status = lane.cmd_audit_run(argparse.Namespace(
+                config=self.config_path, run_dir=run_dir, out=out))
+        return (status, json.loads(out.read_text(encoding="utf-8")),
+                printed.getvalue() + out.with_suffix(".md").read_text(encoding="utf-8"))
 
     def persist(self, run_dir: Path, force: bool = False) -> int:
         with contextlib.redirect_stdout(io.StringIO()), \
@@ -810,6 +843,34 @@ class ReviewOnlyTests(unittest.TestCase):
         result = lane.verify_staging([record], f"Review copy: {record['review_dir']}")
         self.assertFalse(result["verified"])
         self.assertTrue(any("counts issues as ruled" in p for p in result["problems"]))
+
+    def test_audit_run_fails_when_the_staged_copy_does_not_verify(self):
+        """The full review's F6: the attempt's audit refused a staged report
+        that shows rulings while audit-run printed clean and returned
+        success, so an operator could clear the scratch folder on it. The
+        command now fails, naming the paper and the reasons; a copy that
+        verifies still passes."""
+        payload = new_review(self.locked)
+        good = self.stage("wf_review-1")
+        status, report, text = self.audit_command(
+            self.run_dir("wf_review-1", ("rev-1", payload), staged=good))
+        self.assertEqual((status, report["clean"]), (0, True))
+        self.assertNotIn("not verified", text)
+        bad = self.stage("wf_review-2")
+        copy = Path(bad["review_dir"]) / lane.GATE_FILE
+        copy.write_text(json.dumps(self.ruled_report()), encoding="utf-8")
+        bad["gate_report_sha256"] = lane.sha256_file(copy)
+        bad["staged_copy_sha256"] = lane.json_digest(lane.copy_inventory(copy.parent))
+        status, report, text = self.audit_command(
+            self.run_dir("wf_review-2", ("rev-1", payload), staged=bad))
+        reason = "the staged gate report counts issues as ruled"
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(list(report["staging_problems"]), [SLUG])
+        self.assertIn(reason, report["staging_problems"][SLUG][0])
+        # Said where the operator looks: on the terminal and in the report.
+        self.assertEqual(text.count(f"{SLUG}: the staged copy was not verified: {reason}"), 2)
+        self.assertIn("clean: False", text)
 
     def test_rulings_on_the_replaced_review_lapse(self):
         """Output side (Shawn, 2026-10-31): rulings follow the review, and

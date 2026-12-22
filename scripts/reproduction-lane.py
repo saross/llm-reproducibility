@@ -10256,7 +10256,8 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
 
 
 def cmd_audit_run(args: argparse.Namespace) -> int:
-    """Audit every agent in a workflow run directory; exit 1 if any is unclean."""
+    """Audit every agent in a workflow run directory; exit 1 if any is
+    unclean, or if a review-only run's staged copy does not verify."""
     config = load_config(args.config)
     run_dir = args.run_dir.expanduser().resolve()
     reconcile = load_module("reconcile_run", "scripts/reconcile-run.py")
@@ -10325,14 +10326,20 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
     # prompt has no "Attempt directory:" line (Fable's delta review, D-1).
     states = reviewed_states(run_dir, config)
     staged = staging_records(run_dir, config) if review_only else {}
+    staging_problems: dict[str, list[str]] = {}
     for slug in sorted({slug for chosen in selections.values() for slug in chosen}):
         attempt_path = attempt_dir(config, slug)
         roles = {role: (records[chosen[slug]["agent_id"]], chosen[slug]["result"])
                  for role, chosen in selections.items()
                  if slug in chosen and chosen[slug]["agent_id"] in records}
         if attempt_path.is_dir():
-            write_attempt_run_audit(config, run_dir.name, attempt_path, roles,
-                                    states.get(slug), staged.get(slug))
+            doc = write_attempt_run_audit(config, run_dir.name, attempt_path, roles,
+                                          states.get(slug), staged.get(slug))
+            # Admission refuses an unverified copy; the command must say so
+            # too, or the operator clears the scratch folder on a run that
+            # failed (the full review's F6, 2026-12-22).
+            if review_only and not doc["staging"]["verified"]:
+                staging_problems[slug] = doc["staging"]["problems"]
     per_paper: dict[str, dict] = {}
     for record in agents:
         bucket = per_paper.setdefault(record["paper"] or "(none)", {
@@ -10349,16 +10356,25 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
         else:
             bucket["cost_usd"] = round(bucket["cost_usd"] + record["cost_usd"], 4)
         bucket["agent_wallclock_seconds"] += record["wallclock_seconds"] or 0.0
-    clean = bool(agents) and all(r["clean"] for r in agents)
+    clean = bool(agents) and all(r["clean"] for r in agents) and not staging_problems
     report = {"audit_version": "1.0", "audited_at": now_utc(), "run_id": config["run_id"],
               "workflow_run": run_dir.name, "agents": agents, "per_paper": per_paper,
+              **({"staging_problems": staging_problems} if review_only else {}),
               "clean": clean}
     out = args.out or Path(config["_path"]).parent / f"audit-{run_dir.name}.json"
     write_json(out, report)
     out.with_suffix(".md").write_text(render_audit(report), encoding="utf-8")
     print(f"wrote {display_path(out)} and {display_path(out.with_suffix('.md'))}")
+    for line in staging_failures(report):
+        print(line, file=sys.stderr)
     print(f"clean: {clean}")
     return 0 if clean else 1
+
+
+def staging_failures(report: dict) -> list[str]:
+    """One line per paper whose staged copy did not verify, with the reasons."""
+    return [f"{slug}: the staged copy was not verified: {'; '.join(problems)}"
+            for slug, problems in sorted((report.get("staging_problems") or {}).items())]
 
 
 def render_audit(report: dict) -> str:
@@ -10366,6 +10382,8 @@ def render_audit(report: dict) -> str:
     out = [f"# Run audit — {report['run_id']}", "",
            f"Workflow run `{report['workflow_run']}`, audited {report['audited_at']}. "
            f"**Clean: {report['clean']}**", "",
+           *(f"- {line}" for line in staging_failures(report)),
+           *([""] if staging_failures(report) else []),
            "| Agent | Type | Paper | Receipts | Contaminating | Warnings | Noted | Writes "
            "out of scope | Output tok | Input-side tok | USD | Wall-clock (s) |",
            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
