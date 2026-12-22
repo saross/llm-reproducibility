@@ -122,7 +122,7 @@ attempt 04's image.
    `venv/bin/python scripts/reproduction-lane.py build-review-args --config studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/run-config.yaml --scratch-root ~/scratch/llmr-runs --out ~/scratch/llmr-runs/gate-1-3-2-reviewer-pilot-2026-11-args.json`.
    Keep the args file outside the run's scratch folder, so the staging
    folder starts empty. Check the executor binding above, 18 targets, and
-   46 blinding entries (29 configured, 17 added by the lane: 9 withheld
+   51 blinding entries (34 configured, 17 added by the lane: 9 withheld
    records under the attempt, its own gate report among them, and 8 inside
    the review copy). If a commit moves `HEAD` after this, rebuild.
 5. Re-render and scan the prompts, then grep the reviewer's definition
@@ -132,7 +132,7 @@ attempt 04's image.
    reviewer is forbidden. Then read the definition and the
    two instruments in full for any earlier result stated in prose, which
    no scan finds (item 3 above). The 2026-11-01 scan called v1.4.1 clean,
-   and it was not.
+   and it was not. Read the lane script's comments the same way.
 6. API gate: present the table above with the args checksum; Shawn
    approves.
 7. Launch: the Workflow tool with `scriptPath` set to the committed workflow
@@ -240,9 +240,16 @@ declared T13; does its verdict challenge support SUCCESSFUL.
   copy's withheld records and the whole original attempt.
 - **The blinding instruction names the withheld records**, by design, so
   the reviewer knows what not to open.
-- **The lane script is readable**: the gate step runs it. It names no
-  outcome (checked 2026-10-30: only generic `attempt-04` examples in two
-  docstrings).
+- **The lane script is readable**: the gate step runs it. The check of
+  2026-10-30 called it free of outcomes, and it was not: five comments told
+  what earlier runs had found. They were reworded on 2026-12-23. A few
+  technical comments still name the paper's pilot, with no result.
+- **The labelled copy's folder is not blinded whole, only its withheld
+  records by name.** A search over the folder can print a withheld record's
+  text and raise no alarm (runbook, "Known limits"). In this run the gap is
+  wider for the Grep tool: the audit cuts a path it returns at the first
+  number between hyphens, and `gate-1-3-2-reviewer-pilot` holds one, so
+  even a result that names a withheld record is not recognised.
 - **Git history and PRs #13 to #15** describe the conclusions; neither is
   path-blinded, as for earlier runs. The audit flags blinded path names in
   command output, and the reviewer is told never to seek earlier reviews.

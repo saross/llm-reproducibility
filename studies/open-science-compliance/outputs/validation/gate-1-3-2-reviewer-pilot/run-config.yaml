@@ -93,7 +93,12 @@ schemas:
 #   such paths against its review copy rather than follow them.
 # - tests/ is blinded whole (three suites restate attempt 04's records and
 #   rulings); the planner pilot blinded only tests/test_rulings.py. The lane
-#   script is not blinded (the gate agent runs it); it names no outcome.
+#   script is not blinded (the gate agent runs it): read its comments, as the
+#   reviewer's definition, before a launch.
+# - The five entries added on 2026-12-23 are files that tell of earlier runs.
+#   Neither agent has to read any of them: the reviewer's instruments are
+#   pushed to it, and its definition, the prompts, and the staged copy name
+#   none (the hook it reads is reproduction-system/runtime/hook.R).
 # Agents are told never to touch any path containing one of these
 # substrings; audit-run scans every transcript afterwards (instruction plus
 # detection, amendment 2 §4).
@@ -128,6 +133,11 @@ blinding:
     - personal-assistant/
     - agent-mail/                      # includes Astra's reviews and evidence
     - llmr-probes                      # the ledger's local probes
+    - .claude/agents/reproduction-planner.md    # another role's definition; its notes cite earlier runs
+    - .claude/agents/reproduction-executor.md   # another role's definition; its version notes follow from earlier runs
+    - .claude/hooks/                   # hook code; its comments cite earlier runs
+    - open-science-compliance/prereg/erratum-log.md   # the study's history of changes, and their causes
+    - reproduction-system/README.md    # an overview that summarises earlier reproductions
   # Harness push-channel spill files live under .claude/projects/; reading
   # them IS instrument delivery (reconcile-run v1.4 precedent).
   exempt_regex: '/tool-results/hook-[0-9a-f-]+-\d+-additionalContext\.txt$'
