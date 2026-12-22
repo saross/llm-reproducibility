@@ -10405,6 +10405,12 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
         + ([] if staged.get(paper["slug"]) else ["no successful stage-review record"])
         for paper in (config["papers"] if review_only else [])
         if paper["slug"] not in selections["reviewer"]}
+    # Nor is one whose attempt folder is missing (moved aside, or a wrong
+    # output root): the loop has nothing to audit and passes over it.
+    attempt_problems = {
+        paper["slug"]: [f"no folder at {display_path(attempt_dir(config, paper['slug']))}"]
+        for paper in (config["papers"] if review_only else [])
+        if not attempt_dir(config, paper["slug"]).is_dir()}
     for slug in sorted({slug for chosen in selections.values() for slug in chosen}):
         attempt_path = attempt_dir(config, slug)
         roles = {role: (records[chosen[slug]["agent_id"]], chosen[slug]["result"])
@@ -10440,12 +10446,14 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
             bucket["cost_usd"] = round(bucket["cost_usd"] + record["cost_usd"], 4)
         bucket["agent_wallclock_seconds"] += record["wallclock_seconds"] or 0.0
     clean = (bool(agents) and all(r["clean"] for r in agents)
-             and not (staging_problems or executor_problems or review_problems))
+             and not (staging_problems or executor_problems or review_problems
+                      or attempt_problems))
     report = {"audit_version": "1.0", "audited_at": now_utc(), "run_id": config["run_id"],
               "workflow_run": run_dir.name, "agents": agents, "per_paper": per_paper,
               **({"staging_problems": staging_problems,
                   "executor_problems": executor_problems,
-                  "review_problems": review_problems} if review_only else {}),
+                  "review_problems": review_problems,
+                  "attempt_problems": attempt_problems} if review_only else {}),
               "clean": clean}
     out = args.out or Path(config["_path"]).parent / f"audit-{run_dir.name}.json"
     write_json(out, report)
@@ -10459,11 +10467,13 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
 
 def attempt_failures(report: dict) -> list[str]:
     """One line per paper whose staged copy did not verify, whose executor's
-    clearance was not carried, or that was not reviewed, with the reasons."""
+    clearance was not carried, that was not reviewed, or whose attempt was
+    not audited, with the reasons."""
     return [f"{slug}: {what}: {'; '.join(problems)}"
             for key, what in (("staging_problems", "the staged copy was not verified"),
                               ("executor_problems", "the executor's clearance was not carried"),
-                              ("review_problems", "nothing was reviewed"))
+                              ("review_problems", "nothing was reviewed"),
+                              ("attempt_problems", "the attempt was not audited"))
             for slug, problems in sorted((report.get(key) or {}).items())]
 
 

@@ -1170,7 +1170,8 @@ class ReviewOnlyTests(unittest.TestCase):
                              staged={key: other[key] for key in STAGING_KEYS})
             return self.audit_command(path)
         review = {**new_review(self.locked), "paper_slug": SECOND}
-        faults = ("staging_problems", "executor_problems", "review_problems")
+        faults = ("staging_problems", "executor_problems", "review_problems",
+                  "attempt_problems")
         status, report, text = run("wf_sound", review)
         self.assertEqual((status, report["clean"]), (0, True), text)
         for name, options, fault, reason in (
@@ -1185,6 +1186,25 @@ class ReviewOnlyTests(unittest.TestCase):
                 self.assertEqual({key: list(report[key]) for key in faults if report[key]},
                                  {fault: [SECOND]})
                 self.assertIn(reason, " ".join(report[fault][SECOND]))
+
+    def test_audit_run_fails_when_an_attempt_folder_is_missing(self):
+        """Astra's review of the fixes, finding 1: a paper with a review but
+        no attempt folder (moved aside, or a wrong output root) was skipped,
+        and the command said clean without checking its copy or its
+        executor. Both papers here have a sound review."""
+        second = self.add_second_paper()
+        other = lane.stage_review(second, self.root / "scratch" / "wf_gone" / SECOND / "review")
+        path = self.run_dir("wf_gone", ("rev-a", new_review(self.locked)),
+                            staged=self.stage("wf_gone"))
+        self.run_dir("wf_gone", ("rev-b", {**new_review(self.locked), "paper_slug": SECOND}),
+                     slug=SECOND, staged={key: other[key] for key in STAGING_KEYS})
+        second.rename(self.root / "moved-aside")
+        status, report, text = self.audit_command(path)
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(list(report["attempt_problems"]), [SECOND])
+        # On the terminal and in the rendered report.
+        self.assertEqual(text.count(f"{SECOND}: the attempt was not audited: no folder at"), 2)
 
     def test_the_built_prompts_carry_the_blinding_and_real_commands(self):
         """The args the lane builds, run through the workflow. The review

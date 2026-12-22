@@ -484,7 +484,8 @@ needs every issue ruled, so every re-review meets a fully ruled attempt.
     It now reads the attempt's report once, and refuses one that records
     another plan or authors'-code manifest.
 - **The audits of the fixes (2026-12-23).** Two fresh ones, closed on the
-  branch: `audit-run` also passed when no review came back, or when the
+  branch: `audit-run` also passed when no review came back, when an
+  attempt's folder was missing (Astra, 2026-12-23), or when the
   executor's clearance was lost, and now fails for any configured paper; a
   compiled cache in the copy failed an honest reviewer, so the `.pyc` files
   in a `__pycache__` folder are passed over, and any other difference is
