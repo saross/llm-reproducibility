@@ -36,6 +36,13 @@ real records (the real attempt is never written):
    order the gate agrees with admission and the adjudicated history keeps
    the pre-ruling figure, and adjudicate refuses a gate report checked
    under another review of record (2026-11-01).
+8. The reviews of 2026-12-22: the attempt's own gate report, and any
+   withheld record that strayed into the copy, are blinded from the
+   reviewer; anything added to the copy fails the audit, and the audit-run
+   command says so and fails; a staged report must hold exactly the
+   coverage computed without rulings, from the report that was read and the
+   attempt's own plan; and rulings are bound to the review's content and to
+   the gate report its reviewer was handed.
 
 Run: ``venv/bin/python -m pytest tests/test_review_only_mode.py -q``
 """
@@ -247,15 +254,30 @@ class ReviewOnlyTests(unittest.TestCase):
         rulings = lane.load_rulings(self.dir)
         unruled = [i for i in lane.attempt_issues(self.dir, report).values()
                    if lane.ruling_for(i, rulings) is None]
+        self.rule(unruled)
+        return [i["id"] for i in unruled]
+
+    def rule(self, issues: list[dict]) -> None:
+        """Rule each issue admissible, an obligation discharged, through the
+        rule-flags command."""
         entries = [{"issue": i["id"],
                     "decision": "discharged" if i["kind"] == "obligation" else "admissible",
-                    "note": "fixture: the review-only test's ruling"} for i in unruled]
+                    "note": "fixture: the review-only test's ruling"} for i in issues]
         path = self.root / "rulings.json"
         path.write_text(json.dumps(entries), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             lane.cmd_rule_flags(argparse.Namespace(config=self.config_path, slug=SLUG,
                                                    approver="fixture", rulings=path))
-        return [i["id"] for i in unruled]
+
+    def human_queue(self, relayed: list[str]) -> tuple[int, dict]:
+        """The human-queue command, reconciled against the queue a workflow
+        relayed: its exit status and the report it wrote."""
+        result, out = self.root / "workflow-result.json", self.root / "queue.json"
+        result.write_text(json.dumps({"human_queue": relayed}), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = lane.cmd_human_queue(argparse.Namespace(
+                config=self.config_path, workflow_result=result, out=out))
+        return status, json.loads(out.read_text(encoding="utf-8"))
 
     def binding_reasons(self, reasons: list[str]) -> list[str]:
         """Admission reasons other than unruled issues."""
@@ -431,11 +453,13 @@ class ReviewOnlyTests(unittest.TestCase):
 
     def test_a_review_only_run_is_audited_persisted_and_adjudicated(self):
         """The review-only runbook end to end, in its order: audit (step 4),
-        the authoritative gate (step 5), queue and rulings, persistence, and
-        adjudication. Run after the audit, the gate reads the new review's
-        binding, so its admitted coverage agrees with admission (every
-        issue unruled) and the adjudicated history keeps that pre-ruling
-        figure (claude-obs 105: the claim is tested in the order it is run)."""
+        the authoritative gate (step 5), the human queue and a ruling on each
+        issue it lists (step 6), one ordinary persistence (step 7), and
+        adjudication (step 8). Run after the audit, the gate reads the new
+        review's binding, so its admitted coverage agrees with admission
+        (every issue unruled) and the adjudicated history keeps that
+        pre-ruling figure (claude-obs 105: the claim is tested in the order
+        it is run)."""
         payload = new_review(self.locked)
         doc = self.audit("wf_review-1", payload)
         report = self.authoritative_gate()
@@ -458,24 +482,31 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertTrue(any(i["id"].startswith("escalation:executor:")
                             for i in doc["issues"]))
 
-        run = self.run_dir("wf_review-1", ("rev-1", payload))
-        self.persist(run)
+        # v1.9: the queue lists every issue as unruled, to be ruled on the new
+        # review: the gate's, the transcript audit's, and the executor's as
+        # well as the review's own. The workflow relays the gate's flags.
+        relayed = [f"{SLUG}: {flag}" for flag in report["flags"]] + [f"{SLUG}: review QUALIFIED"]
+        status, queue = self.human_queue(relayed)
+        self.assertEqual((status, queue["problems"], queue["lost_in_relay"]), (0, [], []))
+        listed = {i["id"] for i in queue["issues"] if i["status"] == "unruled"}
+        self.assertEqual(queue["unruled"], len(queue["issues"]))
+        self.assertTrue(gate_ids <= listed)
+        self.assertTrue({i["id"] for i in doc["issues"]} <= listed)
+        self.assertTrue({i["id"] for i in lane.read_record(self.dir, lane.AUDIT_FILE)["issues"]}
+                        <= listed)
+        self.assertIn("review-concern:C1", listed)
+        self.assertTrue(any(i.startswith("escalation:executor:") for i in listed))
+        # Rule what the queue lists, and nothing it does not.
+        self.rule([i for i in queue["issues"] if i["status"] == "unruled"])
+        self.assertEqual(self.human_queue(relayed)[1]["unruled"], 0)
+        self.assertEqual(self.persist(self.run_dir("wf_review-1", ("rev-1", payload))), 0)
         review = json.loads((self.dir / lane.REVIEW_FILE).read_text(encoding="utf-8"))
         self.assertEqual(review["workflow_run"], "wf_review-1")
+        self.assertEqual((review["admission"]["eligible"], review["admission"]["reasons"]),
+                         (True, []))
         self.assertTrue((history / lane.REVIEW_FILE).is_file())
         self.assertTrue((history / lane.ADJUDICATED_FILE).is_file())
         self.assertFalse((self.dir / lane.ADJUDICATED_FILE).exists())
-        # Bound across two runs; only the new review's issues wait.
-        self.assertEqual(self.binding_reasons(review["admission"]["reasons"]), [])
-        self.assertFalse(review["admission"]["eligible"])
-        ruled = self.rule_unruled()
-        self.assertIn("review-concern:C1", ruled)
-        # v1.9: every issue comes back to be ruled on the new review, the
-        # gate's and the executor's as well as the review's own.
-        gate = json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))["issues"]
-        self.assertTrue({i["id"] for i in gate} <= set(ruled))
-        self.assertTrue(any(i.startswith("escalation:executor:") for i in ruled))
-        self.persist(run, force=True)
         result = lane.adjudicate(self.dir)
         self.assertEqual(result["workflow_run"], ORIGINAL_RUN)
         self.assertEqual(result["review_run"],
@@ -1093,8 +1124,13 @@ class ReviewOnlyTests(unittest.TestCase):
         self.audit("wf_review-1", payload, staged=staged)
         gate_ids = {i["id"] for i in early["issues"]}
         self.assertEqual(self.unruled_gate_issues(early), gate_ids)
+        # Persisted before the rulings: bound across the two runs, with only
+        # the issues waiting, so a second, forced persistence is needed.
         run = self.run_dir("wf_review-1", ("rev-1", payload))
         self.persist(run)
+        early_review = json.loads((self.dir / lane.REVIEW_FILE).read_text(encoding="utf-8"))
+        self.assertFalse(early_review["admission"]["eligible"])
+        self.assertEqual(self.binding_reasons(early_review["admission"]["reasons"]), [])
         self.rule_unruled()
         self.persist(run, force=True)
         with self.assertRaisesRegex(lane.LaneError, "re-run check-attempt"):
