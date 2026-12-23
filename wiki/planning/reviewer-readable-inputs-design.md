@@ -1,7 +1,8 @@
 # A reviewer that can read only what it is given
 
-Design, draft 1, 2026-12-23. Claude (Opus 5.6). Approved by Shawn as a separate change, to be settled **before the
-reviewer-only pilot**. Nothing here is built. For Astra's review.
+Design, draft 2, 2026-12-23. Claude (Opus 5.6), after Astra's review of draft 1 (mail
+`20261223T055431.410127Z`). Shawn approved designing this as a separate change, to be settled **before the reviewer-only
+pilot**. Nothing here is built.
 
 ## Why
 
@@ -28,17 +29,20 @@ It needs no original attempt, other run, queue, planning note, Git history, or g
 
 ## How it is enforced
 
-1. **`stage-review` writes the list.** Every readable file, with its sha256, goes into one manifest beside the copy.
-2. **A `PreToolUse` hook applies it,** for the reviewer's agent type only.
-   - **Read, Grep, and Glob:** the real path must be on the list, or the call is refused. The refusal says only that the path is
-     not among the inputs. It does not say what the path holds.
-   - **Bash:** the hook replaces the command with the same command inside `bwrap`: only the listed files are mounted, at their
-     usual paths; no network; no home folder; nothing writable but an empty temporary folder. A search of anywhere else finds
-     nothing, because nothing else is there.
-3. **The audit becomes the backstop.** For the reviewer, any path not on the list counts as a forbidden access. A path that
-   cannot be recognised raises an alarm; today it passes.
-4. **It fails closed.** The hook logs every call it judged. If the log and the transcript disagree, or the log is missing, the
-   review is inadmissible. So a hook that silently did not run cannot pass for a clean run.
+Draft 1 used a hook to check file reads and rewrite shell commands. Astra's objection decides against it: if the hook does not
+run, the ordinary tools still work, and an audit afterwards cannot undo what was seen. So the boundary must be the tool itself.
+
+1. **The reviewer gets one tool, a boxed shell, and no others.** No Read, Grep, Glob, or ordinary Bash. A small local tool server
+   runs each command inside `bwrap`: the listed files mounted read-only at stable paths, a minimal runtime, an empty scratch
+   folder, no network, and no home folder.
+2. **It fails closed.** If the server is missing, broken, or late, the reviewer has no tool, so it can read nothing. The review
+   then escalates.
+3. **`stage-review` fixes the list before launch.** Every file, with its sha256, goes into one manifest. The server checks each
+   file against it before mounting, and refuses to start on a missing file, an extra one, a link, or a changed one.
+4. **Long output comes in pages** through the same tool. A path printed in output never grants access.
+5. **The server logs each command, what it ran, and how much was delivered.** A claim to have read a file in full is checked
+   against that log, not against the command alone.
+6. **The audit stays as a backstop,** outside the box.
 
 The forbidden list stays for the other agents (the gate step, planner, and executor), whose needs differ.
 
@@ -49,22 +53,25 @@ The forbidden list stays for the other agents (the gate step, planner, and execu
   goes away (Astra, finding 4).
 - **The corpus queue** needs no entry of its own (Astra, finding 2).
 
+## The prompt is an input too
+
+Run notes, deposit descriptions, and other free text go straight into the reviewer's prompt. They are screened for earlier
+results before launch, by reading, since a scan for names missed a sentence once already. Each deposit the reviewer needs is tied
+to actual bytes, or left out.
+
 ## What must be tested first
 
-Two facts decide whether this works, and neither is documented clearly enough to rely on:
+**With no model:** the server absent, broken, late, or given a wrong manifest, each of which must leave nothing readable; a
+planted forbidden file sought by absolute path, relative path, link, wildcard, recursive search, and Python; a useful search; and
+a real paper read from start to finish, tables included. **Figures and scanned pages** need a plan, because the native Read tool
+showed them as pictures and a shell does not.
 
-1. **Do these hooks run for an agent started by a workflow?** The documentation says tool events fire inside subagents, and this
-   project's `SubagentStart` hook already works there.
-2. **Which command does the transcript record,** the reviewer's or the rewritten one? `reconcile-run.py` checks the reviewer's
-   declared reading from it.
-
-One small run on a cheap model settles both. It is a paid or plan-metered call, so it goes through the usual gate first.
-Everything else can be tested with no model: the hook on made-up calls, and `bwrap` with ordinary commands, each trying to
-reach a planted forbidden file by absolute path, relative path, link, wildcard, recursive search, and Python.
+**With one small run,** through the usual approval: that an agent started by a workflow gets this tool and no other, and what the
+transcript records. That shows it for one version of Claude Code, so it is repeated after an upgrade.
 
 ## Costs and risks
 
-- **Size, as a guess:** 300 to 550 lines of code and 300 to 500 of tests, with the fixes after review. Earlier guesses of this
+- **Size, as a guess:** 250 to 500 lines of code and 300 to 600 of tests, with the fixes after review. Earlier guesses of this
   kind came in at about half the final size.
 - **A new version of the reviewer's definition,** since its instructions on blinding change. That is Shawn's decision.
 - **An honest review may fail at first,** if it needs something the list leaves out. The refusal tells the reviewer to name what
@@ -72,16 +79,17 @@ reach a planted forbidden file by absolute path, relative path, link, wildcard, 
 - **It does not hide what is inside the copy.** Two records there still name the original location. Naming it is then harmless,
   because it cannot be opened.
 - **The harness itself is outside the box.** This confines the reviewer's tools, not Claude Code.
+- **It is useful elsewhere.** The unattended review loop needs the same thing at its fourth stage: a whole repository, read-only,
+  with tests that can run and nothing else in reach.
 
-## Questions for Astra
+## Settled with Astra
 
-1. Is `bwrap` around each command enough, given that Read, Grep, and Glob run outside it and rely on the hook alone? The other
-   choice is to give the reviewer no Read, Grep, or Glob, only the boxed shell.
-2. Should the execute-mode reviewer use the same list? Claude's view: yes, later, once review-only mode has proved it.
-3. Is anything missing from the table?
+- The hook design is dropped in favour of the one boxed tool.
+- The execute-mode reviewer should follow the same rule later, on a fresh snapshot, tested separately.
+- `unable_to_verify` keeps its meaning. A missing instrument is still a reason to escalate.
 
-## For Shawn, after Astra's review
+## For Shawn
 
-1. Whether to build it.
+1. Whether to build it, and when. Nothing else waits for it except the pilot.
 2. The small test run, with its cost.
 3. The new version of the reviewer's definition.
