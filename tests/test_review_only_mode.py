@@ -24,6 +24,25 @@ real records (the real attempt is never written):
 6. The workflow script: its prompt lines match the lane's regexes, its
    checksum guard is the lane's, and, run under node with stub agents, it
    reviews only a staged copy.
+7. Independence of the re-review (lane v1.9, Shawn 2026-10-31): the
+   reviewer's gate report shows every issue unruled, exactly as attempt
+   04's first reviewer was shown it, and the audit refuses a staged report
+   that shows rulings; once a review-only audit replaces the review of
+   record, every ruling made with the replaced review in hand lapses (the
+   gate's, the transcript audit's, and the executor's issues alike), a
+   re-audit of the same run keeps the new rulings, and the original attempt
+   is unchanged. The gate's admitted coverage reads the same binding, so
+   the review-only runbook audits before the authoritative gate: in that
+   order the gate agrees with admission and the adjudicated history keeps
+   the pre-ruling figure, and adjudicate refuses a gate report checked
+   under another review of record (2026-11-01).
+8. The reviews of 2026-12-22: the attempt's own gate report, and any
+   withheld record that strayed into the copy, are blinded from the
+   reviewer; anything added to the copy fails the audit, and the audit-run
+   command says so and fails; a staged report must hold exactly the
+   coverage computed without rulings, from the report that was read and the
+   attempt's own plan; and rulings are bound to the review's content and to
+   the gate report its reviewer was handed.
 
 Run: ``venv/bin/python -m pytest tests/test_review_only_mode.py -q``
 """
@@ -36,8 +55,11 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,6 +70,8 @@ WORKFLOW = REPO_ROOT / "reproduction-system" / "workflows" / "reproduction-revie
 ATTEMPT_04 = (REPO_ROOT / "studies" / "open-science-compliance" / "outputs"
               / "herskind-riede-2024" / "reproduction" / "attempt-04")
 SLUG = "herskind-riede-2024"
+# A second paper for runs of two: its attempt is another copy of attempt 04.
+SECOND = "second-paper-2024"
 ORIGINAL_RUN = "wf_4fd7a886-ada"
 COMMIT = "c" * 40
 
@@ -98,6 +122,48 @@ def new_review(locked: list[str], summary: str = "T02's comparison rests on one 
                 for t in locked]}
 
 
+def run_node(script: str) -> subprocess.CompletedProcess:
+    """Run a script under node, or skip the test where there is none."""
+    if shutil.which("node") is None:
+        raise unittest.SkipTest("node not installed")
+    # Through stdin: real args, schemas included, outgrow one argument.
+    return subprocess.run(["node", "-"], input=script, capture_output=True, text=True,
+                          timeout=60)
+
+
+def run_workflow(args: dict, staged: bool = True) -> dict:
+    """Run the review workflow under node with stub agents; returns its
+    result and the prompt each phase was given."""
+    body = WORKFLOW.read_text(encoding="utf-8").replace("export const meta", "const meta")
+    gate = {"slug": SLUG, "exit_code": 0, "verdict": "pass", "report_path": "r",
+            "errors": [], "warnings": [], "flags": [], "staged": staged,
+            "artefact_state_sha256": "s" * 64 if staged else ""}
+    review = {"status": "OK", "overall": "QUALIFIED", "paper_slug": SLUG}
+    out = run_node(f"""
+const args = {json.dumps(args)};
+const calls = [];
+const log = () => {{}};
+async function agent(prompt, opts) {{
+  calls.push({{phase: opts.phase, agentType: opts.agentType, prompt}});
+  return opts.phase === 'Gate' ? {json.dumps(gate)} : {json.dumps(review)};
+}}
+async function pipeline(items, ...stages) {{
+  return Promise.all(items.map(async item => {{
+    let value = await stages[0](item);
+    for (const stage of stages.slice(1)) value = await stage(value, item);
+    return value;
+  }}));
+}}
+(async () => {{
+  const result = await (async () => {{ {body} }})();
+  process.stdout.write(JSON.stringify({{result, calls}}));
+}})().catch(e => {{ process.stderr.write(String(e)); process.exit(1); }});
+""")
+    if out.returncode != 0:
+        raise AssertionError(out.stderr)
+    return json.loads(out.stdout)
+
+
 @unittest.skipUnless((ATTEMPT_04 / lane.RUN_AUDIT_FILE).is_file(),
                      "attempt 04's records are not in this checkout")
 class ReviewOnlyTests(unittest.TestCase):
@@ -146,13 +212,45 @@ class ReviewOnlyTests(unittest.TestCase):
             {"reviewer": (reviewer_record(agent_id, staged["review_dir"]), payload)},
             [], [staged])
 
-    def run_dir(self, run: str, *results: tuple[str, dict]) -> Path:
-        """A workflow run directory holding reviewer results in its journal."""
+    def add_second_paper(self) -> Path:
+        """Give the configuration a second paper; returns its attempt."""
+        target = self.root / "outputs" / SECOND / "reproduction" / "attempt-04"
+        shutil.copytree(self.dir, target)
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["papers"].append({**config["papers"][0], "slug": SECOND})
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        self.config = lane.load_config(self.config_path)
+        return target
+
+    def gate_step(self, path: Path, slug: str, output: str, errored: bool = False) -> None:
+        """Write the transcript of one paper's gate step into a run directory:
+        its stage-review call, and what the command printed."""
+        call = {"type": "tool_use", "id": "g1", "name": "Bash", "input": {
+            "command": "venv/bin/python scripts/reproduction-lane.py stage-review x --to y"}}
+        entries = [{"message": {"role": "user", "content": f"Paper: {slug}\n"}},
+                   {"message": {"role": "assistant", "content": [call]}},
+                   {"message": {"role": "user", "content": [
+                       {"type": "tool_result", "tool_use_id": "g1", "is_error": errored,
+                        "content": output}]}}]
+        path.mkdir(parents=True, exist_ok=True)
+        (path / f"agent-gate-{slug}.meta.json").write_text(
+            json.dumps({"agentType": "general-purpose"}), encoding="utf-8")
+        (path / f"agent-gate-{slug}.jsonl").write_text(
+            "\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+
+    def run_dir(self, run: str, *results: tuple[str, dict | None], staged: dict | None = None,
+                slug: str = SLUG) -> Path:
+        """A workflow run directory holding one paper's reviewer results in
+        its journal (None for an agent that died) and, given a staging
+        record, the gate step that printed it. Call it again to add a paper."""
         path = self.root / "runs" / run
-        path.mkdir(parents=True)
+        path.mkdir(parents=True, exist_ok=True)
         prompt = (f"Adversarial review task (run review-only-test, attempt 4; review-only "
-                  f"re-run).\nPaper: {SLUG}\nProvenance: run review-only-test; launch commit "
+                  f"re-run).\nPaper: {slug}\nProvenance: run review-only-test; launch commit "
                   f"{COMMIT}; reasoning effort pinned: high.\n")
+        if staged is not None:
+            prompt += f"Review copy: {staged['review_dir']}\n"
+            self.gate_step(path, slug, json.dumps(staged))
         journal = []
         for agent_id, payload in results:
             (path / f"agent-{agent_id}.meta.json").write_text(
@@ -161,8 +259,28 @@ class ReviewOnlyTests(unittest.TestCase):
                 {"message": {"role": "user", "content": prompt}}) + "\n", encoding="utf-8")
             journal.append(json.dumps({"type": "result", "agentId": agent_id,
                                        "result": payload}))
-        (path / "journal.jsonl").write_text("\n".join(journal) + "\n", encoding="utf-8")
+        with (path / "journal.jsonl").open("a", encoding="utf-8") as handle:
+            handle.writelines(line + "\n" for line in journal)
         return path
+
+    def audit_command(self, run_dir: Path) -> tuple[int, dict, str]:
+        """Run the audit-run command: its exit status, its workflow report,
+        and everything it printed or rendered. Only the reviewer's receipts
+        are taken as valid, since no synthetic transcript can carry them."""
+        real = lane.audit_agent
+
+        def receipted(*args) -> dict:
+            record = real(*args)
+            return {**record, "receipts": {"valid": True, "problems": []},
+                    "clean": not record["blinding"]["contaminating"]
+                    and not record["writes_outside_scope"]}
+        out, printed = self.root / f"audit-{run_dir.name}.json", io.StringIO()
+        with mock.patch.object(lane, "audit_agent", receipted), \
+                contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            status = lane.main(["audit-run", "--config", str(self.config_path),
+                                "--run-dir", str(run_dir), "--out", str(out)])
+        return (status, json.loads(out.read_text(encoding="utf-8")),
+                printed.getvalue() + out.with_suffix(".md").read_text(encoding="utf-8"))
 
     def persist(self, run_dir: Path, force: bool = False) -> int:
         with contextlib.redirect_stdout(io.StringIO()), \
@@ -170,24 +288,91 @@ class ReviewOnlyTests(unittest.TestCase):
             return lane.cmd_persist_results(argparse.Namespace(
                 config=self.config_path, run_dir=run_dir, force=force, record_unruled=False))
 
+    def built_args(self) -> dict:
+        """The args build-review-args writes for this configuration."""
+        out = self.root / "built-args.json"
+        with mock.patch.object(lane, "require_committed"), \
+                mock.patch.object(lane, "resolve_launch_commit", return_value=COMMIT), \
+                contextlib.redirect_stdout(io.StringIO()):
+            lane.cmd_build_review_args(argparse.Namespace(
+                config=self.config_path, scratch_root=str(self.root / "scratch"), out=out))
+        return json.loads(out.read_text(encoding="utf-8"))
+
+    def blinding_of(self, agent_type: str, *reads: Path) -> dict:
+        """The blinding block of audit-run's audit of one agent that Read
+        each path given, with this run's prompt lines."""
+        calls = [{"type": "tool_use", "id": f"r{n}", "name": "Read",
+                  "input": {"file_path": str(path)}} for n, path in enumerate(reads)]
+        entries = [{"message": {"role": "user", "content": f"Paper: {SLUG}\n"}},
+                   {"message": {"role": "assistant", "content": calls}},
+                   {"message": {"role": "user", "content": [
+                       {"type": "tool_result", "tool_use_id": call["id"], "content": "{}"}
+                       for call in calls]}}]
+        reconcile = load_script("reconcile_run_review_only", "reconcile-run.py")
+        return lane.audit_agent([json.dumps(e) for e in entries], agent_type, self.config,
+                                {"agent_definitions": {}}, reconcile,
+                                reconcile.load_gate_module(), None)["blinding"]
+
     def rule_unruled(self) -> list[str]:
-        """Rule every unruled issue admissible; returns their ids."""
+        """Rule every unruled issue admissible (an obligation discharged);
+        returns their ids."""
         report = json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))
         rulings = lane.load_rulings(self.dir)
-        unruled = [i["id"] for i in lane.attempt_issues(self.dir, report).values()
+        unruled = [i for i in lane.attempt_issues(self.dir, report).values()
                    if lane.ruling_for(i, rulings) is None]
+        self.rule(unruled)
+        return [i["id"] for i in unruled]
+
+    def rule(self, issues: list[dict]) -> None:
+        """Rule each issue admissible, an obligation discharged, through the
+        rule-flags command."""
+        entries = [{"issue": i["id"],
+                    "decision": "discharged" if i["kind"] == "obligation" else "admissible",
+                    "note": "fixture: the review-only test's ruling"} for i in issues]
         path = self.root / "rulings.json"
-        path.write_text(json.dumps([{"issue": i, "decision": "admissible",
-                                     "note": "fixture: the review-only test's ruling"}
-                                    for i in unruled]), encoding="utf-8")
+        path.write_text(json.dumps(entries), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             lane.cmd_rule_flags(argparse.Namespace(config=self.config_path, slug=SLUG,
                                                    approver="fixture", rulings=path))
-        return unruled
+
+    def human_queue(self, relayed: list[str]) -> tuple[int, dict]:
+        """The human-queue command, reconciled against the queue a workflow
+        relayed: its exit status and the report it wrote."""
+        result, out = self.root / "workflow-result.json", self.root / "queue.json"
+        result.write_text(json.dumps({"human_queue": relayed}), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = lane.cmd_human_queue(argparse.Namespace(
+                config=self.config_path, workflow_result=result, out=out))
+        return status, json.loads(out.read_text(encoding="utf-8"))
 
     def binding_reasons(self, reasons: list[str]) -> list[str]:
         """Admission reasons other than unruled issues."""
         return [r for r in reasons if "unruled" not in r]
+
+    def authoritative_gate(self) -> dict:
+        """Run check-attempt on the copy with the executor's launch commit and
+        write its report into the copy, as the runbook's authoritative gate
+        does. Skips when that commit is not in this clone's history."""
+        commit = json.loads((self.dir / lane.EXECUTION_FILE).read_text(
+            encoding="utf-8"))["launch_commit"]
+        known = subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", commit],
+                               capture_output=True, timeout=30)
+        if known.returncode != 0:
+            self.skipTest("the original run's launch commit is not in this clone's history")
+        report = lane.check_attempt(
+            self.dir, self.dir / lane.PLAN_FILE,
+            lane.full_schema(lane.expand(lane.DEFAULT_COMPARISON_SCHEMA)),
+            code_manifest_schema=lane.full_schema(lane.expand(lane.DEFAULT_CODE_MANIFEST_SCHEMA)),
+            launch_commit=commit)
+        lane.write_json(self.dir / lane.GATE_FILE, report)
+        return report
+
+    def unruled_gate_issues(self, report: dict) -> set[str]:
+        """The gate report's issues admission counts as unruled now."""
+        rulings = lane.load_rulings(self.dir)
+        bound = lane.review_bound(report["issues"],
+                                  lane.read_record(self.dir, lane.RUN_AUDIT_FILE))
+        return {i["id"] for i in bound if lane.ruling_for(i, rulings) is None}
 
     # -- 1. the executor binding ---------------------------------------------
 
@@ -280,12 +465,31 @@ class ReviewOnlyTests(unittest.TestCase):
                      self.dir / lane.SUPERSEDED_DIR / ORIGINAL_RUN / lane.REVIEW_FILE):
             self.assertIsNotNone(blind.hit(str(path)), path)
         for path in (review_dir / lane.GATE_FILE, review_dir / lane.COMPARISON_FILE,
-                     self.dir / lane.GATE_FILE, self.dir / lane.COMPARISON_FILE):
+                     self.dir / lane.COMPARISON_FILE):
             self.assertIsNone(blind.hit(str(path)), path)
         self.assertEqual(lane.blinding_args(self.config)["forbidden_substrings"],
                          lane.withheld_records(self.config))
         execute = {**self.config, "mode": "execute"}
         self.assertEqual(lane.withheld_records(execute), [])
+
+    def test_the_attempts_own_gate_report_is_blinded_from_the_reviewer(self):
+        """The full review's F2 (2026-12-22): the attempt's gate report holds
+        the ruled figures that the staged copy leaves out, and the staged
+        report names the attempt's folder. The prompt forbids the reviewer
+        that file and the audit makes reading it a blinded access; the
+        staged copy's report stays readable, and the mechanical gate step,
+        whose prompt tells it to read the attempt's, stays clean."""
+        source = self.dir / lane.GATE_FILE
+        copy = self.root / "scratch" / "review-only-test" / SLUG / "review" / lane.GATE_FILE
+        self.assertIn(f"{SLUG}/reproduction/attempt-04/{lane.GATE_FILE}",
+                      lane.blinding_args(self.config)["forbidden_substrings"])
+        found = self.blinding_of("adversarial-reviewer", copy, source)["contaminating"]
+        self.assertEqual([c["path"] for c in found], [str(source)])
+        gate_step = self.blinding_of("general-purpose", source)
+        self.assertEqual((gate_step["contaminating"], gate_step["warnings"]), ([], []))
+        # The gate step's licence is for that one file.
+        found = self.blinding_of("general-purpose", self.dir / lane.RULINGS_FILE)
+        self.assertEqual(len(found["contaminating"]), 1)
 
     def test_withheld_records_and_the_scan_work_together(self):
         """PR #14 with PR #15 (Astra's merge note): in review-only mode a
@@ -314,8 +518,24 @@ class ReviewOnlyTests(unittest.TestCase):
     # -- 3 and 4. the run audit, persistence, and adjudication -----------------
 
     def test_a_review_only_run_is_audited_persisted_and_adjudicated(self):
+        """The review-only runbook end to end, in its order: audit (step 4),
+        the authoritative gate (step 5), the human queue and a ruling on each
+        issue it lists (step 6), one ordinary persistence (step 7), and
+        adjudication (step 8). Run after the audit, the gate reads the new
+        review's binding, so its admitted coverage agrees with admission
+        (every issue unruled) and the adjudicated history keeps that
+        pre-ruling figure (claude-obs 105: the claim is tested in the order
+        it is run)."""
         payload = new_review(self.locked)
         doc = self.audit("wf_review-1", payload)
+        report = self.authoritative_gate()
+        gate_ids = {i["id"] for i in report["issues"]}
+        self.assertEqual(report["review_binding"],
+                         lane.replacing_review(lane.read_record(self.dir, lane.RUN_AUDIT_FILE)))
+        self.assertIsNotNone(report["review_binding"])
+        self.assertEqual(set(report["coverage_admitted"]["unruled_issues"]), gate_ids)
+        self.assertEqual(self.unruled_gate_issues(report), gate_ids)
+        self.assertEqual(report["coverage_admitted"]["targets_admitted"], 0)
         self.assertEqual(doc["run_audit_version"], "1.2")
         self.assertEqual(doc["missing_roles"], [])
         self.assertEqual(doc["roles"]["executor"]["workflow_run"], ORIGINAL_RUN)
@@ -328,24 +548,40 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertTrue(any(i["id"].startswith("escalation:executor:")
                             for i in doc["issues"]))
 
-        run = self.run_dir("wf_review-1", ("rev-1", payload))
-        self.persist(run)
+        # v1.9: the queue lists every issue as unruled, to be ruled on the new
+        # review: the gate's, the transcript audit's, and the executor's as
+        # well as the review's own. The workflow relays the gate's flags.
+        relayed = [f"{SLUG}: {flag}" for flag in report["flags"]] + [f"{SLUG}: review QUALIFIED"]
+        status, queue = self.human_queue(relayed)
+        self.assertEqual((status, queue["problems"], queue["lost_in_relay"]), (0, [], []))
+        listed = {i["id"] for i in queue["issues"] if i["status"] == "unruled"}
+        self.assertEqual(queue["unruled"], len(queue["issues"]))
+        self.assertTrue(gate_ids <= listed)
+        self.assertTrue({i["id"] for i in doc["issues"]} <= listed)
+        self.assertTrue({i["id"] for i in lane.read_record(self.dir, lane.AUDIT_FILE)["issues"]}
+                        <= listed)
+        self.assertIn("review-concern:C1", listed)
+        self.assertTrue(any(i.startswith("escalation:executor:") for i in listed))
+        # Rule what the queue lists, and nothing it does not.
+        self.rule([i for i in queue["issues"] if i["status"] == "unruled"])
+        self.assertEqual(self.human_queue(relayed)[1]["unruled"], 0)
+        self.assertEqual(self.persist(self.run_dir("wf_review-1", ("rev-1", payload))), 0)
         review = json.loads((self.dir / lane.REVIEW_FILE).read_text(encoding="utf-8"))
         self.assertEqual(review["workflow_run"], "wf_review-1")
+        self.assertEqual((review["admission"]["eligible"], review["admission"]["reasons"]),
+                         (True, []))
         self.assertTrue((history / lane.REVIEW_FILE).is_file())
         self.assertTrue((history / lane.ADJUDICATED_FILE).is_file())
         self.assertFalse((self.dir / lane.ADJUDICATED_FILE).exists())
-        # Bound across two runs; only the new review's issues wait.
-        self.assertEqual(self.binding_reasons(review["admission"]["reasons"]), [])
-        self.assertFalse(review["admission"]["eligible"])
-        ruled = self.rule_unruled()
-        self.assertIn("review-concern:C1", ruled)
-        self.persist(run, force=True)
         result = lane.adjudicate(self.dir)
         self.assertEqual(result["workflow_run"], ORIGINAL_RUN)
         self.assertEqual(result["review_run"],
                          {"run_id": "review-only-test", "workflow_run": "wf_review-1"})
         self.assertEqual(result["coverage"]["targets_enumerated"], 18)
+        # The history is the gate's pre-ruling figure under the new review.
+        history = result["history"]["gate_coverage_admitted"]
+        self.assertEqual((history["targets_admitted"], set(history["unruled_issues"])),
+                         (0, gate_ids))
 
     def test_history_is_never_overwritten(self):
         path = self.dir / "record.json"
@@ -435,8 +671,11 @@ class ReviewOnlyTests(unittest.TestCase):
 
     def test_a_fresh_reviewer_meets_no_earlier_rulings(self):
         """F2: identical review content from another run's reviewer is new
-        to rule; a re-audit of the same run keeps its rulings, and the
-        executor's issues keep theirs."""
+        to rule; a re-audit of the same run keeps its rulings. The run
+        audit's records keep the executor's own fingerprints; as the
+        attempt's issues are read (v1.9, Shawn 2026-10-31) none of the first
+        review's rulings applies to the second, the executor's included
+        (``test_rulings_on_the_replaced_review_lapse``)."""
         payload = new_review(self.locked)
         staged = self.stage("wf_review-1")
         first = self.audit("wf_review-1", payload, staged=staged)
@@ -459,12 +698,16 @@ class ReviewOnlyTests(unittest.TestCase):
         """Astra's re-check of F2 at ac0d99c: the review identity overwrote the
         verdict flag's content digest, so a review that stopped supporting the
         executor's verdict kept its ruling on re-audit. The identity has its
-        own key; the content still moves the fingerprint."""
+        own key, and the content's digest still moves under its own. Since the
+        identity covers the payload too, the verdict flag is one of all the
+        issues that wait for a ruling."""
         payload = new_review(self.locked)
         staged = self.stage("wf_review-1")
         first = self.audit("wf_review-1", payload, staged=staged)
+        # Rulings as rule-flags records them: on the issues as read (v1.9).
+        report = json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))
         rulings = [{"issue_id": i["id"], "fingerprint": i["fingerprint"]}
-                   for i in first["issues"]]
+                   for i in lane.attempt_issues(self.dir, report).values()]
         verdict = next(i for i in first["issues"] if i["id"] == "review:qualified")
         self.assertIn("review", verdict["files"])
         self.assertIn("review_identity", verdict["files"])
@@ -472,10 +715,11 @@ class ReviewOnlyTests(unittest.TestCase):
         changed["verdict_challenge"]["reviewer_supports_verdict"] = False
         again = self.audit("wf_review-1", changed, staged=staged)
         after = next(i for i in again["issues"] if i["id"] == "review:qualified")
+        self.assertNotEqual(after["files"]["review"], verdict["files"]["review"])
         self.assertNotEqual(after["fingerprint"], verdict["fingerprint"])
         self.assertIsNone(lane.ruling_for(after, rulings))
-        self.assertTrue(any("review:qualified" in r for r in
-                            lane.run_audit_reasons(self.dir, {}, rulings, None)))
+        self.assertIn(f"{len(again['issues'])} unruled run-audit issue(s)",
+                      " | ".join(lane.run_audit_reasons(self.dir, {}, rulings, None)))
 
     def test_the_staged_copy_must_be_unchanged_and_the_one_reviewed(self):
         """F3: a staged copy changed after staging, a reviewer handed another
@@ -501,28 +745,134 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertTrue(lane.verify_staging([other, dict(other)],
                                             f"Review copy: {other['review_dir']}")["verified"])
 
+    def test_anything_added_to_the_staged_copy_is_refused(self):
+        """The full review's F5: the reviewed state leaves out the
+        post-review records and three folders, so an earlier review's record
+        slipped into the copy still verified. The copy is checked against its
+        own complete inventory, whatever was added and wherever; the file is
+        named, and a withheld record is said to be one. Of a bytecode cache
+        only the compiled files directly in it are let pass."""
+        for n, added in enumerate((lane.RULINGS_FILE,
+                                   f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}",
+                                   f"{lane.SNAPSHOT_DIR}/notes.json", "__pycache__/notes.txt",
+                                   "__pycache__/deeper/compare.pyc", "comparisons/loose.pyc",
+                                   "comparisons/extra.csv")):
+            with self.subTest(added=added):
+                staged = self.stage(f"wf_added-{n}")
+                prompt = f"Review copy: {staged['review_dir']}"
+                self.assertTrue(lane.verify_staging([staged], prompt, self.dir)["verified"])
+                path = Path(staged["review_dir"]) / added
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+                result = lane.verify_staging([staged], prompt, self.dir)
+                self.assertFalse(result["verified"])
+                self.assertIn(f"changed after it was staged: added {added}",
+                              result["problems"][0])
+                withheld = n < 2
+                self.assertEqual(any("withheld" in p and added in p for p in result["problems"]),
+                                 withheld, result["problems"])
+
+    def test_a_reviewers_bytecode_cache_does_not_fail_the_audit(self):
+        """The audits of 2026-12-23: a reviewer told to check that scripts
+        parse may compile one, and the cache that Python leaves failed an
+        honest review. A link dressed as a compiled file still counts."""
+        staged = self.stage("wf_review-1")
+        copy, prompt = Path(staged["review_dir"]), f"Review copy: {staged['review_dir']}"
+        subprocess.run([sys.executable, "-m", "py_compile", "comparisons/compare.py"], cwd=copy,
+                       check=True, timeout=60, env={"PATH": "/usr/bin:/bin"})
+        cache = copy / "comparisons" / "__pycache__"
+        self.assertEqual([p.suffix for p in cache.iterdir()], [".pyc"])
+        result = lane.verify_staging([staged], prompt, self.dir)
+        self.assertEqual((result["verified"], result["problems"]), (True, []))
+        (cache / "other.pyc").symlink_to(self.dir / lane.RULINGS_FILE)
+        self.assertFalse(lane.verify_staging([staged], prompt, self.dir)["verified"])
+
+    def test_a_changed_copy_is_reported_file_by_file(self):
+        """The message says what was added, changed, or removed, the first
+        few, so an operator can tell a harmless file from a stray record. The
+        list of what was staged is rebuilt from the attempt, so nothing is
+        named once the attempt too has changed."""
+        staged = self.stage("wf_review-1")
+        copy, prompt = Path(staged["review_dir"]), f"Review copy: {staged['review_dir']}"
+        (copy / "log.md").unlink()
+        (copy / "environment.md").write_text("edited", encoding="utf-8")
+        (copy / "notes").mkdir()
+        (copy / "notes" / "a.txt").write_text("a", encoding="utf-8")
+        said = "the staged copy changed after it was staged"
+        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
+        self.assertEqual(problem, f"{said}: changed environment.md, removed log.md, "
+                                  f"added notes/a.txt, added notes")
+        for n in range(9):
+            (copy / "notes" / f"b{n}.txt").write_text("b", encoding="utf-8")
+        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
+        self.assertEqual((problem.count("added"), problem.endswith(", and 8 more")), (3, True))
+        with (self.dir / "log.md").open("a", encoding="utf-8") as handle:
+            handle.write("later\n")
+        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
+        self.assertEqual(problem, f"{said} (which files cannot be said: the attempt no longer "
+                                  f"matches what was staged)")
+
+    def test_a_withheld_record_in_the_copy_is_named_even_if_staged_there(self):
+        """A copy whose own inventory lists a withheld record was staged
+        wrongly: matching that inventory does not clear it."""
+        staged = self.stage("wf_review-1")
+        copy = Path(staged["review_dir"])
+        shutil.copy2(self.dir / lane.RULINGS_FILE, copy / lane.RULINGS_FILE)
+        staged["staged_copy_sha256"] = lane.json_digest(lane.copy_inventory(copy))
+        result = lane.verify_staging([staged], f"Review copy: {copy}")
+        self.assertEqual(result["problems"],
+                         [f"the staged copy holds withheld records: {lane.RULINGS_FILE}"])
+
+    def test_a_withheld_record_read_in_the_copy_is_a_blinded_access(self):
+        """F5's other half: a reviewer that read an earlier review's record
+        inside its own copy raised no alarm, since the withheld names were
+        placed only under the attempt."""
+        copy = Path(self.built_args()["papers"][0]["review_dir"])
+        for name in (lane.RULINGS_FILE, lane.REVIEW_FILE, lane.RUN_AUDIT_FILE,
+                     f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}"):
+            found = self.blinding_of("adversarial-reviewer", copy / name)["contaminating"]
+            self.assertEqual([c["path"] for c in found], [str(copy / name)])
+        clean = self.blinding_of("adversarial-reviewer", copy / lane.GATE_FILE,
+                                 copy / lane.COMPARISON_FILE, copy / lane.PLAN_FILE)
+        self.assertEqual((clean["contaminating"], clean["warnings"]), ([], []))
+
     def test_a_re_audit_keeps_its_verification_once_the_copy_is_gone(self):
         """A side agent's note on F3: deleting the scratch copy after the first
         audit must not undo the result; a re-audit of the same run keeps that
         run's verification of the same record. Another run, a changed record,
-        or a copy present but changed do not."""
+        or a copy present but changed do not. Each of those starts from the
+        verified audit, since every audit overwrites the one it reads."""
         staged = self.stage("wf_review-1")
         first = self.audit("wf_review-1", new_review(self.locked), staged=staged)
         self.assertTrue(first["staging"]["verified"])
+        record = self.dir / lane.RUN_AUDIT_FILE
+        verified = record.read_bytes()
+        stray = Path(staged["review_dir"]) / "stray.txt"
+        stray.write_text("added later", encoding="utf-8")
+        changed = self.audit("wf_review-1", new_review(self.locked), staged=staged)
+        self.assertFalse(changed["staging"]["verified"])
+        self.assertIn("added stray.txt", changed["staging"]["problems"][0])
+        record.write_bytes(verified)
         shutil.rmtree(staged["review_dir"])
         again = self.audit("wf_review-1", new_review(self.locked), staged=staged)
         self.assertTrue(again["staging"]["verified"])
         self.assertEqual(again["staging"]["verified_at"], first["staging"]["verified_at"])
         self.assertFalse(any("staged copy" in r
                              for r in lane.run_audit_reasons(self.dir, {}, [], None)))
-        moved = {**staged, "gate_report_sha256": "0" * 64}
-        self.assertFalse(self.audit("wf_review-1", new_review(self.locked),
-                                    staged=moved)["staging"]["verified"])
+        for key in ("gate_report_sha256", "staged_copy_sha256"):
+            record.write_bytes(verified)
+            moved = self.audit("wf_review-1", new_review(self.locked),
+                               staged={**staged, key: "0" * 64})
+            self.assertEqual(moved["staging"]["problems"], [lane.STAGED_COPY_GONE], key)
+        record.write_bytes(verified)
         other = self.audit("wf_review-2", new_review(self.locked), "rev-2", staged=staged)
         self.assertEqual(other["staging"]["problems"], [lane.STAGED_COPY_GONE])
 
     def test_staging_is_read_only_from_a_successful_stage_review(self):
-        """F3: a failed stage-review never falls back to a check-attempt digest."""
+        """F3: a failed stage-review never falls back to a check-attempt digest.
+        The failed call, and a command that only prints a record, both carry a
+        complete one here, so that nothing but the failure, or the command,
+        can be what refuses it."""
         run = self.root / "runs" / "wf_gate"
         run.mkdir(parents=True)
         staged = self.stage("wf_gate")
@@ -537,8 +887,9 @@ class ReviewOnlyTests(unittest.TestCase):
         state = '{"artefact_state_sha256": "' + "a" * 64 + '"}'
         entries = [{"message": {"role": "user", "content": f"Paper: {SLUG}\n"}}]
         entries += call(1, "reproduction-lane.py check-attempt x", state, False)
-        entries += call(2, "reproduction-lane.py stage-review x --to y", "error: not empty",
+        entries += call(2, "reproduction-lane.py stage-review x --to y", json.dumps(staged),
                         True)
+        entries += call(4, "cat /tmp/an-earlier-record.json", json.dumps(staged), False)
         (run / "agent-g.meta.json").write_text(json.dumps({"agentType": "general-purpose"}),
                                                encoding="utf-8")
         (run / "agent-g.jsonl").write_text("\n".join(json.dumps(e) for e in entries) + "\n",
@@ -569,6 +920,550 @@ class ReviewOnlyTests(unittest.TestCase):
         for role in ("executor", "reviewer"):
             self.assertEqual(lane.role_identity(audit, role)["workflow_run"], ORIGINAL_RUN)
 
+    # -- 7. independence of the re-review (lane v1.9) ------------------------
+
+    def ruled_report(self) -> dict:
+        """The copy's gate report as a re-gate writes it: its admitted
+        coverage computed with the attempt's rulings, every issue ruled."""
+        report = json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))
+        records = lane.target_records(self.dir)
+        reproduced = [t for t, r in records.items() if t in self.locked
+                      and lane.reproduced_record(r)]
+        report["coverage_admitted"] = lane.admitted_coverage(
+            report["verdict"], report["issues"], lane.load_rulings(self.dir), self.locked,
+            reproduced, {})
+        (self.dir / lane.GATE_FILE).write_text(json.dumps(report), encoding="utf-8")
+        return report
+
+    def test_the_reviewer_is_handed_the_first_reviewers_gate_report(self):
+        """Input side: attempt 04's committed gate report predates its
+        rulings (its first reviewer saw every issue unruled). After a re-gate
+        that reads the rulings, the staged copy still hands the fresh
+        reviewer exactly that admitted coverage, while the attempt's own
+        report, the operator's record, keeps the ruled one."""
+        first = json.loads((ATTEMPT_04 / lane.GATE_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(first["coverage_admitted"]["targets_admitted"], 0)
+        self.assertIsNone(first.get("review_binding"))
+        ruled = self.ruled_report()
+        self.assertTrue(lane.shows_rulings(self.dir, ruled))
+        self.assertEqual(ruled["coverage_admitted"]["unruled_issues"], [])
+        # As a re-gate after an earlier review-only run records it.
+        ruled["review_binding"] = "b" * 64
+        (self.dir / lane.GATE_FILE).write_text(json.dumps(ruled), encoding="utf-8")
+        result = lane.stage_review(self.dir, self.root / "review")
+        staged = json.loads((self.root / "review" / lane.GATE_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(staged["coverage_admitted"], first["coverage_admitted"])
+        self.assertIsNone(staged["review_binding"])
+        self.assertFalse(lane.shows_rulings(self.root / "review", staged))
+        derived = ("coverage_admitted", "review_binding")
+        self.assertEqual({k: v for k, v in staged.items() if k not in derived},
+                         {k: v for k, v in ruled.items() if k not in derived})
+        self.assertEqual(result["gate_report_source_sha256"],
+                         lane.sha256_file(self.dir / lane.GATE_FILE))
+        self.assertEqual(result["gate_report_sha256"],
+                         lane.sha256_file(self.root / "review" / lane.GATE_FILE))
+        self.assertTrue(lane.shows_rulings(
+            self.dir, json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))))
+
+    def test_the_source_digest_is_of_the_report_that_was_staged(self):
+        """The digest was taken after the copy, so a gate run finishing in
+        between left a record of a report the reviewer's was not made from."""
+        source = self.dir / lane.GATE_FILE
+        before = json.loads(source.read_text(encoding="utf-8"))
+        digest, real = lane.sha256_file(source), lane.write_json
+
+        def gate_runs_again(path: Path, payload: dict) -> None:
+            source.write_text(json.dumps({**before, "checked_at": "later"}), encoding="utf-8")
+            real(path, payload)
+        with mock.patch.object(lane, "write_json", gate_runs_again):
+            result = lane.stage_review(self.dir, self.root / "review")
+        self.assertNotEqual(lane.sha256_file(source), digest)
+        self.assertEqual(result["gate_report_source_sha256"], digest)
+        staged = json.loads((self.root / "review" / lane.GATE_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(staged["checked_at"], before["checked_at"])
+
+    def test_a_report_made_from_another_plan_or_manifest_is_not_staged(self):
+        """Staging reads the attempt's own plan and authors'-code manifest,
+        so a report checked with ``--plan`` or ``--code-manifest`` elsewhere
+        would give the reviewer coverage of neither. The report records both
+        digests; an older one that lacks them is staged as before."""
+        source = self.dir / lane.GATE_FILE
+        report = json.loads(source.read_text(encoding="utf-8"))
+        code = report["code_integrity"]
+        for n, (other, name) in enumerate((
+                ({"plan_sha256": "0" * 64}, lane.PLAN_FILE),
+                ({"code_integrity": {**code, "manifest_sha256": "0" * 64}},
+                 lane.CODE_MANIFEST_FILE),
+                ({"plan_sha256": None, "code_integrity": {**code, "manifest_sha256": None}},
+                 None))):
+            with self.subTest(name=name):
+                source.write_text(json.dumps({**report, **other}), encoding="utf-8")
+                copy = self.root / f"review-{n}"
+                if name is None:
+                    self.assertTrue(lane.stage_review(self.dir, copy)["gate_report_sha256"])
+                    continue
+                with self.assertRaisesRegex(lane.LaneError, f"another {name}"):
+                    lane.stage_review(self.dir, copy)
+                self.assertFalse((copy / lane.GATE_FILE).exists())
+
+    def test_the_unruled_coverage_is_the_gates_own_without_rulings(self):
+        """The recomputation equals check-attempt's admitted coverage on the
+        same attempt with no rulings file, so the staged report is what the
+        gate itself would have written before any ruling."""
+        commit = json.loads((self.dir / lane.EXECUTION_FILE).read_text(
+            encoding="utf-8"))["launch_commit"]
+        known = subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", commit],
+                               capture_output=True, timeout=30)
+        if known.returncode != 0:
+            self.skipTest("the original run's launch commit is not in this clone's history")
+        bare = self.root / "bare" / "outputs" / SLUG / "reproduction" / "attempt-04"
+        shutil.copytree(self.dir, bare)
+        (bare / lane.RULINGS_FILE).unlink()
+        result = subprocess.run(
+            [str(REPO_ROOT / "venv" / "bin" / "python"),
+             str(REPO_ROOT / "scripts" / "reproduction-lane.py"), "check-attempt", str(bare),
+             "--plan", str(bare / lane.PLAN_FILE), "--launch-commit", commit, "--out", "-"],
+            capture_output=True, text=True, timeout=600, cwd=REPO_ROOT)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["verdict"], "pass", result.stderr)
+        # The copy still holds its rulings; the recomputation ignores them.
+        self.assertTrue(lane.load_rulings(self.dir))
+        self.assertEqual(lane.unruled_coverage(self.dir, report), report["coverage_admitted"])
+
+    def test_a_staged_report_showing_rulings_is_refused(self):
+        staged = self.stage("wf_review-1")
+        copy = Path(staged["review_dir"])
+        report = json.loads((copy / lane.GATE_FILE).read_text(encoding="utf-8"))
+        report["coverage_admitted"] = {**report["coverage_admitted"], "unruled_issues": []}
+        (copy / lane.GATE_FILE).write_text(json.dumps(report), encoding="utf-8")
+        record = {**staged, "gate_report_sha256": lane.sha256_file(copy / lane.GATE_FILE)}
+        result = lane.verify_staging([record], f"Review copy: {record['review_dir']}")
+        self.assertFalse(result["verified"])
+        self.assertTrue(any("counts issues as ruled" in p for p in result["problems"]))
+
+    def test_ruled_figures_under_unruled_names_are_refused(self):
+        """Both restricted reviews of 2026-12-22: the check compared the list
+        of unruled issues alone, so a staged report naming all of them but
+        admitting 14 targets passed. The whole admitted coverage must be the
+        one computed with no rulings; the digests here match, so nothing
+        else can refuse it."""
+        ruled = self.ruled_report()["coverage_admitted"]
+        staged = self.stage("wf_review-1")
+        copy = Path(staged["review_dir"])
+        prompt = f"Review copy: {copy}"
+        report = json.loads((copy / lane.GATE_FILE).read_text(encoding="utf-8"))
+        honest = report["coverage_admitted"]
+        self.assertEqual((ruled["targets_admitted"], honest["targets_admitted"]), (14, 0))
+        for leak in ({**ruled, "unruled_issues": honest["unruled_issues"]},
+                     {**honest, "reasons": [*honest["reasons"], "T13 ruled uplift"]}, honest):
+            report["coverage_admitted"] = leak
+            (copy / lane.GATE_FILE).write_text(json.dumps(report), encoding="utf-8")
+            record = {**staged, "gate_report_sha256": lane.sha256_file(copy / lane.GATE_FILE),
+                      "staged_copy_sha256": lane.json_digest(lane.copy_inventory(copy))}
+            result = lane.verify_staging([record], prompt)
+            self.assertEqual(result["verified"], leak is honest, result["problems"])
+            self.assertEqual(any("counts issues as ruled" in p for p in result["problems"]),
+                             leak is not honest)
+
+    def test_audit_run_fails_when_the_staged_copy_does_not_verify(self):
+        """The full review's F6: the attempt's audit refused a staged report
+        that shows rulings while audit-run printed clean and returned
+        success, so an operator could clear the scratch folder on it. The
+        command now fails, naming the paper and the reasons; a copy that
+        verifies still passes."""
+        payload = new_review(self.locked)
+        good = self.stage("wf_review-1")
+        status, report, text = self.audit_command(
+            self.run_dir("wf_review-1", ("rev-1", payload), staged=good))
+        self.assertEqual((status, report["clean"]), (0, True))
+        self.assertNotIn("not verified", text)
+        bad = self.stage("wf_review-2")
+        copy = Path(bad["review_dir"]) / lane.GATE_FILE
+        copy.write_text(json.dumps(self.ruled_report()), encoding="utf-8")
+        bad["gate_report_sha256"] = lane.sha256_file(copy)
+        bad["staged_copy_sha256"] = lane.json_digest(lane.copy_inventory(copy.parent))
+        status, report, text = self.audit_command(
+            self.run_dir("wf_review-2", ("rev-1", payload), staged=bad))
+        reason = "the staged gate report counts issues as ruled"
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(list(report["staging_problems"]), [SLUG])
+        self.assertIn(reason, report["staging_problems"][SLUG][0])
+        # Said where the operator looks: on the terminal and in the report.
+        self.assertEqual(text.count(f"{SLUG}: the staged copy was not verified: {reason}"), 2)
+        self.assertIn("clean: False", text)
+
+    def test_audit_run_fails_when_the_executor_is_not_cleared(self):
+        """The same gap beside F6: a review-only audit that could not carry
+        the executor's clearance said so on stderr alone, then printed clean
+        and returned success, and only admission refused the attempt later."""
+        audit = json.loads((self.dir / lane.RUN_AUDIT_FILE).read_text(encoding="utf-8"))
+        audit["roles"]["executor"]["clean"] = False
+        (self.dir / lane.RUN_AUDIT_FILE).write_text(json.dumps(audit), encoding="utf-8")
+        status, report, text = self.audit_command(
+            self.run_dir("wf_review-1", ("rev-1", new_review(self.locked)),
+                         staged=self.stage("wf_review-1")))
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual(report["staging_problems"], {})
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertIn("the run audit found the executor unclean",
+                      report["executor_problems"][SLUG])
+        self.assertIn(f"{SLUG}: the executor's clearance was not carried", text)
+
+    def test_audit_run_fails_when_no_review_came_back(self):
+        """Both audits of 2026-12-23: the loop covered only papers with a
+        reviewer result, so a reviewer that died, or one never started
+        because its copy was not staged, left audit-run clean and
+        successful with nothing reviewed."""
+        died = self.run_dir("wf_died", ("rev-1", None), staged=self.stage("wf_died"))
+        status, report, text = self.audit_command(died)
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(report["review_problems"], {SLUG: ["no reviewer result"]})
+        self.assertEqual(text.count(f"{SLUG}: nothing was reviewed: no reviewer result"), 2)
+        # The real command, refused, as the gate step's transcript records it.
+        copy = self.root / "scratch" / "full" / "review"
+        copy.mkdir(parents=True)
+        (copy / "stale.txt").write_text("left over", encoding="utf-8")
+        unstaged, printed = self.root / "runs" / "wf_unstaged", io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            self.assertEqual(lane.main(["stage-review", str(self.dir), "--to", str(copy)]), 1)
+        self.gate_step(unstaged, SLUG, printed.getvalue(), errored=True)
+        status, report, _ = self.audit_command(unstaged)
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(report["review_problems"],
+                         {SLUG: ["no reviewer result", "no successful stage-review record"]})
+
+    def test_the_real_staging_output_passes_the_audit(self):
+        """What the stage-review command prints is what the audit reads from
+        the gate step's transcript; the other tests hand it a record made in
+        Python, which would hide a key the command stopped printing."""
+        copy, printed = self.built_args()["papers"][0]["review_dir"], io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(lane.main(["stage-review", str(self.dir), "--to", copy]), 0)
+        run = self.run_dir("wf_review-1", ("rev-1", new_review(self.locked)),
+                           staged={"review_dir": copy})
+        self.gate_step(run, SLUG, printed.getvalue())
+        status, report, text = self.audit_command(run)
+        self.assertEqual((status, report["clean"]), (0, True), text)
+        staging = lane.read_record(self.dir, lane.RUN_AUDIT_FILE)["staging"]
+        self.assertTrue(staging["verified"])
+        self.assertEqual({k: staging[k] for k in STAGING_KEYS},
+                         {k: json.loads(printed.getvalue())[k] for k in STAGING_KEYS})
+
+    def test_a_fault_in_the_second_paper_alone_fails_the_run(self):
+        """A run of two papers, the first sound throughout: the audit reaches
+        the second, and names it and only it."""
+        second = self.add_second_paper()
+
+        def run(name: str, payload: dict | None, stray: bool = False,
+                unstaged: bool = False) -> tuple[int, dict, str]:
+            path = self.run_dir(name, ("rev-a", new_review(self.locked)),
+                                staged=self.stage(name))
+            other = lane.stage_review(second, self.root / "scratch" / name / SECOND / "review")
+            if stray:
+                shutil.copy2(second / lane.RULINGS_FILE, other["review_dir"])
+            if unstaged:
+                self.gate_step(path, SECOND, "ERROR: not empty", errored=True)
+            else:
+                self.run_dir(name, ("rev-b", payload), slug=SECOND,
+                             staged={key: other[key] for key in STAGING_KEYS})
+            return self.audit_command(path)
+        review = {**new_review(self.locked), "paper_slug": SECOND}
+        faults = ("staging_problems", "executor_problems", "review_problems",
+                  "attempt_problems")
+        status, report, text = run("wf_sound", review)
+        self.assertEqual((status, report["clean"]), (0, True), text)
+        for name, options, fault, reason in (
+                ("wf_stray", {"payload": review, "stray": True}, "staging_problems",
+                 lane.RULINGS_FILE),
+                ("wf_died", {"payload": None}, "review_problems", "no reviewer result"),
+                ("wf_unstaged", {"payload": None, "unstaged": True}, "review_problems",
+                 "no successful stage-review record")):
+            with self.subTest(name=name):
+                status, report, _ = run(name, **options)
+                self.assertEqual((status, report["clean"]), (1, False))
+                self.assertEqual({key: list(report[key]) for key in faults if report[key]},
+                                 {fault: [SECOND]})
+                self.assertIn(reason, " ".join(report[fault][SECOND]))
+
+    def test_audit_run_fails_when_an_attempt_folder_is_missing(self):
+        """Astra's review of the fixes, finding 1: a paper with a review but
+        no attempt folder (moved aside, or a wrong output root) was skipped,
+        and the command said clean without checking its copy or its
+        executor. Both papers here have a sound review."""
+        second = self.add_second_paper()
+        other = lane.stage_review(second, self.root / "scratch" / "wf_gone" / SECOND / "review")
+        path = self.run_dir("wf_gone", ("rev-a", new_review(self.locked)),
+                            staged=self.stage("wf_gone"))
+        self.run_dir("wf_gone", ("rev-b", {**new_review(self.locked), "paper_slug": SECOND}),
+                     slug=SECOND, staged={key: other[key] for key in STAGING_KEYS})
+        second.rename(self.root / "moved-aside")
+        status, report, text = self.audit_command(path)
+        self.assertTrue(all(a["clean"] for a in report["agents"]))
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertEqual(list(report["attempt_problems"]), [SECOND])
+        # On the terminal and in the rendered report.
+        self.assertEqual(text.count(f"{SECOND}: the attempt was not audited: no folder at"), 2)
+
+    def test_the_built_prompts_carry_the_blinding_and_real_commands(self):
+        """The args the lane builds, run through the workflow. The review
+        prompt must list every blinding entry, configured or added by the
+        lane: the args alone reach no reviewer. The gate prompt's two
+        commands must parse with the lane's own parser."""
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["blinding"]["forbidden_substrings"] = ["wiki/", "an-earlier-run"]
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        self.config = lane.load_config(self.config_path)
+        args = self.built_args()
+        prompts = {c["phase"]: c["prompt"] for c in run_workflow(args)["calls"]}
+        entries = ["wiki/", "an-earlier-run", *lane.withheld_records(self.config)]
+        self.assertEqual(len(entries), 19)
+        self.assertIn(f"substrings, with any tool (Read, Grep, Glob, Bash, git): "
+                      f"{' ; '.join(entries)}. ", prompts["Review"])
+        paper, commands = args["papers"][0], []
+        for line in prompts["Gate"].splitlines():
+            words = line.strip()
+            if words.startswith("venv/bin/python scripts/reproduction-lane.py "):
+                commands.append(lane.build_parser().parse_args(shlex.split(words)[2:]))
+        self.assertEqual([c.func for c in commands],
+                         [lane.cmd_check_attempt, lane.cmd_stage_review])
+        check, stage = commands
+        self.assertEqual((str(check.attempt_dir), str(check.plan), check.image,
+                          check.launch_commit, check.forbid_sha256),
+                         (str(self.dir), str(self.dir / lane.PLAN_FILE), paper["image_tag"],
+                          paper["executor"]["launch_commit"], [paper["paper_pdf_sha256"]]))
+        self.assertEqual((str(stage.attempt_dir), str(stage.to)),
+                         (str(self.dir), paper["review_dir"]))
+
+    def test_every_papers_withheld_records_are_blinded(self):
+        """Two papers: the second's records are blinded as the first's are,
+        under its attempt and in its copy, for either paper's reviewer."""
+        second = self.add_second_paper()
+        copies = [Path(p["review_dir"]) for p in self.built_args()["papers"]]
+        self.assertEqual(len(lane.withheld_records(self.config)), 34)
+        for folder in (self.dir, second, *copies):
+            path = folder / lane.RULINGS_FILE
+            found = self.blinding_of("adversarial-reviewer", path)["contaminating"]
+            self.assertEqual([c["path"] for c in found], [str(path)])
+        self.assertEqual(len(self.blinding_of(
+            "adversarial-reviewer", second / lane.GATE_FILE)["contaminating"]), 1)
+        self.assertEqual(self.blinding_of(
+            "adversarial-reviewer", copies[1] / lane.GATE_FILE)["contaminating"], [])
+
+    def test_rulings_on_the_replaced_review_lapse(self):
+        """Output side (Shawn, 2026-10-31): rulings follow the review, and
+        attempt 04's show it, since its obligations were discharged on the
+        earlier review's findings and three executor-side rulings cite them
+        too. Once a review-only audit makes a new review the review of
+        record, every issue the attempt holds is unruled (the gate's, the
+        transcript audit's, and the executor's), and admission says so for
+        each record. Ruled again, they hold through a re-audit of the same
+        run, and lapse again for a later review-only run. The earlier
+        rulings stay in the file as history."""
+        report = json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))
+        cited = [r["issue_id"] for r in lane.load_rulings(self.dir)
+                 if r.get("kind") == "flag" and "reviewer" in r.get("note", "")]
+        self.assertGreaterEqual(len(cited), 3, cited)
+
+        def unruled() -> set[str]:
+            rulings = lane.load_rulings(self.dir)
+            return {i["id"] for i in lane.attempt_issues(self.dir, report).values()
+                    if lane.ruling_for(i, rulings) is None}
+        self.assertEqual(unruled(), set())
+        held = set(lane.attempt_issues(self.dir, report))
+        before = len(lane.load_rulings(self.dir))
+        payload = new_review(self.locked)
+        staged = self.stage("wf_review-1")
+        doc = self.audit("wf_review-1", payload, staged=staged)
+        everything = set(lane.attempt_issues(self.dir, report))
+        self.assertEqual(unruled(), everything)
+        # The executor's and the transcript audit's issues are among them.
+        self.assertTrue({i for i in held if i.startswith(("escalation:executor:", "host-run:"))}
+                        <= unruled())
+        # Admission counts every issue of each record as unruled.
+        transcript = lane.read_record(self.dir, lane.AUDIT_FILE)["issues"]
+        reasons = " | ".join(lane.admission(self.dir, None)["reasons"])
+        for count, record in ((len(report["issues"]), "unruled issue(s)"),
+                              (len(transcript), "unruled transcript-audit issue(s)"),
+                              (len(doc["issues"]), "unruled run-audit issue(s)")):
+            self.assertIn(f"{count} {record}", reasons)
+        self.rule_unruled()
+        self.assertEqual(unruled(), set())
+        self.assertEqual(len(lane.load_rulings(self.dir)), before + len(everything))
+        self.audit("wf_review-1", payload, staged=staged)
+        self.assertEqual(unruled(), set())
+        self.audit("wf_review-2", new_review(self.locked), "rev-2")
+        self.assertEqual(unruled(), set(lane.attempt_issues(self.dir, report)))
+
+    def test_a_changed_review_in_the_same_run_keeps_no_ruling(self):
+        """The full review's F4: under one run, workflow run, and agent, a
+        review whose provenance finding changed kept 17 of attempt 04's 18
+        rulings, 4 of them discharged obligations, and the gate report's
+        binding. The identity covers the accepted payload, so every issue
+        waits for a ruling on the new content, and the gate must run again.
+        An identical re-audit still keeps every ruling."""
+        payload = new_review(self.locked)
+        staged = self.stage("wf_review-1")
+        self.audit("wf_review-1", payload, staged=staged)
+        report = self.authoritative_gate()
+        self.rule_unruled()
+
+        def ruled() -> set[str]:
+            rulings = lane.load_rulings(self.dir)
+            return {i["id"] for i in lane.attempt_issues(self.dir, report).values()
+                    if lane.ruling_for(i, rulings) is not None}
+        everything = set(lane.attempt_issues(self.dir, report))
+        self.assertEqual(ruled(), everything)
+        self.audit("wf_review-1", json.loads(json.dumps(payload)), staged=staged)
+        self.assertEqual(ruled(), everything)
+        self.assertEqual(report["review_binding"], lane.replacing_review(
+            lane.read_record(self.dir, lane.RUN_AUDIT_FILE)))
+        # A finding that raises no issue of its own.
+        changed = json.loads(json.dumps(payload))
+        changed["dimensions"]["provenance"]["findings"] = ["the wrapper was not checked"]
+        self.audit("wf_review-1", changed, staged=staged)
+        self.assertEqual(ruled(), set())
+        self.assertNotEqual(report["review_binding"], lane.replacing_review(
+            lane.read_record(self.dir, lane.RUN_AUDIT_FILE)))
+
+    def test_evidence_citing_the_gate_report_binds_the_staged_one(self):
+        """The full review's F3: a concern and a method row citing
+        gate-report.json were fingerprinted with the attempt's report, which
+        the authoritative gate then rewrites, so an identical re-audit lost
+        both rulings. They bind the report the reviewer was handed, however
+        the path is spelt, and still do once the scratch copy is gone. Other
+        evidence is read from the attempt as before."""
+        payload = new_review(self.locked)
+        payload["concerns"][0]["evidence"] = [lane.GATE_FILE, "comparisons/comparison.json"]
+        row = next(r for r in payload["method_assessment"] if r["target_id"] == "T13")
+        row["evidence"] = [f"./{lane.GATE_FILE}"]
+        cited = ("review-concern:C1", "method-disagreement:T13")
+        staged = self.stage("wf_review-1")
+        self.audit("wf_review-1", payload, staged=staged)
+        report = self.authoritative_gate()
+        self.rule_unruled()
+
+        def lapsed() -> list[str]:
+            rulings = lane.load_rulings(self.dir)
+            return [i["id"] for i in lane.attempt_issues(self.dir, report).values()
+                    if lane.ruling_for(i, rulings) is None]
+        self.assertEqual(lapsed(), [])
+        again = self.audit("wf_review-1", payload, staged=staged)
+        self.assertEqual(lapsed(), [])
+        files = {i["id"]: i["files"] for i in again["issues"] if i["id"] in cited}
+        self.assertEqual(files[cited[0]][lane.GATE_FILE], staged["gate_report_sha256"])
+        self.assertEqual(files[cited[1]][f"./{lane.GATE_FILE}"], staged["gate_report_sha256"])
+        self.assertEqual(files[cited[0]]["comparisons/comparison.json"],
+                         lane.sha256_file(self.dir / lane.COMPARISON_FILE))
+        shutil.rmtree(staged["review_dir"])
+        self.assertTrue(self.audit("wf_review-1", payload, staged=staged)["staging"]["verified"])
+        self.assertEqual(lapsed(), [])
+
+    def test_an_audit_without_the_payload_digest_inherits_no_ruling(self):
+        """An audit that never recorded the reviewer's payload digest cannot
+        say which review its rulings were made on, so it binds its issues
+        apart from any review that can, the same way each time it is read.
+        An execute-mode audit binds nothing, with the digest or without."""
+        audit = self.audit("wf_review-1", new_review(self.locked))
+        bare = json.loads(json.dumps(audit))
+        del bare["roles"]["reviewer"]["payload_sha256"]
+        self.assertIsNotNone(lane.replacing_review(bare))
+        self.assertNotEqual(lane.replacing_review(bare), lane.replacing_review(audit))
+        self.assertEqual(lane.replacing_review(bare),
+                         lane.replacing_review(json.loads(json.dumps(bare))))
+        execute = lane.read_record(ATTEMPT_04, lane.RUN_AUDIT_FILE)
+        self.assertIsNone(lane.replacing_review(execute))
+        del execute["roles"]["reviewer"]["payload_sha256"]
+        self.assertIsNone(lane.replacing_review(execute))
+
+    def test_binding_is_idempotent_for_the_reviews_own_issues(self):
+        """The new review's issues were bound to its identity when audited
+        (F2); reading them bound again leaves their fingerprints as
+        recorded, so rulings made on the run audit's records apply."""
+        doc = self.audit("wf_review-1", new_review(self.locked))
+        report = json.loads((self.dir / lane.GATE_FILE).read_text(encoding="utf-8"))
+        read = lane.attempt_issues(self.dir, report)
+        own = [i for i in doc["issues"] if "review_identity" in i["files"]]
+        self.assertTrue(own)
+        for issue in own:
+            self.assertEqual(read[issue["id"]]["fingerprint"], issue["fingerprint"])
+
+    def test_a_gate_checked_before_the_audit_is_refused_at_adjudication(self):
+        """The ordering seam (found at the 2026-11-01 handoff): checked before
+        the review-only audit, as the runbook first ordered it, the gate reads
+        the replaced review's rulings (14 admitted, none unruled, where
+        admission sees every issue unruled once the audit stands), and
+        adjudicate would keep that figure as history. It refuses such a
+        report; re-run after the audit, the gate reads the new review's
+        binding and adjudication proceeds. A later review-only run makes the
+        report stale again. Credit never rested on the figure."""
+        payload = new_review(self.locked)
+        staged = self.stage("wf_review-1")
+        early = self.authoritative_gate()
+        self.assertEqual((early["verdict"], early["review_binding"],
+                          early["coverage_admitted"]["unruled_issues"]), ("pass", None, []))
+        self.assertGreater(early["coverage_admitted"]["targets_admitted"], 0)
+        self.audit("wf_review-1", payload, staged=staged)
+        gate_ids = {i["id"] for i in early["issues"]}
+        self.assertEqual(self.unruled_gate_issues(early), gate_ids)
+        # Persisted before the rulings: bound across the two runs, with only
+        # the issues waiting, so a second, forced persistence is needed.
+        run = self.run_dir("wf_review-1", ("rev-1", payload))
+        self.persist(run)
+        early_review = json.loads((self.dir / lane.REVIEW_FILE).read_text(encoding="utf-8"))
+        self.assertFalse(early_review["admission"]["eligible"])
+        self.assertEqual(self.binding_reasons(early_review["admission"]["reasons"]), [])
+        self.rule_unruled()
+        self.persist(run, force=True)
+        with self.assertRaisesRegex(lane.LaneError, "re-run check-attempt"):
+            lane.adjudicate(self.dir)
+        late = self.authoritative_gate()
+        identity = lane.replacing_review(lane.read_record(self.dir, lane.RUN_AUDIT_FILE))
+        self.assertEqual(late["review_binding"], identity)
+        # The report's own issue records keep the gate's fingerprints.
+        self.assertEqual(late["issues"], early["issues"])
+        result = lane.adjudicate(self.dir)
+        self.assertEqual(result["history"]["gate_checked_at"], late["checked_at"])
+        # A later review-only run replaces the review the report was read
+        # against, so the report is refused again until the gate re-runs.
+        self.audit("wf_review-2", new_review(self.locked), "rev-2")
+        with self.assertRaisesRegex(lane.LaneError, "checked under another review of record"):
+            lane.adjudicate(self.dir)
+
+    def test_an_execute_mode_attempt_keeps_its_rulings(self):
+        """The original attempt, whose run audit is its execute run's, binds
+        nothing to a review: every issue keeps its ruling and its adjudicated
+        result still verifies."""
+        report = json.loads((ATTEMPT_04 / lane.GATE_FILE).read_text(encoding="utf-8"))
+        audit = lane.read_record(ATTEMPT_04, lane.RUN_AUDIT_FILE)
+        self.assertIsNone(lane.replacing_review(audit))
+        # Its report predates review_binding; absent reads as bound to none.
+        self.assertNotIn("review_binding", report)
+        self.assertEqual(lane.review_bound(report["issues"], audit), report["issues"])
+        rulings = lane.load_rulings(ATTEMPT_04)
+        self.assertTrue(all(lane.ruling_for(i, rulings) is not None
+                            for i in lane.attempt_issues(ATTEMPT_04, report).values()))
+        stored = lane.verify_adjudicated(ATTEMPT_04)
+        self.assertEqual((stored["coverage"]["targets_credited"],
+                          stored["coverage"]["targets_enumerated"]), (13, 18))
+
+
+class ReviewerDefinitionTests(unittest.TestCase):
+    """What the reviewer's own definition may say."""
+
+    # A run or paper the definition has no reason to name. Its text reaches
+    # every reviewer outside any blinding, and the scans before a launch look
+    # for file names, so a result told in a sentence passed them twice.
+    EARLIER_RUN = re.compile(r"pilot|attempt[- ]0\d|herskind", re.IGNORECASE)
+
+    def test_the_definition_names_no_earlier_run(self):
+        text = (REPO_ROOT / ".claude" / "agents" / "adversarial-reviewer.md").read_text(
+            encoding="utf-8")
+        self.assertEqual(self.EARLIER_RUN.findall(text), [])
+        # The sentence that v1.4.2 removed ended so (its result is not repeated).
+        self.assertRegex("in the\n     gate 1.3.1 pilot.", self.EARLIER_RUN)
+
 
 class ReviewWorkflowTests(unittest.TestCase):
     """The review-only workflow script against the lane's contracts."""
@@ -588,18 +1483,12 @@ class ReviewWorkflowTests(unittest.TestCase):
         self.assertIn("--launch-commit ${p.executor.launch_commit}", self.SOURCE)
         self.assertIn("stage-review ${p.attempt_dir} --to ${p.review_dir}", self.SOURCE)
 
-    def node(self, script: str) -> subprocess.CompletedProcess:
-        if shutil.which("node") is None:
-            self.skipTest("node not installed")
-        return subprocess.run(["node", "-e", script], capture_output=True, text=True,
-                              timeout=60)
-
     def test_the_checksum_guard_is_the_lanes(self):
         payload = {"mode": "review-only", "papers": [{"note": "ü & 'q' \"x\" \\ \n 🦴"}]}
         block = self.SOURCE[self.SOURCE.index("const { args_checksum, ...UNSUMMED } = ARGS"):
                             self.SOURCE.index("if (COMPUTED !== args_checksum)")]
-        result = self.node(f"const ARGS = {json.dumps(dict(payload, args_checksum='x'))};\n"
-                           f"{block}\nprocess.stdout.write(COMPUTED)")
+        result = run_node(f"const ARGS = {json.dumps(dict(payload, args_checksum='x'))};\n"
+                          f"{block}\nprocess.stdout.write(COMPUTED)")
         self.assertEqual(result.stdout, lane.args_checksum(payload), result.stderr)
 
     def dry_run(self, staged: bool) -> dict:
@@ -620,34 +1509,7 @@ class ReviewWorkflowTests(unittest.TestCase):
                 "blinding": {"forbidden_substrings": ["wiki/"], "cross_paper_slugs": []},
                 "papers": [paper], "skipped": []}
         args["args_checksum"] = lane.args_checksum(args)
-        body = self.SOURCE.replace("export const meta", "const meta")
-        gate = {"slug": SLUG, "exit_code": 0, "verdict": "pass", "report_path": "r",
-                "errors": [], "warnings": [], "flags": [], "staged": staged,
-                "artefact_state_sha256": "s" * 64 if staged else ""}
-        review = {"status": "OK", "overall": "QUALIFIED", "paper_slug": SLUG}
-        script = f"""
-const args = {json.dumps(args)};
-const calls = [];
-const log = () => {{}};
-async function agent(prompt, opts) {{
-  calls.push({{phase: opts.phase, agentType: opts.agentType, prompt}});
-  return opts.phase === 'Gate' ? {json.dumps(gate)} : {json.dumps(review)};
-}}
-async function pipeline(items, ...stages) {{
-  return Promise.all(items.map(async item => {{
-    let value = await stages[0](item);
-    for (const stage of stages.slice(1)) value = await stage(value, item);
-    return value;
-  }}));
-}}
-(async () => {{
-  const result = await (async () => {{ {body} }})();
-  process.stdout.write(JSON.stringify({{result, calls}}));
-}})().catch(e => {{ process.stderr.write(String(e)); process.exit(1); }});
-"""
-        out = self.node(script)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        return json.loads(out.stdout)
+        return run_workflow(args, staged)
 
     def test_the_reviewer_reads_only_the_staged_copy(self):
         run = self.dry_run(staged=True)

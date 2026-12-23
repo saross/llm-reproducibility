@@ -1,7 +1,34 @@
 #!/usr/bin/env python3
 """Deterministic orchestration helpers for the agentic reproduction lane.
 
-**Version:** 1.8
+**Version:** 1.9
+
+v1.9 (2026-10-31) keeps a review-only review independent of the review it
+replaces (Shawn, 2026-10-31). Information moves one way, from execution to
+review to rulings, so a re-review is handed what a first review is handed
+and nothing downstream of any review. On the input side, ``stage-review``
+gives the reviewer a gate report whose admitted coverage is computed with
+no rulings (``unruled_coverage``), as the execute workflow's gate shows it,
+and the run audit refuses a staged report that shows rulings. On the output
+side, once a review-only audit replaces the review of record, every issue
+the attempt holds (the gate's, the transcript audit's, and the executor's)
+is bound to the new review's identity (``review_bound``), as the review's
+own issues already were: rulings follow the review, and a ruling's note
+cannot show whether it rested on the replaced one, so each is ruled again
+on the new review, the earlier rulings kept as history. The gate report's
+admitted coverage reads the same binding, so the review-only runbook runs
+``audit-run`` before the authoritative gate (2026-11-01): checked first,
+the gate would apply the replaced review's rulings, and ``adjudicate``
+would keep that figure as history. The report records the binding it read
+(``review_binding``), and ``adjudicate`` refuses a report made under
+another review of record. Execute-mode attempts are unchanged. After the
+reviews of 2026-12-22: the attempt's own gate report is blinded from the
+reviewer, as is any withheld record inside the copy; the audit checks the
+copy against its complete inventory and its report's whole admitted
+coverage, and ``audit-run`` fails when that check does; staging refuses a
+report checked against another plan or manifest; and rulings bind to the
+review's content (``review_identity``) and, where its evidence cites the
+gate report, to the staged one.
 
 v1.8 (2026-10-30) is gate 1.3.2, criterion 4's review-only mode (the
 design's "The review-only mode as designed"): a run configuration with
@@ -855,19 +882,38 @@ def receipt_keys(agent_type: str) -> list[str]:
     return names
 
 
-def withheld_records(config: dict) -> list[str]:
+def review_copy_folder(config: dict, slug: str) -> str:
+    """Where a review-only run stages one paper's copy, under its scratch root."""
+    return f"{config['run_id']}/{slug}/review"
+
+
+def withheld_records(config: dict, gate_step: bool = False) -> list[str]:
     """In review-only mode, the records each attempt withholds from its
     reviewer, as blinded substrings: the earlier review, the executor's
-    report, the rulings, the audits, the adjudicated result, and the history
-    under ``superseded/``. The reviewer reads a staged copy without them
-    (``stage_review``); these blind the attempt's own, for the prompt and
-    for the audit alike. The gate step names none of them.
+    report, the rulings, the audits, the adjudicated result, the history
+    under ``superseded/``, and the attempt's own gate report, whose admitted
+    coverage counts the rulings. The reviewer reads a staged copy without
+    them, with a gate report that shows no ruling (``stage_review``); these
+    blind the attempt's own, for the prompt and for the audit alike. All but
+    the gate report are blinded in the copy too, where none should be: one
+    that strayed there is no more the reviewer's to read.
+
+    Args:
+        config: The run configuration.
+        gate_step: For the audit of the mechanical gate step, which writes
+            the attempt's gate report and is told to read it: leaves that
+            one file out. The gate step names none of the others.
     """
     if config.get("mode") != "review-only":
         return []
-    names = sorted(n for n in POST_REVIEW_FILES if n != GATE_FILE) + [f"{SUPERSEDED_DIR}/"]
-    return [f"{paper['slug']}/reproduction/attempt-{config['attempt']:02d}/{name}"
-            for paper in config["papers"] for name in names]
+    names = sorted(POST_REVIEW_FILES) + [f"{SUPERSEDED_DIR}/"]
+    found: list[str] = []
+    for paper in config["papers"]:
+        attempt = f"{paper['slug']}/reproduction/attempt-{config['attempt']:02d}"
+        copy = review_copy_folder(config, paper["slug"])
+        found += [f"{attempt}/{name}" for name in names if not (gate_step and name == GATE_FILE)]
+        found += [f"{copy}/{name}" for name in names if name != GATE_FILE]
+    return found
 
 
 def blinding_args(config: dict) -> dict:
@@ -1181,10 +1227,10 @@ def load_lodged_rules(path: Path | None = None) -> dict[str, dict]:
 def rule_problems(plan: dict, rules: dict[str, dict]) -> list[str]:
     """Where a plan's use of the lodged rules fails (gate 1.3.2, criterion 3).
 
-    In the gate 1.3.1 pilot, an approved plan cited a lodged ruling by name
-    and stated its consequence without its input condition, and two
-    approvals passed it. A plan therefore quotes each rule it relies on whole, word
-    for word (whitespace aside), in ``rules_applied``, and for each target
+    A paraphrase can keep a rule's consequence and lose the condition it
+    rests on, and nobody approving the plan can see what is missing. A plan
+    therefore quotes each rule it relies on whole, word for word (whitespace
+    aside), in ``rules_applied``, and for each target
     states whether each of the rule's listed conditions holds, with the
     evidence, and the credit that follows. The checks:
 
@@ -1198,7 +1244,7 @@ def rule_problems(plan: dict, rules: dict[str, dict]) -> list[str]:
       ``unknown`` (Shawn, 2026-10-19), so a plan cannot leave an input
       condition open while planning credit;
     - a target whose text cites a rule (``cited_as``) carries an
-      application of it (the pilot's paraphrase fails here).
+      application of it (a rule cited only in a target's text fails here).
 
     What no check can settle is whether a stated condition is true of the
     target's inputs; plan approval checks that, from the plan's table.
@@ -1653,14 +1699,13 @@ def cmd_approve(args: argparse.Namespace) -> int:
 def attempt_issues(target_dir: Path, report: dict) -> dict[str, dict]:
     """An attempt's rulable issues, by id: the gate report's, then the
     transcript audit's (spec §12: a host run before the final run), then the
-    run audit's (F8: escalations, review concerns, and blinding warnings)."""
-    issues = {i["id"]: i for i in report.get("issues") or []}
-    for name in (AUDIT_FILE, RUN_AUDIT_FILE):
-        try:
-            audit = json.loads((target_dir / name).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            audit = {}
-        for issue in audit.get("issues") or []:
+    run audit's (F8: escalations, review concerns, and blinding warnings).
+    After a review-only run, all are bound to the review of record
+    (``review_bound``)."""
+    run_audit = read_record(target_dir, RUN_AUDIT_FILE)
+    issues = {i["id"]: i for i in review_bound(report.get("issues"), run_audit)}
+    for audit in (read_record(target_dir, AUDIT_FILE), run_audit):
+        for issue in review_bound((audit or {}).get("issues"), run_audit):
             issues.setdefault(issue["id"], issue)
     return issues
 
@@ -1788,7 +1833,9 @@ def cmd_rule_flags(args: argparse.Namespace) -> int:
 
     Each ruling binds to the issue's id and its current evidence
     fingerprint, read from the authoritative gate report, so it lapses when
-    the evidence changes. The rulings file is JSON: a list (or ``{"rulings":
+    the evidence changes. After a review-only run, every issue carries the
+    new review's identity (``review_bound``), so a ruling binds to the
+    review it was made with. The rulings file is JSON: a list (or ``{"rulings":
     [...]}``) of ``{"issue": "<id>", "decision": "...", "note": "..."}``.
     Flags take ``admissible``, ``fail-and-uplift``, or ``excluded``;
     obligations take ``discharged``, ``fail-and-uplift``, or ``excluded``.
@@ -1968,8 +2015,8 @@ def cmd_build_review_args(args: argparse.Namespace) -> int:
             raise LaneError(f"{slug}: {EXECUTION_FILE} was persisted ineligible: finish its "
                             f"own run's rulings and persist-results --force for that run "
                             f"before a review-only run")
-        scratch = (Path(args.scratch_root).expanduser() / config["run_id"] / slug).resolve()
-        papers.append({**item, "review_dir": str(scratch / "review"),
+        review_dir = Path(args.scratch_root).expanduser() / review_copy_folder(config, slug)
+        papers.append({**item, "review_dir": str(review_dir.resolve()),
                        "executor": {key: entry.get(key) for key in (
                            "run_id", "workflow_run", "agent_id", "payload_sha256",
                            "launch_commit")}})
@@ -6438,8 +6485,7 @@ def ruled_classifications(issues: list[dict], rulings: list[dict],
     """Each target's ruled classifications, from the rulings that apply.
 
     Gate 1.3.2: a ruling's ``classification`` relabels a target's outcome
-    (a ruled PAPER_ERROR over a raw MINOR_DISCREPANCY, for example) without
-    editing the reviewed comparison.
+    without editing the reviewed comparison.
     Only a ruling that still applies to its issue counts, and only for a
     target within that issue's scope.
 
@@ -6524,6 +6570,50 @@ def admitted_coverage(verdict: str, issues: list[dict], rulings: list[dict],
             "coverage_fraction": round(len(kept) / len(locked), 4) if locked else 0.0,
             "excluded_targets": sorted(excluded & set(reproduced_ids)), "reasons": reasons,
             "unruled_issues": unruled}
+
+
+def unruled_coverage(target_dir: Path, report: dict) -> dict | None:
+    """``coverage_admitted`` as a gate report shows it before any ruling.
+
+    A review-only reviewer is handed what a first reviewer is handed, and
+    nothing downstream of any review (Shawn, 2026-10-31). The execute
+    workflow's gate runs before any ruling exists, so its reviewer sees
+    every issue unruled. A review-only run re-gates an attempt whose issues
+    are all ruled (its executor record must be persisted eligible), so the
+    report's admitted coverage would tell a fresh reviewer which issues a
+    human admitted with the replaced review in hand, review obligations
+    among them. This recomputes it from the report
+    and the attempt's records with no rulings, as ``check_attempt`` does.
+
+    Returns:
+        The rulings-free ``coverage_admitted``, or None when the report has
+        none (a comparison the gate could not read).
+    """
+    if report.get("coverage_admitted") is None:
+        return None
+    locked = locked_targets(target_dir) or []
+    reproduced_ids = [tid for tid, record in target_records(target_dir).items()
+                      if tid in locked and reproduced_record(record)]
+    plan = (read_record(target_dir, PLAN_FILE) or {}).get("plan")
+    structural = structural_exclusions(read_record(target_dir, CODE_MANIFEST_FILE) or {},
+                                       (report.get("code_integrity") or {}).get("account"),
+                                       locked, plan)
+    return admitted_coverage(str(report.get("verdict")), list(report.get("issues") or []), [],
+                             locked, reproduced_ids, structural)
+
+
+def shows_rulings(target_dir: Path, report: dict) -> bool:
+    """Whether a gate report's admitted coverage counts any issue as ruled.
+
+    The whole object is compared with the one computed from the same records
+    with no rulings: a report can list every issue as unruled and still show
+    the ruled count, its exclusions, or its reasons.
+
+    Args:
+        target_dir: The attempt, or the staged copy, holding the records.
+        report: Its gate report.
+    """
+    return report.get("coverage_admitted") != unruled_coverage(target_dir, report)
 
 
 # Astra's delta review of gate 1.3.1, D-Astra-3: a run audit clears one
@@ -6688,7 +6778,10 @@ def run_audit_reasons(target_dir: Path, report: dict, rulings: list[dict],
     if run_audit.get("plan_sha256") and approval.get("plan_sha256") \
             and run_audit["plan_sha256"] != approval["plan_sha256"]:
         reasons.append("the run audit was made under a different approved plan")
-    unruled = [i["id"] for i in run_audit.get("issues") or [] if ruling_for(i, rulings) is None]
+    # Bound to the review of record (v1.9): after a review-only run the
+    # executor's issues are ruled again too; the review's own already are.
+    unruled = [i["id"] for i in review_bound(run_audit.get("issues"), run_audit)
+               if ruling_for(i, rulings) is None]
     if unruled:
         reasons.append(f"{len(unruled)} unruled run-audit issue(s): {', '.join(unruled[:5])}"
                        + (" …" if len(unruled) > 5 else ""))
@@ -6703,6 +6796,68 @@ def role_identity(run_audit: dict, role: str) -> dict:
         return {key: run_audit.get(key) for key in IDENTITY_KEYS}
     entry = (run_audit.get("roles") or {}).get(role) or {}
     return {key: entry.get(key) for key in IDENTITY_KEYS}
+
+
+def review_identity(reviewer: dict) -> str:
+    """The identity a review-only review's issues are bound to: the
+    reviewer's run, workflow run, and agent (Astra's review of PR #15, F2),
+    and its accepted payload's digest, so that a review whose content changed
+    under the same agent is another review (the full review's F4,
+    2026-12-22). An audit with no digest cannot say which content was ruled
+    on: it binds to a null digest, apart from every review that has one."""
+    return json_digest({"run_id": reviewer.get("run_id"),
+                        "workflow_run": reviewer.get("workflow_run"),
+                        "agent_id": reviewer.get("agent_id"),
+                        "payload_sha256": reviewer.get("payload_sha256")})
+
+
+def replacing_review(run_audit: dict | None) -> str | None:
+    """The identity of the review a review-only run audit made the review
+    of record, or None for an execute-mode audit (or none at all).
+
+    An audit is review-only when it carries the executor from an earlier
+    run or records a staged copy, as ``run_audit_reasons`` reads it.
+    """
+    audit = run_audit or {}
+    roles = audit.get("roles") or {}
+    if not ((roles.get("executor") or {}).get("carried_from") or "staging" in audit):
+        return None
+    return review_identity(roles.get("reviewer") or {})
+
+
+def review_bound(issues: list | None, run_audit: dict | None) -> list[dict]:
+    """Issues as rulings bind to them, given the attempt's run audit.
+
+    Rulings follow the review in the lane's order: a human rules on an
+    audited run with its review in hand. A review obligation is discharged
+    on the review's findings by definition, and a ruling on any other issue
+    may rest on them too; a ruling's note is free text, so the lane cannot
+    tell which rested on the review. Once a
+    review-only run replaces the review of record, every issue is therefore
+    bound to the new review's identity, as that review's own issues already
+    are (F2): no earlier ruling applies, each issue is ruled again on the
+    new review, and the earlier rulings stay in the rulings file as history
+    (Shawn, 2026-10-31). Binding is idempotent, so the new review's own
+    issues keep their fingerprints, and a re-audit of the same run that
+    accepts the same review keeps the rulings made on it. An execute-mode run
+    audit binds nothing, so its rulings stand as before.
+
+    Args:
+        issues: Issue records, from any of the attempt's records.
+        run_audit: The attempt's run audit, or None.
+    """
+    records = [i for i in issues or [] if isinstance(i, dict)]
+    identity = replacing_review(run_audit)
+    if identity is None:
+        return records
+    bound = []
+    for issue in records:
+        files = {**(issue.get("files") or {}), "review_identity": identity}
+        rebound = Issue(str(issue.get("message") or ""), kind=str(issue.get("kind")),
+                        code=str(issue.get("code")), subject=str(issue.get("subject")),
+                        targets=issue.get("targets") or (), files=files)
+        bound.append({**issue, "files": files, "fingerprint": rebound.fingerprint()})
+    return bound
 
 
 def role_audit(record: dict) -> dict:
@@ -7032,10 +7187,9 @@ def method_issues(payload: dict, locked: list[str] | None,
                   target_dir: Path | None) -> list[Issue]:
     """Flags from the reviewer's per-target method rows (gate 1.3.2, criterion 2).
 
-    The executor's ``method_as_planned`` declarations caught one departure
-    of five in the gate 1.3.1 pilot, so they are one input the reviewer may
-    contradict, never a suppression of what the reviewer finds. Per locked
-    target, against the comparison record's declaration:
+    The executor's ``method_as_planned`` declarations are one input the
+    reviewer may contradict, never a suppression of what the reviewer finds.
+    Per locked target, against the comparison record's declaration:
 
     - a row ``no`` raises ``method-deviation:reviewer:<target>`` (its own id,
       so the gate's ``method-deviation:<target>`` cannot hide it), saying
@@ -7344,6 +7498,60 @@ def carried_executor(target_dir: Path, workflow_run: str | None = None
     return entry, payload, problems
 
 
+def copy_inventory(review_dir: Path) -> dict[str, str]:
+    """Everything in a staged copy, by relative path: each file's sha256,
+    and each link and folder as such.
+
+    Unlike the reviewed state (``artefact_state``), it leaves out no record
+    or folder of the lane's, so a record the reviewer should never meet
+    cannot sit in the copy unnoticed (the full review's F5, 2026-12-22). It
+    passes over one thing, which Python leaves when a reviewer compiles a
+    script to check that it parses: a ``__pycache__`` folder and the
+    ``.pyc`` files directly in it. Anything else there is listed.
+    """
+    found: dict[str, str] = {}
+    for path in sorted(review_dir.rglob("*")):
+        rel = path.relative_to(review_dir).as_posix()
+        if path.is_symlink():
+            found[rel] = f"link to {os.readlink(path)}"
+        elif path.is_file():
+            if not (path.name.endswith(".pyc") and path.parent.name == "__pycache__"):
+                found[rel] = sha256_file(path)
+        elif path.name != "__pycache__":
+            found[rel] = "folder"
+    return found
+
+
+def copy_changes(inventory: dict[str, str], record: dict, target_dir: Path | None) -> str:
+    """Which files make a staged copy differ from what was staged, the first
+    few, as the end of the problem's sentence.
+
+    The staging record keeps only the inventory's digest (a transcript may
+    cut a long list short), so the list is rebuilt from the attempt, and
+    used only when it gives that digest.
+
+    Args:
+        inventory: The copy's inventory now (``copy_inventory``).
+        record: Its staging record.
+        target_dir: The attempt it was staged from; None names nothing.
+    """
+    if target_dir is None:
+        return ""
+    files = {rel: digest for rel, digest in tree_inventory(target_dir).items()
+             if rel not in POST_REVIEW_FILES} | {GATE_FILE: record["gate_report_sha256"]}
+    staged = {parent.as_posix(): "folder" for rel in files
+              for parent in Path(rel).parents if parent.name} | files
+    if json_digest(staged) != record["staged_copy_sha256"]:
+        return " (which files cannot be said: the attempt no longer matches what was staged)"
+    changed = sorted((rel for rel in inventory.keys() | staged.keys()
+                      if inventory.get(rel) != staged.get(rel)),
+                     key=lambda rel: ("folder" in (inventory.get(rel), staged.get(rel)), rel))
+    named = [f"{'added' if rel not in staged else 'changed' if rel in inventory else 'removed'} "
+             f"{rel}" for rel in changed[:5]]
+    more = [f"and {len(changed) - 5} more"] if len(changed) > 5 else []
+    return ": " + ", ".join(named + more) if changed else ""
+
+
 def stage_review(target_dir: Path, review_dir: Path) -> dict:
     """Copy an attempt's reviewable state, with its gate report, for a
     review-only reviewer (Shawn, 2026-10-30: a clean copy, never the
@@ -7352,17 +7560,25 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
     Every file in the reviewed state is copied, and the gate report the
     reviewer must read; the other post-review records (the earlier review,
     the executor's report, rulings, audits, and the adjudicated result) are
-    withheld. The copy's state must digest equal to the attempt's.
+    withheld. The copy's state must digest equal to the attempt's. The
+    copied gate report's admitted coverage is computed with no rulings
+    (``unruled_coverage``), and its ``review_binding`` cleared, as a first
+    reviewer meets it, since the rulings the attempt holds follow the
+    review being replaced (v1.9). The attempt's report is read once, and is
+    itself never written into the copy.
 
     Returns:
         The state copied (``artefact_state_sha256``, as check-attempt
         prints it, so that the harness records the reviewed state), the
-        copy's path, the files copied, and those withheld.
+        copy's path, the files copied, those withheld, and the digests of
+        the reviewer's gate report, of the attempt's it was made from, and
+        of the copy's complete inventory (``copy_inventory``).
 
     Raises:
         LaneError: when the attempt has symlink problems or no gate report,
             the copy would sit inside the attempt, the destination is not
-            empty, or the copy's state differs.
+            empty, the copy's state differs, or the gate report records
+            another plan or authors'-code manifest than the attempt's.
     """
     files, problems = walk_tree(target_dir)
     if problems:
@@ -7374,11 +7590,17 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
         raise LaneError("the review copy cannot sit inside the attempt")
     if review_dir.exists() and any(review_dir.iterdir()):
         raise LaneError(f"{display_path(review_dir)} is not empty: stage into a fresh folder")
+    source = (target_dir / GATE_FILE).read_bytes()
+    try:
+        report = json.loads(source)
+    except ValueError as exc:
+        raise LaneError(f"{GATE_FILE} does not parse, so it cannot be staged: {exc}") from exc
     copied, withheld = [], []
     for path in files:
         rel = path.relative_to(target_dir).as_posix()
-        if rel in POST_REVIEW_FILES and rel != GATE_FILE:
-            withheld.append(rel)
+        if rel in POST_REVIEW_FILES:
+            if rel != GATE_FILE:
+                withheld.append(rel)
             continue
         dest = review_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -7388,10 +7610,31 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
     if artefact_state(review_dir) != state:
         raise LaneError("the review copy's state differs from the attempt's: the attempt "
                         "changed while it was copied; stage again into a fresh folder")
+    # The coverage below is computed from the copy's plan and manifest, so a
+    # report checked against others (``--plan``, ``--code-manifest``) is
+    # refused. One that records no digest cannot be told apart.
+    for name, recorded in ((PLAN_FILE, report.get("plan_sha256")),
+                           (CODE_MANIFEST_FILE,
+                            (report.get("code_integrity") or {}).get("manifest_sha256"))):
+        if recorded and file_digests(review_dir, name)[name] != recorded:
+            raise LaneError(f"{GATE_FILE} was made from another {name} than the attempt's: "
+                            f"re-run check-attempt with the attempt's own, then stage again "
+                            f"into a fresh folder")
+    # The gate report sits outside the reviewed state, so writing the
+    # copy's leaves the state as checked above.
+    report["coverage_admitted"] = unruled_coverage(review_dir, report)
+    # A first reviewer's report is bound to no review. The binding is an
+    # identity digest with no review content, so the audit does not refuse
+    # it; it is cleared so that the copy is exactly a first reviewer's.
+    report["review_binding"] = None
+    write_json(review_dir / GATE_FILE, report)
+    copied.append(GATE_FILE)
     return {"attempt_dir": display_path(target_dir), "review_dir": str(review_dir),
             "artefact_state_sha256": state, "files_copied": len(copied),
             "withheld": sorted(withheld),
-            "gate_report_sha256": sha256_file(review_dir / GATE_FILE)}
+            "gate_report_sha256": sha256_file(review_dir / GATE_FILE),
+            "gate_report_source_sha256": hashlib.sha256(source).hexdigest(),
+            "staged_copy_sha256": json_digest(copy_inventory(review_dir))}
 
 
 def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
@@ -7405,8 +7648,7 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
     PR #15, F3).
 
     Returns:
-        ``{slug: [record]}``, each ``{review_dir, artefact_state_sha256,
-        gate_report_sha256}``.
+        ``{slug: [record]}``, each holding the ``STAGING_KEYS``.
     """
     governed = {config["agents"]["executor"], config["agents"]["reviewer"]}
     found: dict[str, list[dict]] = {}
@@ -7431,11 +7673,13 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
     return found
 
 
-STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256")
+STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
+                "gate_report_source_sha256", "staged_copy_sha256")
 STAGED_COPY_GONE = "the staged copy is gone, so it cannot be shown unchanged"
 
 
-def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
+def verify_staging(records: list[dict], reviewer_prompt: str,
+                   target_dir: Path | None = None) -> dict:
     """Whether the staged copy a review-only reviewer read is the one that
     was staged, unchanged (Astra's review of PR #15, F3).
 
@@ -7444,7 +7688,9 @@ def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
     must still digest as staged. A reviewer that changed the copy, or a
     copy changed by anything else after staging, fails, and so does a copy
     no longer there: audit a review-only run before clearing its scratch
-    folder.
+    folder. The copy is compared whole (``copy_inventory``), so a file added
+    anywhere in it fails too, and a withheld record there is named. Given
+    the attempt (``target_dir``), the files that differ are named as well.
 
     Returns:
         The staging record with ``verified``, ``problems``, and the time.
@@ -7463,11 +7709,24 @@ def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
     if record and not copy_dir.is_dir():
         problems.append(STAGED_COPY_GONE)
     elif record:
-        if artefact_state(copy_dir) != record["artefact_state_sha256"]:
-            problems.append("the staged copy changed after it was staged")
+        inventory = copy_inventory(copy_dir)
+        if json_digest(inventory) != record["staged_copy_sha256"] \
+                or artefact_state(copy_dir) != record["artefact_state_sha256"]:
+            problems.append("the staged copy changed after it was staged"
+                            + copy_changes(inventory, record, target_dir))
+        strays = [rel for rel in inventory if rel.startswith(f"{SUPERSEDED_DIR}/")
+                  or (rel in POST_REVIEW_FILES and rel != GATE_FILE)]
+        if strays:
+            problems.append(f"the staged copy holds withheld records: {', '.join(strays)}")
         gate = copy_dir / GATE_FILE
         if not gate.is_file() or sha256_file(gate) != record["gate_report_sha256"]:
             problems.append("the staged gate report changed after it was staged")
+        elif shows_rulings(copy_dir, read_record(copy_dir, GATE_FILE) or {}):
+            # v1.9: the reviewer is handed every issue unruled, as a first
+            # reviewer is; a staged report counting any as ruled told it what
+            # a human admitted after the review it replaces.
+            problems.append("the staged gate report counts issues as ruled: the reviewer "
+                            "was handed rulings that follow the review it replaces")
     return {**record, "verified": not problems, "problems": problems,
             "verified_at": now_utc()}
 
@@ -7495,14 +7754,20 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
             are derived again from its payload, so they keep their
             fingerprints and rulings. The reviewer's issues, and the review
             run's launch message, are bound to the review's identity (its
-            run, workflow run, and agent), so a fresh reviewer never meets
-            an earlier reviewer's rulings, while a re-audit of the same run
-            keeps its own (Astra's review of PR #15, F2). The identity sits
+            run, workflow run, agent, and payload digest), so a fresh
+            reviewer never meets an earlier reviewer's rulings, while a
+            re-audit of the same run and review keeps its own (Astra's
+            review of PR #15, F2). The identity sits
             under its own key, ``review_identity``, beside the issue's
             content digests: the verdict flag's ``review`` digest of the
             dimensions and verdict challenge must still change its
             fingerprint (her re-check, which found the identity written over
-            it).
+            it). Evidence naming the gate report binds the staged report the
+            reviewer was handed. Every other issue the attempt holds, the executor's
+            included, is bound to the same identity wherever the attempt's
+            issues are read (``review_bound``), so a ruling made on the
+            replaced review lapses with it; the records here keep their own
+            fingerprints.
         staging: In review-only mode, the verified staging record
             (``verify_staging``); its state is the reviewed state.
     """
@@ -7528,14 +7793,24 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
     issues: list[Issue] = []
     identity = None
     if carried is not None and "reviewer" in audits:
-        identity = json_digest({"run_id": config["run_id"], "workflow_run": run_dir_name,
-                                "agent_id": audits["reviewer"].get("agent_id")})
+        # The same identity binds every other issue once this audit is
+        # written (``review_bound``), so it is computed in one place.
+        identity = review_identity(audits["reviewer"])
+    # The attempt's gate report is not the one the reviewer read, and the
+    # authoritative gate rewrites it after this audit: evidence citing it
+    # binds the staged report, by the digest its staging recorded, which
+    # outlasts the copy (the full review's F3, 2026-12-22).
+    gate_path = (target_dir / GATE_FILE).resolve()
+    handed = str((staging or {}).get("gate_report_sha256") or "missing")
     for role, payload in sorted(payloads.items()):
         found = review_issues(role, payload, audits[role].get("warnings") or [], target_dir,
                               locked)
         if role == "reviewer" and identity:
             found = [Issue(str(i), kind=i.kind, code=i.code, subject=i.subject,
-                           targets=i.targets, files={**i.files, "review_identity": identity})
+                           targets=i.targets, files={
+                               **{rel: handed if resolve_stored(target_dir, rel) == gate_path
+                                  else digest for rel, digest in i.files.items()},
+                               "review_identity": identity})
                      for i in found]
         issues += found
     # The executor's (or a shared run's) launch message keeps its issue; a
@@ -7619,7 +7894,11 @@ def admission(target_dir: Path, bound: dict | None = None) -> dict:
             if unknown:
                 reasons.append(f"{issue['id']} names targets not in the locked plan: {unknown}")
     rulings = load_rulings(target_dir)
-    unruled = [i["id"] for i in report.get("issues") or [] if ruling_for(i, rulings) is None]
+    # Issues as bound to the review of record (v1.9): after a review-only
+    # run, a ruling made on the replaced review no longer applies.
+    run_audit = read_record(target_dir, RUN_AUDIT_FILE)
+    unruled = [i["id"] for i in review_bound(report.get("issues"), run_audit)
+               if ruling_for(i, rulings) is None]
     if unruled:
         reasons.append(f"{len(unruled)} unruled issue(s): {', '.join(unruled[:5])}"
                        + (" …" if len(unruled) > 5 else ""))
@@ -7628,7 +7907,7 @@ def admission(target_dir: Path, bound: dict | None = None) -> dict:
         if audit.get("contaminating"):
             reasons.append(f"the transcript audit found {len(audit['contaminating'])} "
                            f"contaminating finding(s)")
-        audit_unruled = [i["id"] for i in audit.get("issues") or []
+        audit_unruled = [i["id"] for i in review_bound(audit.get("issues"), run_audit)
                          if ruling_for(i, rulings) is None]
         if audit_unruled:
             reasons.append(f"{len(audit_unruled)} unruled transcript-audit issue(s): "
@@ -7847,6 +8126,11 @@ def check_attempt(target_dir: Path, plan_path: Path, comparison_schema: dict,
     # (coverage_creditable, part 1's interim measure, was dropped at the
     # workflow switch.)
     admitted = None
+    # The review the rulings are read against (v1.9): after a review-only
+    # audit, the new review's identity; None when the run audit binds none.
+    # Read once, so the binding recorded is the binding applied.
+    run_audit = read_record(target_dir, RUN_AUDIT_FILE)
+    binding = replacing_review(run_audit)
     obligations_all = list(integrity["review_obligations"])
     issues = issue_records(flags + obligations_all)
     manifest_file = code_manifest or target_dir / CODE_MANIFEST_FILE
@@ -7871,7 +8155,13 @@ def check_attempt(target_dir: Path, plan_path: Path, comparison_schema: dict,
                           and reproduced_record(t)]
         structural = structural_exclusions(manifest, integrity.get("account"), locked,
                                            plan_record["plan"])
-        admitted = admitted_coverage("fail" if errors else "pass", issues,
+        # Issues bound to the review of record, as admission reads them
+        # (v1.9). The two agree only when this gate runs after the run audit
+        # that binds them, so the review-only runbook audits first; the
+        # report records the binding it read (``review_binding``), and
+        # adjudicate refuses a report made under another review of record.
+        bound = review_bound(issues, run_audit)
+        admitted = admitted_coverage("fail" if errors else "pass", bound,
                                      load_rulings(target_dir), locked, reproduced_ids,
                                      structural)
     return {"gate_version": GATE_VERSION, "checked_at": now_utc(),
@@ -7880,7 +8170,7 @@ def check_attempt(target_dir: Path, plan_path: Path, comparison_schema: dict,
             "verdict": "fail" if errors else "pass", "errors": errors,
             "warnings": warnings, "flags": flags,
             "review_obligations": obligations_all, "coverage": coverage,
-            "coverage_admitted": admitted,
+            "coverage_admitted": admitted, "review_binding": binding,
             "issues": issues, "launch_commit": launch_commit,
             "eligible_for_current_gate": integrity["eligible_for_current_gate"],
             "code_integrity": {k: integrity[k] for k in (
@@ -8253,7 +8543,10 @@ def adjudicate(target_dir: Path) -> dict:
     - the sha256 of every record it was derived from.
 
     It is final only when admission passes for the persisted results, the
-    plan, gate report, and comparison agree, every ruling's target-scoped
+    plan, gate report, and comparison agree, the gate report read its
+    rulings against the review of record (``review_binding``, v1.9: a
+    report checked before a review-only audit replaced the review applied
+    the replaced review's rulings), every ruling's target-scoped
     parts are valid, and no target has conflicting ruled classifications or
     the verdict conflicting rulings. Otherwise it raises (Shawn,
     2026-10-18: written only when final). The time and the attempt's path
@@ -8283,6 +8576,17 @@ def adjudicate(target_dir: Path) -> dict:
         reasons.append("the gate report was not made under this plan")
     if comparison.get("plan_sha256") != plan_digest:
         reasons.append("the comparison was not made under this plan")
+    # v1.9: the gate's admitted coverage, kept below as history, reads the
+    # rulings through the review of record's binding. A report checked
+    # before a review-only audit made the new review the review of record
+    # (the gate before the audit), or under an earlier review-only run,
+    # applied another review's rulings. Credit is unaffected, since it is
+    # derived afresh here; the history is not. A report from before v1.9
+    # has no binding, as an execute-mode run audit binds none.
+    if report.get("review_binding") != replacing_review(read_record(target_dir, RUN_AUDIT_FILE)):
+        reasons.append("the gate report was checked under another review of record (before "
+                       "the run audit that made this review the review of record): re-run "
+                       "check-attempt, then adjudicate")
     # The results being adjudicated are the persisted ones; admission is
     # assessed afresh for exactly them (D-Astra-3's binding). Each role is
     # bound to the run that produced it, and the run audit to the review's
@@ -9197,12 +9501,16 @@ def shell_directories(command: str) -> list[str]:
 
 
 class Blinding:
-    """Judges paths against a run's blinded set for one paper's agents."""
+    """Judges paths against a run's blinded set for one paper's agents.
 
-    def __init__(self, config: dict, own_slug: str) -> None:
+    ``gate_step`` marks the mechanical gate step, the one agent a review-only
+    run lets read the attempt's own gate report (``withheld_records``).
+    """
+
+    def __init__(self, config: dict, own_slug: str, gate_step: bool = False) -> None:
         blinding = config["blinding"]
         self.forbidden = [str(s) for s in blinding["forbidden_substrings"]] \
-            + withheld_records(config)
+            + withheld_records(config, gate_step)
         pattern = blinding.get("exempt_regex")
         self.exempt = re.compile(pattern) if pattern else None
         self.others = [s for s in blinding.get("cross_paper_slugs") or [] if s != own_slug]
@@ -9231,7 +9539,8 @@ def audit_agent(lines: list[str], agent_type: str, config: dict, manifest: dict,
     prompt = first_user_text(lines)
     paper = PAPER_RE.search(prompt)
     own_slug = paper.group(1) if paper else ""
-    blinding = Blinding(config, own_slug)
+    # The mechanical gate step is the one agent holding no configured role.
+    blinding = Blinding(config, own_slug, agent_type not in config["agents"].values())
     governed = agent_type in (manifest.get("agent_definitions") or {})
     record: dict[str, Any] = {"agent_type": agent_type, "paper": own_slug,
                               "governed": governed}
@@ -9992,7 +10301,8 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
     carried = staging = None
     if config["mode"] == "review-only":
         reviewer = roles.get("reviewer", ({}, None))[0]
-        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""))
+        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""),
+                                 attempt_path)
         earlier = (read_record(attempt_path, RUN_AUDIT_FILE) or {})
         kept = earlier.get("staging") or {}
         if (earlier.get("workflow_run") == run_dir_name and kept.get("verified")
@@ -10015,7 +10325,9 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
 
 
 def cmd_audit_run(args: argparse.Namespace) -> int:
-    """Audit every agent in a workflow run directory; exit 1 if any is unclean."""
+    """Audit every agent in a workflow run directory; exit 1 if any is
+    unclean, or if a review-only run left any configured paper without a
+    review, a verified copy, or its executor's clearance."""
     config = load_config(args.config)
     run_dir = args.run_dir.expanduser().resolve()
     reconcile = load_module("reconcile_run", "scripts/reconcile-run.py")
@@ -10084,14 +10396,39 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
     # prompt has no "Attempt directory:" line (Fable's delta review, D-1).
     states = reviewed_states(run_dir, config)
     staged = staging_records(run_dir, config) if review_only else {}
+    staging_problems: dict[str, list[str]] = {}
+    executor_problems: dict[str, list[str]] = {}
+    # A paper with no reviewer result never enters the loop below, so it is
+    # named here: a review-only run reviews every paper it is configured for.
+    review_problems = {
+        paper["slug"]: ["no reviewer result"]
+        + ([] if staged.get(paper["slug"]) else ["no successful stage-review record"])
+        for paper in (config["papers"] if review_only else [])
+        if paper["slug"] not in selections["reviewer"]}
+    # Nor is one whose attempt folder is missing (moved aside, or a wrong
+    # output root): the loop has nothing to audit and passes over it.
+    attempt_problems = {
+        paper["slug"]: [f"no folder at {display_path(attempt_dir(config, paper['slug']))}"]
+        for paper in (config["papers"] if review_only else [])
+        if not attempt_dir(config, paper["slug"]).is_dir()}
     for slug in sorted({slug for chosen in selections.values() for slug in chosen}):
         attempt_path = attempt_dir(config, slug)
         roles = {role: (records[chosen[slug]["agent_id"]], chosen[slug]["result"])
                  for role, chosen in selections.items()
                  if slug in chosen and chosen[slug]["agent_id"] in records}
         if attempt_path.is_dir():
-            write_attempt_run_audit(config, run_dir.name, attempt_path, roles,
-                                    states.get(slug), staged.get(slug))
+            doc = write_attempt_run_audit(config, run_dir.name, attempt_path, roles,
+                                          states.get(slug), staged.get(slug))
+            # Admission refuses an unverified copy; the command must say so
+            # too, or the operator clears the scratch folder on a run that
+            # failed (the full review's F6, 2026-12-22).
+            if review_only and not doc["staging"]["verified"]:
+                staging_problems[slug] = doc["staging"]["problems"]
+            # The same for an executor whose clearance could not be carried:
+            # until now that was said on stderr alone.
+            executor = doc["roles"].get("executor") or {}
+            if review_only and not executor.get("clean"):
+                executor_problems[slug] = list(executor.get("problems") or ["not cleared"])
     per_paper: dict[str, dict] = {}
     for record in agents:
         bucket = per_paper.setdefault(record["paper"] or "(none)", {
@@ -10108,16 +10445,36 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
         else:
             bucket["cost_usd"] = round(bucket["cost_usd"] + record["cost_usd"], 4)
         bucket["agent_wallclock_seconds"] += record["wallclock_seconds"] or 0.0
-    clean = bool(agents) and all(r["clean"] for r in agents)
+    clean = (bool(agents) and all(r["clean"] for r in agents)
+             and not (staging_problems or executor_problems or review_problems
+                      or attempt_problems))
     report = {"audit_version": "1.0", "audited_at": now_utc(), "run_id": config["run_id"],
               "workflow_run": run_dir.name, "agents": agents, "per_paper": per_paper,
+              **({"staging_problems": staging_problems,
+                  "executor_problems": executor_problems,
+                  "review_problems": review_problems,
+                  "attempt_problems": attempt_problems} if review_only else {}),
               "clean": clean}
     out = args.out or Path(config["_path"]).parent / f"audit-{run_dir.name}.json"
     write_json(out, report)
     out.with_suffix(".md").write_text(render_audit(report), encoding="utf-8")
     print(f"wrote {display_path(out)} and {display_path(out.with_suffix('.md'))}")
+    for line in attempt_failures(report):
+        print(line, file=sys.stderr)
     print(f"clean: {clean}")
     return 0 if clean else 1
+
+
+def attempt_failures(report: dict) -> list[str]:
+    """One line per paper whose staged copy did not verify, whose executor's
+    clearance was not carried, that was not reviewed, or whose attempt was
+    not audited, with the reasons."""
+    return [f"{slug}: {what}: {'; '.join(problems)}"
+            for key, what in (("staging_problems", "the staged copy was not verified"),
+                              ("executor_problems", "the executor's clearance was not carried"),
+                              ("review_problems", "nothing was reviewed"),
+                              ("attempt_problems", "the attempt was not audited"))
+            for slug, problems in sorted((report.get(key) or {}).items())]
 
 
 def render_audit(report: dict) -> str:
@@ -10125,6 +10482,8 @@ def render_audit(report: dict) -> str:
     out = [f"# Run audit — {report['run_id']}", "",
            f"Workflow run `{report['workflow_run']}`, audited {report['audited_at']}. "
            f"**Clean: {report['clean']}**", "",
+           *(f"- {line}" for line in attempt_failures(report)),
+           *([""] if attempt_failures(report) else []),
            "| Agent | Type | Paper | Receipts | Contaminating | Warnings | Noted | Writes "
            "out of scope | Output tok | Input-side tok | USD | Wall-clock (s) |",
            "|---|---|---|---|---|---|---|---|---|---|---|---|"]

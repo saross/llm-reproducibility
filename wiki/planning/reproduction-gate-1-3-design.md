@@ -391,6 +391,123 @@ review of record, and the pilot's copy exercises that path.
   script (the paid-run rule in `docs/agent-guidance.md`), and on a machine
   holding attempt 04's image.
 
+**Independence of a re-review (2026-10-31, lane v1.9, branch
+`fix/review-only-independence`).** Found while preparing the reviewer-only
+pilot. Shawn's principle (2026-10-31): information moves one way, from
+execution to review to rulings, so a re-review is handed what a first
+review is handed, and nothing downstream of a review outlives its
+replacement. Both gaps hold in production, not only in the pilot: a
+review-only run needs its executor record persisted eligible (F4), which
+needs every issue ruled, so every re-review meets a fully ruled attempt.
+
+- **Input: the reviewer's gate report.** The workflow's gate step
+  re-gates the attempt, and the report's `coverage_admitted` is a derived
+  copy of the rulings. On attempt 04's copy it read 14 of 18 admitted with
+  nothing unruled, where the first reviewer had seen 0 of 18 with seven
+  unruled. Four of those rulings discharge review obligations on the
+  earlier reviewer's findings, so a fresh reviewer told to address those
+  obligations would learn the replaced review had satisfied them.
+  `stage-review` now writes the reviewer's gate report with
+  `coverage_admitted` computed with no rulings (`unruled_coverage`). On
+  attempt 04 that equals the first reviewer's report exactly, and it
+  equals `check-attempt`'s own figure on the attempt without a rulings
+  file. `audit-run` fails a staged report whose admitted coverage is not
+  that one, and the staging record keeps the digest of the attempt's report
+  it was made from. The attempt's own report keeps the ruled figure, and is
+  blinded from the reviewer (the reviews of 2026-12-22, below).
+- **Output: every ruling lapses with the review it was made with.** First
+  built for the review obligations only. A side agent noted, and the
+  rulings file confirms, that three executor-side rulings on attempt 04
+  also cite the earlier review's findings: the tolerated statement at
+  `S2.R` line 27, T13's departure, and T05's PAPER_ERROR. A free-text note
+  cannot show which rulings leaned on the review. Shawn ruled
+  (2026-10-31) that all lapse. Once a review-only audit makes a new review
+  the review of record, every issue the attempt holds (the gate's, the
+  transcript audit's, and the executor's run-audit issues) is bound to
+  that review's identity (`review_bound`), as F2 bound the review's own.
+  `check-attempt`'s admitted coverage, admission, `adjudicate`,
+  `rule-flags`, and the human queue all read issues that way, so each is
+  ruled again on the new review, and the earlier rulings stay in the file
+  as history. Binding is idempotent, and an identical re-audit of the same
+  run keeps the new rulings. Execute-mode attempts are unchanged; attempt 04 still
+  adjudicates to 13/18. **This reverses PR #15's "the executor's issues and
+  gate issues whose fingerprints are unchanged keep theirs."**
+- **The order of gate and audit (2026-11-01, found at the 4c1fd032
+  handoff).** The gate's admitted coverage reads issues through the same
+  binding, which exists only once the audit has made the new review the
+  review of record. The review-only runbook first ran the authoritative
+  gate before `audit-run`, as the execute runbook does (steps 10 and 11),
+  so the report read the replaced review's rulings: on attempt 04's
+  labelled copy, 14 admitted and nothing unruled, where admission then
+  saw all six gate issues unruled. `adjudicate` copies that figure into
+  its history as the gate's admitted coverage, so study data would have
+  recorded the replaced review's rulings as the pre-ruling figure. Credit
+  was never affected, since admission and `adjudicate` derive unruled
+  issues afresh. Shawn chose (2026-11-01) to reorder and guard: the
+  review-only runbook audits first; `check-attempt` records the binding it
+  read (`review_binding`, null when the run audit binds none, as for
+  every execute-mode attempt and every report made before v1.9); and
+  `adjudicate` refuses a report checked under another review of record,
+  which also catches a report left from an earlier review-only run.
+  `stage-review` clears the binding in the reviewer's copy, as a first
+  reviewer's report has none. The claim that the gate and admission agree
+  had been tested with the gate run after the audit, an order the runbook
+  never used (claude-obs 105); the end-to-end test now follows the
+  runbook's steps.
+- **The reviews of 2026-12-22 (at `003a8e0`).** Two reviews restricted to
+  prepared files, then one of the whole repository. What they found in the
+  lane, closed on the branch:
+  - **The attempt's own gate report was readable.** The list of blinded
+    records left out `gate-report.json`, though it holds the ruled figures
+    and the staged report names its folder. It is now blinded from the
+    reviewer, in the prompt and in the audit; the mechanical gate step may
+    still read it.
+  - **Additions to the copy went unseen.** The copy was checked by the
+    reviewed state's digest, which leaves out the post-review records, so a
+    rulings file placed there verified, and reading it raised no alarm. The
+    staging record now holds a digest of the copy's complete inventory
+    (`staged_copy_sha256`), and the withheld records are blinded inside the
+    copy as well.
+  - **Rulings outlived a changed review.** The review's identity was its
+    run, workflow run, and agent, so a re-audit accepting other content from
+    the same agent kept the rulings and the gate's binding. The identity now
+    includes the accepted payload's digest. No review-only audit existed, so
+    no recorded ruling moved.
+  - **Evidence citing the gate report bound the wrong file:** the attempt's
+    report, which the authoritative gate rewrites after the audit. It now
+    binds the staged report the reviewer was handed.
+  - **`audit-run` returned success when the staging check failed.** It now
+    fails, and names the paper and the reasons.
+  - **The check for leaked rulings compared issue names only.** It now
+    compares the whole admitted coverage with one computed without rulings.
+  - **Staging trusted the default plan, and took its source digest last.**
+    It now reads the attempt's report once, and refuses one that records
+    another plan or authors'-code manifest.
+- **The audits of the fixes (2026-12-23).** Two fresh ones, closed on the
+  branch: `audit-run` also passed when no review came back, when an
+  attempt's folder was missing (Astra, 2026-12-23), or when the
+  executor's clearance was lost, and now fails for any configured paper; a
+  compiled cache in the copy failed an honest reviewer, so the `.pyc` files
+  in a `__pycache__` folder are passed over, and any other difference is
+  named file by file; and comments in the lane script told what earlier runs
+  had found, where a reviewer could read them.
+- **Not detected: a search of the original attempt's folder.** The withheld
+  records are blinded by name, and the folder that holds them is not. A
+  recursive search that prints no file name (`grep -rh`, `cat *.json`, a Grep
+  tool result without names) reads them and raises no alarm. Where the names
+  are printed, Bash gives a warning; the Grep tool's result is contaminating,
+  except under a folder whose name holds a number between hyphens, where the
+  path is cut short and not recognised. Blinding the whole folder would
+  change what counts as a warning, so it waits for Shawn.
+- **Also from the pilot's preparation:** `adversarial-reviewer` v1.4.1
+  (`9527f1b`, on main). The definition's example evidence path,
+  `comparisons/t17-cluster-objects-vs-table3.csv`, named the file the
+  earlier review cited for its T17 concern, and the definition is pushed
+  to every reviewer outside any blinding. **v1.4.2** (Shawn, 2026-12-23)
+  removes the sentence that gave the executor's declared count of method
+  departures from the gate 1.3.1 pilot, found by Astra's full review of
+  PR #17. The same count is out of the lane script's comments.
+
 **Operational follow-ups, as separate PRs outside the gate's review**
 (Fable's placement; Astra's test requirements kept):
 
