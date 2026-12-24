@@ -75,6 +75,10 @@ const {
 
 const HEX40 = /^[0-9a-f]{40}$/
 const HEX64 = /^[0-9a-f]{64}$/
+// An agent whose output stops arriving is started over by itself, from the same
+// prompt, and a sealed review can be opened only once. So a slow reviewer is
+// given half an hour before that; one that still restarts must be staged again.
+const STALL_MS = 1800000
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 if (mode !== 'review-only') throw new Error(`mode must be "review-only", got: ${mode}`)
 if (!EFFORT_LEVELS.includes(effort)) {
@@ -194,7 +198,9 @@ const reviewPrompt = (p, box) =>
   `paper's tables and figures as pictures: extracted text can lose or alter a figure, a sign, or a ` +
   `superscript. Read these in full, whatever else you read, or the review cannot count: ` +
   `/review/attempt/reproduction-plan.json, /review/attempt/gate-report.json, and ` +
-  `/review/attempt/comparisons/comparison.json with read, and every page of the paper with look. ` +
+  `/review/attempt/comparisons/comparison.json with read, and every page of ` +
+  `${p.box_papers.filter(f => /\.pdf$/i.test(f)).join(' and of ')} with look, a page at a time and ` +
+  `whole; parts of a page are for small print and do not count. ` +
   `Set paper_slug to "${p.slug}". Key instrument_versions ` +
   `and instrument_receipts by exactly these pushed-instrument names: ` +
   `${receipt_keys.reviewer.join(', ')}. In pulled_files_read list bare /review paths only — no ` +
@@ -218,7 +224,7 @@ const results = await pipeline(papers,
   }).then(g => (g === null ? null : { slug: p.slug, gate: g })),
   (r, p) => (r === null || !sealed(r.gate) ? r : agent(reviewPrompt(p, r.gate.box_review), {
     agentType: agent_types.reviewer, effort, label: `review ${p.slug}`, phase: 'Review',
-    schema: schemas.review,
+    schema: schemas.review, stallMs: STALL_MS,
   }).then(v => ({ ...r, review: v }))),
 )
 

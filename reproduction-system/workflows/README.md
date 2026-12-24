@@ -268,7 +268,12 @@ follow the main runbook, with these differences:
    with a result the server did not give, with another tool used, or
    without the plan, the gate report, the comparison, and every page of the
    paper shown to have been read in full; and it names what else the
-   reviewer was given (instruction files, Git's status). It also fails a staged gate report whose admitted
+   reviewer was given (instruction files, Git's status). What the record
+   leaves open, such as a page drawn with errors, becomes a
+   `boxed-reading` flag to rule on. Claude Code restarts an agent whose
+   output stalls, from the same prompt; a review restarted that way fails
+   the audit, or escalates, and has to be staged and launched again. It
+   also fails a staged gate report whose admitted
    coverage is not exactly the one computed with no rulings. When any of
    this fails, or the executor's clearance cannot be carried, or a
    configured paper has no reviewer result, `audit-run` names the paper and

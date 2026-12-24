@@ -180,11 +180,34 @@ def test_a_picture_that_was_changed_on_its_way(session: Session) -> None:
     for page in (1, 2, 3):
         session.ask("look", path="scan.pdf", page=page)
     blocks = session.rows[-2]["message"]["content"][0]["content"]
-    blocks[1]["source"]["data"] = blocks[1]["source"]["data"][:-8] + "AAAAAAA="
-    assert session.found()["partly"] == ["scan.pdf"]
-    assert "a picture did not arrive as it was sent" in session.found()["problems"]
-    del blocks[1]
-    assert "a picture did not arrive as it was sent" in session.found()["problems"]
+    was = blocks[1]["source"]["data"]
+    blocks[1]["source"]["data"] = was[:-8] + "AAAAAAA="
+    for _ in range(2):
+        found = session.found()
+        assert found["partly"] == ["scan.pdf"] and found["problems"] == []
+        assert found["questions"] == ["a picture did not arrive as it was sent"]
+        if len(blocks) == 3:
+            del blocks[1]
+    session.ask("look", path="scan.pdf", page=3)  # the page is asked for again, and arrives
+    assert session.found()["read"] == ["scan.pdf"]
+
+
+def test_the_bytes_of_a_pdf_are_not_its_pages(session: Session) -> None:
+    read_all(session, "scan.pdf")
+    assert (session.found()["read"], session.found()["partly"]) == ([], ["scan.pdf"])
+
+
+def test_a_page_drawn_with_errors_is_a_question(tmp_path: Path) -> None:
+    (tmp_path / "p.pdf").write_bytes(
+        b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R>>endobj\n"
+        b"4 0 obj<</Length 11>>stream\n/Missing Do\nendstream endobj\ntrailer<</Root 1 0 R>>\n")
+    session = Session(tmp_path, box.seal(tmp_path / "root", [("p.pdf", tmp_path / "p.pdf")], []))
+    session.ask("look", path="p.pdf")
+    found = session.found()
+    assert found["problems"] == [] and found["read"] == ["p.pdf"]
+    assert found["questions"][0].startswith("a page of p.pdf was drawn with errors")
 
 
 def test_a_file_cannot_speak_for_the_server(tmp_path: Path) -> None:
@@ -207,7 +230,60 @@ def test_other_tools(session: Session) -> None:
     session.rows[1]["shape"]["tools"].append({"name": "Read"})
     assert session.found()["problems"] == ["it was offered other tools: Read"]
     del session.rows[1]
-    assert session.found()["tools_offered"] is None and session.found()["problems"] == []
+    assert session.found()["problems"] == ["the transcript does not say which tools were offered"]
+    session.rows[0]["toolLimits"] = {"tools": FOUR}
+    assert session.found()["problems"] == []
+    session.rows[0]["toolLimits"]["tools"] = [*FOUR, "Grep"]
+    assert session.found()["problems"] == ["it was offered other tools: Grep"]
+
+
+@pytest.mark.parametrize("kind", ["server_tool_use", "mcp_tool_use", "a_kind_not_yet_known"])
+def test_a_call_that_anthropics_side_answers(session: Session, kind: str) -> None:
+    """The advisor is such a tool, so its calls are not of the ordinary kind."""
+    session.ask("read", path="short.md")
+    block = {"type": kind, "id": "srv1", "name": "advisor", "input": {}}
+    result = {"type": "advisor_tool_result", "tool_use_id": "srv1", "content": {"text": "x"}}
+    session.rows.append({"type": "assistant", "message": {
+        "role": "assistant", "content": [block, result]}})
+    assert session.found()["problems"] == [f"it used another tool: advisor ({kind})"]
+
+
+def test_what_was_sent_is_compared_with_what_was_stored(session: Session) -> None:
+    """Claude Code can send a shorter result than the one that it keeps."""
+    session.ask("read", path="short.md")
+    session.ask("read", path="long.txt")
+    assert audit.unsent(session.rows) is None  # no record of the requests
+    message = {"role": "user", "content": session.rows[3]["message"]["content"]}
+    if session.rows[3]["type"] != "user":
+        message["content"] = session.rows[3 - 1]["message"]["content"]
+    sent = audit.digest(json.dumps(message, sort_keys=True, separators=(",", ":"),
+                                   ensure_ascii=False).encode())
+    session.rows.append({"type": "api-request", "tail": [sent]})
+    assert audit.unsent(session.rows) == 0  # the last result has no request after it
+    session.rows[-1]["tail"] = ["0" * 64]
+    assert audit.unsent(session.rows) == 1
+    found = session.found()
+    assert found["problems"] == [] and "1 result(s) were sent" in found["questions"][0]
+
+
+def test_a_record_that_is_damaged(session: Session) -> None:
+    session.ask("read", path="short.md")
+    path = session.place / "root" / f"{session.review}.log.jsonl"
+    whole = path.read_text()
+    for damaged in (whole + whole[:40], whole + '{"call": 2}\n'):
+        path.write_text(damaged)
+        found = session.found()
+        assert found["problems"] == ["the server's record is damaged: a row of it cannot be read"]
+        assert found["read"] == ["short.md"]
+
+
+def test_a_refusal_matches_however_it_ends(session: Session) -> None:
+    (session.place / "bad.pdf").write_bytes(b"%PDF-1.4")
+    session = Session(session.place, box.seal(
+        session.place / "root", [("bad.pdf", session.place / "bad.pdf")], []))
+    said = session.ask("look", path="bad.pdf")
+    assert said == said.strip() and session.found()["problems"] == []
+    assert session.found()["calls"] == 1
 
 
 def test_a_call_that_claude_code_stopped(session: Session) -> None:
@@ -228,9 +304,11 @@ def test_a_list_that_is_gone_or_changed(session: Session, how: str) -> None:
 
 def test_what_came_with_the_prompt_is_named(session: Session) -> None:
     session.rows += [{"attachment": {"type": "instructions", "files": [{"path": "/r/CLAUDE.md"}]}},
-                     {"attachment": {"type": "session_context", "context": {"gitStatus": "x"}}}]
+                     {"attachment": {"type": "session_context", "context": {"gitStatus": "x"}}},
+                     {"attachment": {"type": "date"}}, {"attachment": {"type": "memories"}}]
     session.ask("read", path="short.md")
-    assert session.found()["injected"] == ["/r/CLAUDE.md", "Git's status and latest commit titles"]
+    assert session.found()["injected"] == [
+        "/r/CLAUDE.md", "Git's status and latest commit titles", "memories"]
 
 
 def test_the_receipt_gate_takes_the_records_word(session: Session, monkeypatch) -> None:

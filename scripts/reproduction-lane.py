@@ -7887,6 +7887,12 @@ def boxed_evidence(lines: list[str]) -> dict | None:
     return audit.match(Path(BOX_ROOT).expanduser(), review, lines) if review else None
 
 
+def sealed_files(review: str) -> list[bool]:
+    """Whether a review's sealed list, and the server's record of it, are there."""
+    root = Path(BOX_ROOT).expanduser()
+    return [(root / f"{review}{suffix}").exists() for suffix in (".json", ".log.jsonl")]
+
+
 def boxed_problems(boxed: dict | None, staging: dict, papers: list[str]) -> list[str]:
     """Why a review-only review cannot count, from what its reviewer was given.
 
@@ -8103,6 +8109,12 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
                 f"could steer or unblind the run",
                 files={"text": json_digest(text),
                        **({"review_identity": identity} if own else {})}))
+    # What the box's record leaves open, such as a page drawn with errors, is
+    # for a human to rule on, and belongs to this review alone.
+    for text in ((staging or {}).get("boxed") or {}).get("questions") or []:
+        issues.append(Issue.flag("boxed-reading", json_digest(text)[:12], text,
+                                 files={"text": json_digest(text),
+                                        **({"review_identity": identity} if identity else {})}))
     seen: set[str] = set()
     unique = [i for i in issues if not (i.issue_id in seen or seen.add(i.issue_id))]
     # The audit's launch commit is the executor's, which the gate checks the
@@ -10594,8 +10606,17 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
             staging = {**kept, "kept_at": now_utc()}
         paper = next(p for p in config["papers"]
                      if attempt_dir(config, p["slug"]).resolve() == attempt_path.resolve())
-        found = boxed_problems(reviewer.get("boxed"), staging, list(box_papers(paper)))
-        staging = {**staging, "boxed": reviewer.get("boxed"),
+        boxed = reviewer.get("boxed")
+        found = boxed_problems(boxed, staging, list(box_papers(paper)))
+        # As with the staged copy: once the sealed list and the server's
+        # record are both cleared away, the first audit of this same run and
+        # review keeps its word. One that is there but different fails.
+        if (found and kept.get("verified") and earlier.get("workflow_run") == run_dir_name
+                and kept.get("box_review") and kept["box_review"] == staging.get("box_review")
+                and (kept.get("boxed") or {}).get("review") == (boxed or {}).get("review")
+                and not any(sealed_files(kept["box_review"]))):
+            boxed, found = kept["boxed"], []
+        staging = {**staging, "boxed": boxed,
                    "problems": staging["problems"] + found,
                    "verified": staging["verified"] and not found}
         reviewed = [staging["artefact_state_sha256"]] if staging.get(

@@ -94,7 +94,8 @@ BOX_REVIEW = "b" * 64
 
 def boxed_reader(**changes) -> dict:
     """What ``boxed_evidence`` gives for a reviewer that read what it must."""
-    return {"review": BOX_REVIEW, "problems": [], "partly": [], "calls": 12, "stopped": 0,
+    return {"review": BOX_REVIEW, "problems": [], "questions": [], "partly": [], "calls": 12,
+            "stopped": 0,
             "read": [f"attempt/{rel}" for rel in lane.REQUIRED_READING] + ["paper/vor.pdf"],
             "tools_offered": None, "injected": [], "record_sha256": "e" * 64, **changes}
 
@@ -158,7 +159,7 @@ const args = {json.dumps(args)};
 const calls = [];
 const log = () => {{}};
 async function agent(prompt, opts) {{
-  calls.push({{phase: opts.phase, agentType: opts.agentType, prompt}});
+  calls.push({{phase: opts.phase, agentType: opts.agentType, prompt, stallMs: opts.stallMs}});
   return opts.phase === 'Gate' ? {json.dumps(gate)} : {json.dumps(review)};
 }}
 async function pipeline(items, ...stages) {{
@@ -832,6 +833,47 @@ class ReviewOnlyTests(unittest.TestCase):
                 self.assertFalse(staging["verified"])
                 self.assertEqual(staging["boxed"], boxed)
 
+    def test_what_the_record_leaves_open_is_for_a_human(self):
+        """A page drawn with errors neither fails a review nor passes unseen."""
+        text = "a page of paper/vor.pdf was drawn with errors, so something may be missing"
+        with mock.patch.object(lane, "boxed_evidence", lambda lines: boxed_reader()):
+            staged = self.stage("wf_open")
+            record = {**reviewer_record("rev-1", staged["review_dir"]),
+                      "boxed": boxed_reader(questions=[text])}
+            doc = lane.write_attempt_run_audit(
+                self.config, "wf_open", self.dir,
+                {"reviewer": (record, new_review(self.locked))}, [], [staged])
+        self.assertTrue(doc["staging"]["verified"])
+        flags = [i for i in doc["issues"] if i["id"].startswith("boxed-reading:")]
+        self.assertEqual(len(flags), 1)
+        self.assertIn(text, flags[0]["message"] if "message" in flags[0] else str(flags[0]))
+
+    def test_clearing_the_sealed_folder_does_not_undo_an_audit(self):
+        """The first audit was made while the record was there. Cleared away
+        later, it is remembered; changed, it is not."""
+        gone = boxed_reader(problems=["the sealed list of files is missing, or has been changed"],
+                            read=[])
+        sealed = self.root / "sealed"
+        with mock.patch.object(lane, "BOX_ROOT", str(sealed)):
+            staged = self.stage("wf_clear")
+
+            def audit(run: str, boxed: dict) -> dict:
+                record = {**reviewer_record("rev-1", staged["review_dir"]), "boxed": boxed}
+                return lane.write_attempt_run_audit(
+                    self.config, run, self.dir,
+                    {"reviewer": (record, new_review(self.locked))}, [], [staged])["staging"]
+
+            self.assertFalse(audit("wf_clear", gone)["verified"])  # nothing to remember yet
+            self.assertTrue(audit("wf_clear", boxed_reader())["verified"])
+            again = audit("wf_clear", gone)
+            self.assertTrue(again["verified"])
+            self.assertEqual(again["boxed"], boxed_reader())
+            sealed.mkdir()
+            (sealed / f"{BOX_REVIEW}.json").write_text("changed", encoding="utf-8")
+            self.assertFalse(audit("wf_clear", gone)["verified"])
+            (sealed / f"{BOX_REVIEW}.json").unlink()
+            self.assertFalse(audit("wf_another", gone)["verified"])
+
     def test_a_gate_step_that_sealed_nothing_fails_the_audit(self):
         staged = {k: v for k, v in self.stage("wf_unsealed").items() if k != "box_review"}
         run = self.run_dir("wf_unsealed", ("rev-1", new_review(self.locked)), staged=staged)
@@ -845,6 +887,17 @@ class ReviewOnlyTests(unittest.TestCase):
         for rel in lane.REQUIRED_READING:
             self.assertTrue((self.dir / rel).is_file(), rel)
             self.assertIn(f"/review/attempt/{rel}", WORKFLOW.read_text(encoding="utf-8"))
+
+    def test_the_prompt_names_every_pdf_that_must_be_seen(self):
+        second = self.root / "supplement-1.pdf"
+        second.write_bytes(b"%PDF-1.4 stand-in\n")
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["papers"][0]["supplements"] = [str(second)]
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        run = run_workflow(self.built_args())["calls"][1]
+        self.assertIn("every page of /review/paper/vor.pdf and of "
+                      "/review/paper/supplement-1.pdf with look", run["prompt"])
+        self.assertGreaterEqual(run["stallMs"], 600_000)
 
     # -- the sealed list of a boxed reviewer ---------------------------------
 

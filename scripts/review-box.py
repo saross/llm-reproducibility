@@ -746,7 +746,7 @@ def call(tools: Tools, name: Any, given: Any) -> dict:
                 raise Refused(f"{key} is not of the right kind")
         content = getattr(tools, name)(**given)
     except Refused as refusal:
-        content, failed = [{"type": "text", "text": f"REFUSED: {refusal}"}], True
+        content, failed = [{"type": "text", "text": f"REFUSED: {refusal}".strip()}], True
     except Exception as error:  # noqa: BLE001 - tell the reviewer, and show it in the log
         content, failed = [{"type": "text", "text": f"FAILED: {type(error).__name__}"}], True
     for part in content:
