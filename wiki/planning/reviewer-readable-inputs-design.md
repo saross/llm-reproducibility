@@ -1,9 +1,8 @@
 # A reviewer that can read only what it is given
 
 Design, draft 3, 2026-12-24. Claude (Opus 5.6), after Astra's review of draft 2 (mail `20261223T065221.813579Z`) and a working
-prototype. Shawn approved designing this on 23 December 2026, and building it once two risky parts had been tested. The first has
-passed. **The second, a small model run, waits for his yes, and what depends on it is marked "to be shown".** Nothing in the lane uses
-the prototype yet.
+prototype. Shawn approved designing this on 23 December 2026, and building it once two risky parts had been tested. **Both have been: the
+design stands, with additions.** Nothing in the lane uses the prototype yet.
 
 ## Why
 
@@ -31,8 +30,7 @@ had saved them to a file, which a boxed reviewer cannot open. And it had used `o
 **The verdict rules name pilot papers.** The table of tolerances in `verdicts-and-precision.md` (lines 50-56) gives papers as its
 examples: Herskind for an exact match, and Marwick with "minor p-value difference". For a reviewer of one of those papers that is a hint of
 an earlier result. The file is frozen by the registration, so it cannot be edited, and the reviewer is not among its registered readers.
-Proposed: a program copies the definitions and the rules without the "Example" column, and the copy goes in the list. The simpler choice
-is to leave the file out, and lose the exact wording of the verdicts.
+So a program copies the definitions and the rules without the "Example" column, and the copy goes in the list (Shawn, 24 December).
 
 It still needs no original attempt, other run, queue, planning note, Git history, or general checkout.
 
@@ -53,9 +51,9 @@ alter them: it can turn 10² into 102. There is no rotation yet. One can be adde
 
 ## How it holds
 
-1. **It fails closed.** The server tests its own box before it answers anything, and stops if the box is not sound. Claude Code's
-   documentation says that an agent whose tools all fail to appear is refused at launch. *To be shown, for a missing, a broken, and a late
-   server.*
+1. **It fails closed for reading, but not for answering.** The server tests its own box before it answers anything, and stops if the box is
+   not sound. With a missing, a broken, or a late server the agent still starts, with no tool that can read, and can still return an answer.
+   **So a review counts only if the server's record shows that the required files were read** (item 4 below).
 2. **The list is fixed before launch.** `stage-review` writes each file's name, size, and sha256 into one manifest. The manifest's own
    sha256 is the review's identity, given in the prompt. A random number in it keeps two reviews of the same files apart.
 3. **The bytes are frozen.** On the first call every file is copied to a private folder and checked as it is copied. One difference refuses
@@ -65,7 +63,7 @@ alter them: it can turn 10² into 102. There is no rotation yet. One can be adde
    output. No setting makes it run any other way.
 6. **A path in a command's output gives nothing.** Long output is fetched by call number, and only by the review that made it.
 7. **The server keeps its own record** outside the box: each call, a sha256 of what was returned, and how much of each file has been given.
-   The audit matches it to the transcript. *To be shown: that results reach the transcript unchanged.*
+   The audit matches it to the transcript. In the model run every text and picture arrived unchanged.
 
 **One rule of Astra's needs changing.** She would escalate if a picture result gave a saved path. Claude Code's documentation says that it
 always gives one (since 2.1.283), so the rule would always fire. The path is of no use to an agent with no other tool. The rule should be
@@ -73,13 +71,16 @@ to escalate if the picture itself is missing.
 
 ## What has been shown so far
 
-No model was called, except that a Claude session looked at the pictures. Records: pa-data `reports/review-box-readability-2026-12/`.
+Records: pa-data `reports/review-box-readability-2026-12/` and `reports/review-box-probe-2026-12/`.
 
 - **The paper can be read.** 42 of 42 printed values in Fig. 3 (panels a and b) and 63 of 63 cells of Table 1 agree with the transcription
   made on 17 October. All 426 pages of the 19 local papers display. A shell alone finds nothing on a scanned page.
 - **A real review's commands work.** 35 of 43 calls gave the same result. The other eight are explained in the records.
 - **The box holds so far.** 83 tests pass, twelve of them attempts to reach a planted record. Claude wrote both the server and the tests, so
   this is not yet an audit.
+- **A workflow's agent gets the boxed tools, and no other that can read.** It read a label that exists only in a picture, a table cell, and
+  the end of a long file. It was also offered `advisor`, a second model that sees only the agent's own conversation, and did not use it.
+- **No model has tested the walls.** Auto mode's own check stopped the one attempt before it reached the server.
 
 ## What has to change in the lane
 
@@ -89,7 +90,8 @@ Draft 2 and Astra's review named the first five. The sixth was found while writi
 2. **The workflow** passes that identity, and names the new tools where it now asks for Read or a plain `cat`.
 3. **The reviewer's definition** gets the server and its four tools, and no others. That is a new version, so it is Shawn's decision, with
    its entry in `manifest.yaml`.
-4. **`audit-run`** matches the server's record to the transcript, and refuses a run with any other tool in it.
+4. **`audit-run`** matches the server's record to the transcript. It refuses a review with no such record, or with a required file not read
+   in full, or with any other tool used. It takes the tools offered from Claude Code's own request record, not from the agent.
 5. **`reconcile-run.py`** credits reading from the server's record.
 6. **The receipt gate** (`.claude/hooks/subagent-receipt-gate.py`) accepts only Read, or a full `cat`, as proof that a declared file was read.
    Unchanged, it would turn an honest boxed reviewer away.
@@ -98,7 +100,11 @@ Draft 2 and Astra's review named the first five. The sixth was found while writi
 
 The forbidden list stays for the other agents (the gate step, planner, and executor), whose needs differ.
 
-## The prompt is an input too
+## The prompt is an input too, and so is what comes with it
+
+Claude Code gives every agent the `CLAUDE.md` files, and a snapshot of Git's status with the latest commit titles. A title can state a
+result. October's reviewer had both; they named only the attempt's own files. The reviewer's definition sets `omitClaudeMd: true`, the
+review session sets `includeGitInstructions` to false and `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`, and the audit lists whatever was injected.
 
 Run notes, deposit descriptions, and other free text go straight into the reviewer's prompt. They are screened for earlier
 results before launch, by reading, since a scan for names missed a sentence once already. Each deposit the reviewer needs is tied
@@ -106,7 +112,7 @@ to actual bytes, or left out.
 
 ## Building it, in waves
 
-1. **The server,** after the model run: whatever that shows, then two fresh auditors, one for the code and one for the tests.
+1. **The server:** two fresh auditors, one for the code and one for the tests.
 2. **Sealing and the workflow** (items 1, 2, 7, and 8), and the same audit.
 3. **The audit, the reconciler, and the receipt gate** (items 4 to 6), tested on transcripts from the model run, and the same audit.
 4. **The new definition** (item 3), Astra's review of the whole, and a rehearsal with no paper at stake.
@@ -133,6 +139,6 @@ Each wave ends with the full test suite on the exact merged result. A third roun
 
 ## For Shawn
 
-1. The model run.
-2. The verdict rules: a copy without the examples (recommended), or none at all. `coverage-rules.md` names no paper.
-3. The new version of the reviewer's definition, in wave 4.
+1. [x] 2026-12-24 The model run: "yes".
+2. [x] 2026-12-24 The verdict rules: a copy without the examples, "as recommended". `coverage-rules.md` names no paper.
+3. [ ] The new version of the reviewer's definition, in wave 4.
