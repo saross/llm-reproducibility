@@ -223,6 +223,19 @@ def test_a_review_is_opened_once(place: Path, reviewer: Reviewer) -> None:
     assert len({row["server"] for row in reviewer.log()}) == 2
 
 
+def test_a_disk_that_fills_is_said_to_be_that(
+    place: Path, reviewer: Reviewer, monkeypatch
+) -> None:
+    def full(self: Path, data: bytes) -> int:
+        """Fail as a full disk does."""
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_bytes", full)
+    for _ in range(2):
+        assert "No space left" in reviewer.refused("run", command="ls")
+    assert list((place / "store").iterdir()) == []
+
+
 def test_a_refused_review_leaves_no_files_and_stays_refused(
     place: Path, reviewer: Reviewer
 ) -> None:
@@ -315,6 +328,20 @@ def test_no_new_namespace_can_be_made_inside(reviewer: Reviewer) -> None:
     assert "made" not in said and said.split()[-1] == str(os.getuid())
 
 
+@pytest.mark.parametrize(("command", "said"), [
+    ("echo keep; echo more >> /dev/stdout; echo end", "keep\nmore\nend\n"),
+    ("echo first; echo a warning > /dev/stderr; echo last", "first\na warning\nlast\n"),
+    ("echo one; python3 -c \"open('/dev/stdout', 'w').write('two\\\\n')\"; echo three",
+     "one\ntwo\nthree\n")])
+def test_a_command_may_open_its_output_again(reviewer: Reviewer, command: str, said: str) -> None:
+    assert body(reviewer.ok("run", command=command)) == said
+
+
+def test_the_names_of_the_hosts_keys_are_not_shown(reviewer: Reviewer) -> None:
+    said = body(reviewer.ok("run", command="cat /proc/keys /proc/key-users 2>/dev/null; echo end"))
+    assert said == "end\n"
+
+
 def test_a_command_that_never_ends(reviewer: Reviewer, monkeypatch) -> None:
     monkeypatch.setattr(box, "SECONDS", 1)
     marker = f"4711.{secrets.randbelow(10**9)}"  # this run's own, should others run too
@@ -373,11 +400,22 @@ DOWN = {
     "keys": ('"--seccomp", str(filter_at),', ""),
     "limits": ('"-p", f"MemoryMax={MEMORY}", ', ""),
     "limits ": ('"-p", f"TasksMax={TASKS}", ', ""),
+    "limits  ": ('"-p", "MemorySwapMax=0",', ""),
+    "/": ('"--ro-bind", str(folder), "/review",\n    ]',
+          '"--ro-bind", str(folder), "/review", "--ro-bind", "/usr/share", "/data",\n    ]'),
+    "/dev": ('"--dev", "/dev",', '"--dev-bind", "/dev", "/dev",'),
+    "file's size": ('f"--fsize={FILE_LIMIT}", ', ""),
+    "names of keys": ('"--ro-bind", "/dev/null", "/proc/keys",', ""),
+    "sockets": ("FAMILIES = (1, 2, 10)", "FAMILIES = (1, 2, 10, 40)"),
+    "service's home": ('        walls += ["--tmpfs", home]', "        pass"),
+    "no pictures": ("import PIL.Image, PIL.ImageOps", "import PIL.NoSuchThing"),
 }
 
 
 @pytest.mark.parametrize("wall", DOWN)
 def test_the_self_test_notices_each_wall_that_is_down(place: Path, wall: str) -> None:
+    if wall == "service's home" and not any(map(os.listdir, box.homes())):
+        pytest.skip("no service keeps anything in a home under /usr here")
     was, now = DOWN[wall]
     source = SCRIPT.read_text()
     assert source.count(was) == 1
@@ -455,7 +493,8 @@ def test_long_output_is_paged_and_cut_plainly(reviewer: Reviewer, monkeypatch) -
         whole += body(said)
     assert whole.split() == [str(n) for n in range(1, 20_001)]
     monkeypatch.setattr(box, "KEPT_OUTPUT", 1_000)
-    assert "THE REST WAS DISCARDED" in reviewer.ok("run", command="seq 1 20000")
+    assert "STOPPED after 1000 bytes" in reviewer.ok("run", command="seq 1 20000")
+    assert "STOPPED after 1000 bytes" in reviewer.ok("run", command="yes")  # and at once
 
 
 def test_old_output_makes_way_for_new(reviewer: Reviewer, monkeypatch) -> None:
@@ -584,15 +623,37 @@ def test_a_page_with_a_crop_box_is_shown_whole(place: Path) -> None:
 
 @pytest.mark.parametrize("real", ["200 100", "1000000 100"])
 def test_a_title_cannot_pass_for_a_page_size(place: Path, real: str) -> None:
+    """Such a file is refused, since nothing says which of the lines is the real one."""
     title = r"x\nPages:           1\nPage    1 size:      60 x 80 pts\nPage    1 rot:       0\n"
     (place / "forged.pdf").write_bytes(pdf(
         *ROOT_AND_PAGES, f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {real}]>>",
         f"<</Title({title})>>"))
     review = box.seal(place / "root", [("forged.pdf", place / "forged.pdf")], [])
     reviewer = Reviewer(place / "root", place / "store", review)
-    size, _ = seen(reviewer.raw("look", path="forged.pdf"))
-    assert size == (1500, 750) if real == "200 100" else size[0] / size[1] > 100
-    assert reviewer.cover("forged.pdf")["all_pages"]
+    assert "could not be opened" in reviewer.refused("look", path="forged.pdf")
+    assert reviewer.cover("forged.pdf") == {}
+
+
+@pytest.mark.parametrize("line", ["Page    2 size:  60 x 80 pts", "Page 1 size: odd"])
+def test_a_title_cannot_add_a_page(place: Path, line: str) -> None:
+    (place / "forged.pdf").write_bytes(pdf(
+        *ROOT_AND_PAGES, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>",
+        rf"<</Title(x\n{line}\n)>>"))
+    review = box.seal(place / "root", [("forged.pdf", place / "forged.pdf")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    assert "one size for each" in reviewer.refused("look", path="forged.pdf")
+
+
+@pytest.mark.parametrize(("size", "counts"), [("595 842", True), ("2380 3368", False),
+                                              ("1000000 100", False)])
+def test_a_page_too_small_to_read_does_not_count(place: Path, size: str, counts: bool) -> None:
+    (place / "p.pdf").write_bytes(pdf(
+        *ROOT_AND_PAGES, f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {size}]>>", "<<>>"))
+    review = box.seal(place / "root", [("p.pdf", place / "p.pdf")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    said = reviewer.ok("look", path="p.pdf")
+    assert ("whole page" in said) is counts and ("TOO SMALL" in said) is not counts
+    assert reviewer.cover("p.pdf").get("all_pages", False) is counts
 
 
 def test_a_page_that_cannot_be_drawn_fully_says_so(place: Path) -> None:
@@ -657,6 +718,9 @@ def test_a_call_that_cannot_be_recorded_tells_nothing(place: Path, reviewer: Rev
     (place / "root" / f"{reviewer.review}.log.jsonl").chmod(0o400)
     said = reviewer.refused("read", path="attempt/log.md")
     assert "record" in said and "0.381" not in said
+    (place / "root" / f"{reviewer.review}.log.jsonl").chmod(0o600)
+    assert "record" in reviewer.refused("read", path="attempt/log.md")  # closed for good
+    assert "record" in reviewer.refused("run", command="cat attempt/log.md")
 
 
 def test_the_server_outlives_a_message_that_makes_no_sense(place: Path) -> None:
@@ -708,7 +772,7 @@ def test_the_protocol_end_to_end(place: Path, reviewer: Reviewer) -> None:
     assert replies[3]["result"]["isError"] and "error" in replies[4]
 
 
-# --- What the audit of 24 December 2026 found untested ---------------------------------------------
+# --- What the audit of 24 December 2026 found untested -------------------------------------------
 
 
 def one(place: Path, name: str, data: bytes) -> Reviewer:

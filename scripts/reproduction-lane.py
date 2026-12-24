@@ -376,12 +376,15 @@ DEFAULT_REGISTRY = "corpus/evidence-packs/declared-links.yaml"
 DEFAULT_CORPUS_ROOT = "~/corpora/llm-reproducibility"
 CORPUS_PREFIX = "$CORPUS_ROOT/"
 CORPUS_RECORD = "meta.json"
+RECORD_FACTS = ("doi", "title", "authors", "year", "journal")
 # The boxed reviewer (wiki/planning/reviewer-readable-inputs-design.md). The
 # reviewer's definition starts scripts/review-box.py on this same folder.
 BOX_ROOT = "~/.local/state/llmr-review-box"
 BOX_PREFIX = "/review/"
 BOX_LIBRARY = ("openpyxl", "et_xmlfile")
 LANE_HOOK = "reproduction-system/runtime/hook.R"
+LANE_SHIMS = ("reproduction-system/runtime/r-shim.sh",
+              "reproduction-system/runtime/littler-shim.sh")
 # What every review rests on: a boxed review counts only if the server's own
 # record shows these, and every page of the paper, given in full.
 REQUIRED_READING = ("reproduction-plan.json", "gate-report.json", "comparisons/comparison.json")
@@ -2041,6 +2044,13 @@ def cmd_build_review_args(args: argparse.Namespace) -> int:
                            "launch_commit")}})
     # Refused here, before any spend, rather than when the gate step seals.
     reviewer_instruments(config)
+    for paper in config["papers"]:
+        free = json.dumps([paper.get("run_notes"), paper.get("deposits"), config.get("rulings")],
+                          ensure_ascii=False)
+        told = tells_of(free, config, paper["slug"])
+        if told:
+            raise LaneError(f"{paper['slug']}: the run notes, deposits, or rulings mention "
+                            f"{', '.join(told)}, and they go into the reviewer's prompt")
     emit_args({"mode": "review-only", "run_id": config["run_id"], "attempt": config["attempt"],
                "run_config": str(Path(config["_path"]).resolve()),
                "effort": config["effort"], "launch_commit": launch_commit,
@@ -2066,8 +2076,7 @@ def cmd_stage_review(args: argparse.Namespace) -> int:
     result = stage_review(target_dir, args.to)
     shown = {**result, "withheld": len(result["withheld"])}
     if args.config is not None:
-        shown.update(seal_review(load_config(args.config), target_dir,
-                                 Path(result["review_dir"])))
+        shown.update(seal_review(load_config(args.config), target_dir, result))
     print(json.dumps(shown, indent=2, ensure_ascii=False))
     return 0
 
@@ -6922,8 +6931,11 @@ def evidence_rel(target_dir: Path | None, text: str) -> str:
     Attempt-relative and ``$CORPUS_ROOT/`` paths are kept. An absolute (or
     ``~``) path inside the attempt or the corpus store is rewritten to that
     form, so a reviewer quoting the prompt's absolute paper path binds the
-    same file. Anything else is returned unchanged and resolves to nothing.
+    same file; so is a path in the box (``cited_path``). Anything else is
+    returned unchanged and resolves to nothing.
     """
+    if target_dir is not None:
+        text = cited_path(target_dir.resolve().parent.parent.name, text)
     if text.startswith(CORPUS_PREFIX) or not text.startswith(("/", "~")):
         return text
     path = Path(text).expanduser().resolve()
@@ -7718,44 +7730,64 @@ def reviewer_instruments(config: dict) -> dict[str, bytes]:
     return found
 
 
-def lane_hook(target_dir: Path, launch_commit: str) -> bytes:
-    """The hook the attempt's runs loaded, from the executor's launch commit.
+def lane_scripts(target_dir: Path, launch_commit: str) -> dict[str, bytes]:
+    """The lane's own files that the attempt's runs loaded: the hook, and the
+    two shims, from the executor's launch commit, by their name in the box.
 
     Raises:
-        LaneError: when it is not the hook that every run record names.
+        LaneError: when one is not the file that every run record names.
     """
-    shown = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{launch_commit}:{LANE_HOOK}"],
-                           capture_output=True, timeout=60)
-    if shown.returncode != 0:
-        raise LaneError(f"no {LANE_HOOK} at {launch_commit[:12]}")
-    named = {str((json.loads(path.read_text(encoding="utf-8")).get("lane_files") or {})
-                 .get("hook.R")) for path in target_dir.glob(f"{RECORDS_DIR}/run-*/run.json")}
-    if named != {hashlib.sha256(shown.stdout).hexdigest()}:
-        raise LaneError(f"the run records do not all name the {Path(LANE_HOOK).name} of "
-                        f"{launch_commit[:12]}")
-    return shown.stdout
-
-
-def box_papers(paper: dict) -> dict[str, Path]:
-    """A paper's files by their names in the box: the PDF, each supplement
-    under a plain name, and the corpus record beside the PDF if there is one
-    (bibliographic facts only)."""
-    inputs = paper_inputs(paper)
-    pdf = Path(inputs["paper_pdf"])
-    found = {f"paper/{pdf.name}": pdf}
-    for number, supplement in enumerate(inputs["supplements"], 1):
-        path = Path(supplement["path"])
-        found[f"paper/supplement-{number}{path.suffix.lower()}"] = path
-    if (pdf.parent / CORPUS_RECORD).is_file():
-        found[f"paper/{CORPUS_RECORD}"] = pdf.parent / CORPUS_RECORD
+    records = [json.loads(path.read_text(encoding="utf-8")).get("lane_files") or {}
+               for path in target_dir.glob(f"{RECORDS_DIR}/run-*/run.json")]
+    found = {}
+    for rel in (LANE_HOOK, *LANE_SHIMS):
+        name = Path(rel).name
+        shown = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{launch_commit}:{rel}"],
+                               capture_output=True, timeout=60)
+        if shown.returncode != 0:
+            raise LaneError(f"no {rel} at {launch_commit[:12]}")
+        if {record.get(name) for record in records} != {hashlib.sha256(shown.stdout).hexdigest()}:
+            raise LaneError(f"the run records do not all name the {name} of {launch_commit[:12]}")
+        found[f"runtime/{name}"] = shown.stdout
     return found
 
 
-def seal_review(config: dict, target_dir: Path, review_dir: Path) -> dict:
+def box_papers(paper: dict) -> dict[str, Path]:
+    """A paper's PDF and supplements by their names in the box: their own, so
+    that a file cited from there is the same file in the corpus store."""
+    inputs = paper_inputs(paper)
+    paths = [Path(inputs["paper_pdf"]), *(Path(s["path"]) for s in inputs["supplements"])]
+    found = {f"paper/{path.name}": path for path in paths}
+    if len(found) != len(paths) or f"paper/{CORPUS_RECORD}" in found:
+        raise LaneError(f"{paper['slug']}: two of the paper's files have the same name")
+    return found
+
+
+def corpus_facts(paper: dict) -> bytes | None:
+    """The corpus record's bibliographic facts, and nothing else from it, since
+    its notes tell of earlier attempts; None when the paper has no record."""
+    path = expand(paper["paper_pdf"]).parent / CORPUS_RECORD
+    if not path.is_file():
+        return None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    facts = {key: record[key] for key in RECORD_FACTS if record.get(key) is not None}
+    return (json.dumps(facts, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def tells_of(text: str, config: dict, own_slug: str) -> list[str]:
+    """What ``text`` tells a blinded reviewer that it should not: the run's
+    forbidden substrings in it, and the study's other papers."""
+    found = [s for s in map(str, config["blinding"]["forbidden_substrings"]) if s in text]
+    return found + [slug for slug in named_papers(text, config) if slug != own_slug]
+
+
+def seal_review(config: dict, target_dir: Path, staged: dict) -> dict:
     """Seal everything a boxed reviewer may read, and nothing else.
 
-    The list: the staged copy, the paper and its supplements, the hook the
-    runs loaded, the reviewer's instruments, and the spreadsheet library.
+    The list: the staged copy, as it was staged; the paper, its supplements,
+    and its bibliographic facts; the lane's own files that the runs loaded;
+    the reviewer's instruments; and the spreadsheet library. What the lane
+    adds itself may not mention anything the run blinds.
     The attempt's post-review records are named as withheld, so a file with
     the content of one is refused whatever it is called; so are the same
     records under ``superseded/``. (The attempt's own gate report is left out
@@ -7764,8 +7796,8 @@ def seal_review(config: dict, target_dir: Path, review_dir: Path) -> dict:
     Args:
         config: The run configuration.
         target_dir: The attempt that was staged.
-        review_dir: Its staged copy. The files made here go in a folder
-            beside it, which must not exist yet.
+        staged: What ``stage_review`` returned for it. The files made here go
+            in a folder beside the copy, which must not exist yet.
 
     Returns:
         ``box_review`` (the review's identity) and ``box_files`` (a count).
@@ -7781,11 +7813,22 @@ def seal_review(config: dict, target_dir: Path, review_dir: Path) -> dict:
     entry, _, problems = carried_executor(target_dir)
     if problems:
         raise LaneError("the executor result cannot be bound: " + "; ".join(problems))
+    review_dir = Path(staged["review_dir"])
     made = review_dir.parent / f"{review_dir.name}-made"
-    made.mkdir(parents=True)
+    if made.exists():
+        raise LaneError(f"{display_path(made)} is left from an earlier try: stage into a fresh "
+                        f"folder")
     listed: list[tuple[str, Path]] = [("attempt", review_dir), *box_papers(paper).items()]
-    for name, data in {f"runtime/{Path(LANE_HOOK).name}": lane_hook(
-            target_dir, str(entry.get("launch_commit"))), **reviewer_instruments(config)}.items():
+    added = {**lane_scripts(target_dir, str(entry.get("launch_commit"))),
+             **reviewer_instruments(config)}
+    facts = corpus_facts(paper)
+    if facts is not None:
+        added[f"paper/{CORPUS_RECORD}"] = facts
+    for name, data in added.items():
+        told = tells_of(data.decode("utf-8"), config, paper["slug"])
+        if told:
+            raise LaneError(f"{name} mentions {', '.join(told)}, so a blinded reviewer cannot be "
+                            f"given it")
         path = made / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -7810,6 +7853,15 @@ def seal_review(config: dict, target_dir: Path, review_dir: Path) -> dict:
         files = json.loads((Path(BOX_ROOT).expanduser() / f"{review}.json").read_text("utf-8"))
     except box.Refused as exc:
         raise LaneError(f"the review cannot be sealed: {exc}") from exc
+    # What was sealed must be what was staged, to the byte: a file could have
+    # been added to the copy, or changed there, in between.
+    sealed = {name.removeprefix("attempt/"): item["sha256"]
+              for name, item in files["files"].items() if name.startswith("attempt/")}
+    inventory = copy_inventory(review_dir)
+    if json_digest(inventory) != staged["staged_copy_sha256"] or sealed != {
+            rel: digest for rel, digest in inventory.items() if digest != "folder"}:
+        raise LaneError("the staged copy changed before it was sealed: stage again into a fresh "
+                        "folder")
     return {"box_review": review, "box_files": len(files["files"])}
 
 
@@ -9737,6 +9789,11 @@ class Blinding:
             + withheld_records(config, gate_step)
         pattern = blinding.get("exempt_regex")
         self.exempt = re.compile(pattern) if pattern else None
+        # The gate step is told to pass this run's own configuration to
+        # stage-review, and a configuration may sit in a blinded folder. That
+        # one file, whole path, and for that one agent.
+        path = config.get("_path") if gate_step else None
+        self.own_config = display_path(Path(path).resolve()) if path else None
         self.others = [s for s in blinding.get("cross_paper_slugs") or [] if s != own_slug]
 
     def hit(self, path: str) -> str | None:
@@ -9747,6 +9804,8 @@ class Blinding:
         anchored at the file name (Astra's review of PR #14, P1-1).
         """
         if self.exempt and self.exempt.search(path.rstrip("/") or path):
+            return None
+        if self.own_config and display_path(path.rstrip("/")) == self.own_config:
             return None
         for substring in self.forbidden:
             if substring in path:

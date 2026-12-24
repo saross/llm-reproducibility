@@ -178,11 +178,11 @@ const reviewPrompt = (p, box) =>
   `This reproduction was executed earlier, in workflow run ${p.executor.workflow_run}; no ` +
   `executor runs now. The lane staged a copy of its reviewable state, with its gate report, and ` +
   `that copy is /review/attempt, the attempt directory for this review: cite its files by paths ` +
-  `relative to it. The executor's report and any earlier review are withheld by design.\n` +
+  `relative to it, the paper's by their /review/paper path, and no others as evidence. The executor's report and any earlier review are withheld by design.\n` +
   `Under review: the approved plan, /review/attempt/reproduction-plan.json ` +
   `(sha256 ${p.plan_sha256}), and every artefact beside it (Dockerfile, run scripts, ` +
   `environment.md, log.md, comparisons/, outputs/, lane-records/, gate-report.json). The hook that ` +
-  `the runs loaded is /review/runtime/hook.R. Your instruments, and the rules for verdicts and ` +
+  `the runs loaded is /review/runtime/hook.R, beside the lane's two shims. Your instruments, and the rules for verdicts and ` +
   `coverage, are in /review/instruments; if an injected instrument was cut short or saved to a ` +
   `file, read it there.\n` +
   `Locked target ids (${p.target_ids.length}): ${p.target_ids.join(', ')}\n` +

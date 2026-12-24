@@ -852,7 +852,7 @@ class ReviewOnlyTests(unittest.TestCase):
         if spoil is not None:
             spoil(Path(staged["review_dir"]))
         with mock.patch.object(lane, "BOX_ROOT", str(self.root / "sealed")):
-            record = lane.seal_review(self.config, self.dir, Path(staged["review_dir"]))
+            record = lane.seal_review(self.config, self.dir, staged)
         sealed = json.loads((self.root / "sealed" / f"{record['box_review']}.json").read_text())
         return record, sealed["files"]
 
@@ -864,7 +864,7 @@ class ReviewOnlyTests(unittest.TestCase):
             "instruments/adversarial-review-framework.md", "instruments/coverage-rules.md",
             "instruments/invariants.md",
             "instruments/verdicts-and-precision-without-examples.md",
-            "paper/vor.pdf", "runtime/hook.R"])
+            "paper/vor.pdf", "runtime/hook.R", "runtime/littler-shim.sh", "runtime/r-shim.sh"])
         self.assertEqual({n.split("/")[1] for n in files if n.startswith("library/")},
                          {"openpyxl", "et_xmlfile"})
         self.assertTrue(all(n.endswith(".py") for n in files if n.startswith("library/")))
@@ -931,34 +931,116 @@ class ReviewOnlyTests(unittest.TestCase):
         with self.assertRaisesRegex(lane.LaneError, "no Example cell"):
             lane.without_examples("| A | Example |\n|---|---|\n| one |\n")
 
-    def test_the_hook_is_the_one_the_runs_loaded(self):
+    def test_the_lanes_files_are_the_ones_the_runs_loaded(self):
         commit = json.loads((self.dir / lane.RUN_AUDIT_FILE).read_text())["launch_commit"]
-        hook = lane.lane_hook(self.dir, commit)
-        self.assertIn(b"LANE1", hook)
+        found = lane.lane_scripts(self.dir, commit)
+        self.assertEqual(sorted(found), ["runtime/hook.R", "runtime/littler-shim.sh",
+                                         "runtime/r-shim.sh"])
+        self.assertIn(b"LANE1", found["runtime/hook.R"])
         with self.assertRaisesRegex(lane.LaneError, "no reproduction-system"):
-            lane.lane_hook(self.dir, "0" * 40)
+            lane.lane_scripts(self.dir, "0" * 40)
         record = next(self.dir.glob("lane-records/run-*/run.json"))
-        doc = json.loads(record.read_text())
-        doc["lane_files"]["hook.R"] = "0" * 64
-        record.write_text(json.dumps(doc), encoding="utf-8")
-        with self.assertRaisesRegex(lane.LaneError, "do not all name"):
-            lane.lane_hook(self.dir, commit)
+        was = record.read_text()
+        for name in ("hook.R", "r-shim.sh"):
+            doc = json.loads(was)
+            doc["lane_files"][name] = "0" * 64
+            record.write_text(json.dumps(doc), encoding="utf-8")
+            with self.assertRaisesRegex(lane.LaneError, f"do not all name the {name}"):
+                lane.lane_scripts(self.dir, commit)
 
-    def test_the_papers_files_have_plain_names_in_the_box(self):
+    def test_the_papers_files_keep_their_names(self):
+        """So a file cited from the box is the same file in the corpus store."""
         paper = self.config["papers"][0]
-        odd = self.root / "Table S1 (final).XLSX"
-        odd.write_bytes(b"x")
-        (self.root / "meta.json").write_text("{}", encoding="utf-8")
-        paper["supplements"] = [str(odd)]
+        second = self.root / "supplement-2.xlsx"
+        second.write_bytes(b"x")
+        paper["supplements"] = [str(second)]
         self.assertEqual(lane.box_papers(paper), {
-            "paper/vor.pdf": self.root / "vor.pdf", "paper/supplement-1.xlsx": odd,
-            "paper/meta.json": self.root / "meta.json"})
+            "paper/vor.pdf": self.root / "vor.pdf", "paper/supplement-2.xlsx": second})
+        (self.root / "other").mkdir()
+        (self.root / "other" / "supplement-2.xlsx").write_bytes(b"y")
+        paper["supplements"].append(str(self.root / "other" / "supplement-2.xlsx"))
+        with self.assertRaisesRegex(lane.LaneError, "the same name"):
+            lane.box_papers(paper)
+
+    def test_only_the_facts_of_the_corpus_record_go_in(self):
+        """The real record tells three times of an earlier attempt."""
+        told = "attempt 04 was reviewed: QUALIFIED"
+        (self.root / "meta.json").write_text(json.dumps({
+            "doi": "10.1/x", "title": "A title", "authors": "A, B.", "year": 2024,
+            "journal": "J", "files": [{"note": told}], "note": told}), encoding="utf-8")
+        _, files = self.seal()
+        facts = json.loads(Path(files["paper/meta.json"]["source"]).read_text())
+        self.assertEqual(sorted(facts), ["authors", "doi", "journal", "title", "year"])
+
+    def test_nothing_the_lane_adds_mentions_what_is_blinded(self):
+        (self.root / "meta.json").write_text(json.dumps(
+            {"title": "See reproduction/attempt-02"}), encoding="utf-8")
+        self.config["blinding"]["forbidden_substrings"] = ["reproduction/attempt-02"]
+        with self.assertRaisesRegex(lane.LaneError, "paper/meta.json mentions reproduction/att"):
+            self.seal()
+
+    def test_the_prompts_free_text_is_screened_before_any_spend(self):
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["blinding"].update(forbidden_substrings=["an-earlier-run"],
+                                  cross_paper_slugs=["dye-et-al-2023"])
+        for n, (key, value) in enumerate((("run_notes", "as in an-earlier-run"),
+                                          ("run_notes", "unlike Dye, this one holds"),
+                                          ("deposits", [{"identifier": "an-earlier-run",
+                                                         "description": "d"}]))):
+            with self.subTest(n=n):
+                changed = json.loads(json.dumps(config))
+                changed["papers"][0][key] = value
+                self.config_path.write_text(json.dumps(changed), encoding="utf-8")
+                with self.assertRaisesRegex(lane.LaneError, "reviewer's prompt"):
+                    self.built_args()
+
+    def test_a_copy_changed_before_it_was_sealed_is_refused(self):
+        for n, change in enumerate((
+                lambda copy: (copy / "extra.txt").write_text("x"),
+                lambda copy: (copy / "log.md").write_text("x"),
+                lambda copy: (copy / "log.md").unlink(),
+                lambda copy: (copy / "more").mkdir())):
+            with self.subTest(n=n), self.assertRaisesRegex(
+                    lane.LaneError, "changed before it was sealed|is empty"):
+                self.seal(f"wf_changed-{n}", change)
+
+    def test_sealing_twice_into_one_folder_is_refused_plainly(self):
+        staged = lane.stage_review(self.dir, self.root / "scratch" / "wf_t" / "review")
+        with mock.patch.object(lane, "BOX_ROOT", str(self.root / "sealed")):
+            lane.seal_review(self.config, self.dir, staged)
+            with self.assertRaisesRegex(lane.LaneError, "earlier try"):
+                lane.seal_review(self.config, self.dir, staged)
+
+    def test_the_gate_steps_own_command_passes_the_audits_scan(self):
+        """The configuration sits in a blinded folder, and the gate step has to
+        name it: without the exemption the run's own audit called it
+        contaminated. Nothing else there is exempt, nor is any other agent."""
+        folder = self.root / "outputs" / "validation" / "this-run"
+        folder.mkdir(parents=True)
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["blinding"]["forbidden_substrings"] = ["outputs/validation/"]
+        self.config_path = folder / "run-config.yaml"
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        self.config = lane.load_config(self.config_path)
+        own = str(self.config_path)
+        self.assertEqual(self.blinding_of("general-purpose", own)["contaminating"], [])
+        for agent, path in (("adversarial-reviewer", own),
+                            ("general-purpose", str(folder / "rulings.json")),
+                            ("general-purpose", own + ".bak"),
+                            ("general-purpose", str(folder))):
+            with self.subTest(agent=agent, path=path):
+                self.assertEqual(len(self.blinding_of(agent, path + (
+                    "/" if path == str(folder) else ""))["contaminating"]), 1)
+        gate, = [c["prompt"] for c in run_workflow(self.built_args())["calls"]
+                 if c["phase"] == "Gate"]
+        self.assertIn(f"--config {own}", gate)
 
     def test_paths_cited_from_the_box_are_the_lanes(self):
         for cited, stored in (("/review/attempt/a/b.csv", "a/b.csv"), ("log.md", "log.md"),
                               ("/review/paper/vor.pdf", f"$CORPUS_ROOT/{SLUG}/vor.pdf"),
                               ("/review/instruments/x.md", "/review/instruments/x.md")):
             self.assertEqual(lane.cited_path(SLUG, cited), stored)
+            self.assertEqual(lane.evidence_rel(self.dir, cited), stored)
 
     def test_the_command_seals_and_prints_the_identity(self):
         paper, printed = self.built_args()["papers"][0], io.StringIO()
@@ -976,7 +1058,7 @@ class ReviewOnlyTests(unittest.TestCase):
         staged = lane.stage_review(self.dir, self.root / "scratch" / "a" / "review")
         self.config["papers"][0]["slug"] = "other-paper"
         with self.assertRaisesRegex(lane.LaneError, "not an attempt of this run"):
-            lane.seal_review(self.config, self.dir, Path(staged["review_dir"]))
+            lane.seal_review(self.config, self.dir, staged)
 
     def test_a_changed_copy_is_reported_file_by_file(self):
         """The message says what was added, changed, or removed, the first
@@ -1392,8 +1474,8 @@ class ReviewOnlyTests(unittest.TestCase):
         and the command said clean without checking its copy or its
         executor. Both papers here have a sound review."""
         second = self.add_second_paper()
-        other = {**lane.stage_review(
-            second, self.root / "scratch" / "wf_gone" / SECOND / "review"), "box_review": BOX_REVIEW}
+        other = {"box_review": BOX_REVIEW, **lane.stage_review(
+            second, self.root / "scratch" / "wf_gone" / SECOND / "review")}
         path = self.run_dir("wf_gone", ("rev-a", new_review(self.locked)),
                             staged=self.stage("wf_gone"))
         self.run_dir("wf_gone", ("rev-b", {**new_review(self.locked), "paper_slug": SECOND}),

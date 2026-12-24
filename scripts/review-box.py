@@ -48,6 +48,7 @@ import platform
 import pwd
 import re
 import secrets
+import selectors
 import shutil
 import signal
 import stat
@@ -61,7 +62,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 #: Characters of text in one answer. Claude Code saves a longer result to a file unless the tool
 #: declares more; the tools below declare ``DECLARED``.
@@ -71,6 +72,7 @@ ALL_KEPT = 64_000_000  # bytes of a review's outputs kept at once; the oldest go
 FILE_LIMIT = 64_000_000  # bytes that a command may write to any one file, its output included
 SECONDS, MEMORY, TASKS = 60, "2G", 128
 LONG_SIDE, MOST_DPI = 1_500, 600  # pixels on a picture's longer side; dots per inch at most
+LEAST_DPI = 40  # a whole PDF page drawn smaller than this cannot be read, so it does not count
 PICTURES = {".png", ".jpg", ".jpeg"}
 #: Listed files under this name are also put where the box's own Python looks for added modules.
 LIBRARY = "library"
@@ -253,6 +255,13 @@ def limited(command: list[str]) -> list[str]:
     ]  # fmt: skip
 
 
+def homes() -> list[str]:
+    """Return the home folders that some services keep under /usr, keys included."""
+    found = {entry.pw_dir for entry in pwd.getpwall()}
+    return sorted(home for home in found if home.startswith(("/usr/share/", "/usr/lib/"))
+                  and Path(home).is_dir())  # fmt: skip
+
+
 def boxed(folder: Path, command: list[str], filter_at: int) -> list[str]:
     """Return the full command that runs ``command`` in the box."""
     walls = [
@@ -268,65 +277,98 @@ def boxed(folder: Path, command: list[str], filter_at: int) -> list[str]:
         "--ro-bind", "/etc/alternatives", "/etc/alternatives",
         "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
         "--ro-bind", "/etc/fonts", "/etc/fonts",
-        "--proc", "/proc", "--dev", "/dev", "--size", "268435456", "--tmpfs", "/tmp",
+        "--proc", "/proc", "--ro-bind", "/dev/null", "/proc/keys",
+        "--ro-bind", "/dev/null", "/proc/key-users", "--dev", "/dev",
+        "--size", "268435456", "--tmpfs", "/tmp",
         "--ro-bind", str(folder), "/review",
     ]  # fmt: skip
-    for home in sorted({entry.pw_dir for entry in pwd.getpwall()}):
-        # Some services keep their home folder, keys included, under /usr/share.
-        if home.startswith(("/usr/share/", "/usr/lib/")) and Path(home).is_dir():
-            walls += ["--tmpfs", home]
+    for home in homes():
+        walls += ["--tmpfs", home]
     if (folder / LIBRARY).is_dir():
         walls += ["--ro-bind", str(folder / LIBRARY), modules_folder()]
     return limited([*walls, "--remount-ro", "/", "--chdir", "/review", "--", *command])
 
 
-def in_the_box(folder: Path, command: list[str], merge: bool) -> tuple[int, bytes, bytes]:
+def collect(process: subprocess.Popen, most: int) -> tuple[bytes, bytes, bool]:
+    """Read a command's output and errors until both end, or ``most`` bytes, or the time is up.
+
+    Pipes, and not files: a command that opens /dev/stdout again would empty a file, or write over
+    what is already there. Returns the output, the first errors, and whether the output was cut.
+    """
+    out, err, until = bytearray(), bytearray(), time.monotonic() + SECONDS
+    with selectors.DefaultSelector() as waiting:
+        waiting.register(process.stdout, selectors.EVENT_READ, out)
+        if process.stderr is not None:
+            waiting.register(process.stderr, selectors.EVENT_READ, err)
+        while waiting.get_map():
+            ready = waiting.select(max(until - time.monotonic(), 0))
+            if not ready:
+                raise Refused(f"stopped after {SECONDS} seconds")
+            for key, _ in ready:
+                piece = os.read(key.fd, 65_536)
+                if not piece:
+                    waiting.unregister(key.fileobj)
+                elif key.data is out:
+                    out += piece
+                    if len(out) > most:
+                        return bytes(out[:most]), bytes(err), True
+                elif len(err) < 2_000:
+                    err += piece
+    return bytes(out), bytes(err[:2_000]), False
+
+
+def in_the_box(
+    folder: Path, command: list[str], merge: bool
+) -> tuple[int | None, bytes, bytes]:
     """Run one command in the box and return its status, output, and errors.
 
     The command is started by a shell in the box, which first writes a word that only this call
-    knows. Without that word the box never started, and what came out is not the command's.
+    knows. Without that word the box never started, and what came out is not the command's. The
+    status is None for a command that was stopped because it wrote more than is kept.
     """
     word = secrets.token_hex(16).encode()
     started = ["/usr/bin/bash", "-c", 'printf %s "$0"; exec "$@"', word.decode(), *command]
     needed = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")  # for systemd-run, and no further
-    with (
-        tempfile.TemporaryFile() as out,
-        tempfile.TemporaryFile() as err,
-        tempfile.TemporaryFile() as closed,
-    ):
+    with tempfile.TemporaryFile() as closed:
         closed.write(call_filter())
         closed.seek(0)
         try:
             process = subprocess.Popen(
                 boxed(folder, started, closed.fileno()),
                 stdin=subprocess.DEVNULL,
-                stdout=out,
-                stderr=out if merge else err,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT if merge else subprocess.PIPE,
                 start_new_session=True,
                 pass_fds=(closed.fileno(),),
                 env={key: os.environ[key] for key in needed if key in os.environ},
             )
         except OSError as error:
             raise Refused(f"the box could not be started ({error.strerror})") from None
-        try:
-            status = process.wait(SECONDS)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            raise Refused(f"stopped after {SECONDS} seconds") from None
-        out.seek(0)
-        err.seek(0)
-        first, wrong = out.read(len(word)), err.read(2_000)
-        if first != word:
-            said = (first + out.read(300) + wrong[:300]).decode("utf-8", "replace")
-            raise Refused(f"the box did not start, so nothing was run: {said}")
-        return status, out.read(KEPT_OUTPUT + 1), wrong
+        with process:
+            try:
+                out, wrong, cut = collect(process, KEPT_OUTPUT + len(word))
+                status = None if cut else process.wait(SECONDS)
+            except subprocess.TimeoutExpired:
+                raise Refused(f"stopped after {SECONDS} seconds") from None
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+    if not out.startswith(word):
+        said = (out[:300] + wrong[:300]).decode("utf-8", "replace")
+        raise Refused(f"the box did not start, so nothing was run: {said}")
+    return status, out[len(word):], wrong
 
 
 #: Each line is a wall, and what is printed when it is down. Run in the box by the self-test.
 WALLS = """
 inside() { find "$@" -mindepth 1 2>/dev/null | head -1; }
-[ -z "$(inside /home /root /mnt /media /srv /opt /var /run /tmp)" ] || echo folders
+[ "$(ls -A / | tr '\\n' ' ')" = "bin dev etc lib lib64 proc review tmp usr " ] || echo /
+[ -z "$(inside /tmp)" ] || echo folders
+key=$1; shift; [ -z "$(inside "$@")" ] || echo "a service's home"
+usual='core|console|fd|full|null|ptmx|pts|random|shm|stderr|stdin|stdout|tty|urandom|zero'
+[ -z "$(ls -A /dev | grep -vxE "$usual")" ] || echo /dev
+[ "$(ulimit -f)" = 62500 ] || echo "no limit on a file's size"
+[ -z "$(cat /proc/keys /proc/key-users 2>/dev/null)" ] || echo "the names of keys"
 [ "$(ls /etc | sort | tr '\\n' ' ')" = "alternatives fonts ld.so.cache " ] || echo /etc
 [ -z "$(inside /usr/local /usr/src)" ] || echo /usr/local
 [ "$(ls /proc | grep -c '^[0-9]')" -lt 8 ] || echo processes
@@ -339,10 +381,13 @@ if touch /x 2>/dev/null; then echo "/ is writable"; fi
 if unshare --user true 2>/dev/null; then echo namespaces; fi
 [ "$(cat /review/probe)" = here ] || echo /review
 python3 -I -c "
-import ctypes, sys
+import ctypes, socket, sys
 libc = ctypes.CDLL(None, use_errno=True)
 if libc.syscall(int(sys.argv[1]), 0, -3, 0) != -1 or ctypes.get_errno() != 1: print('keys')
-" "$1"
+try: socket.socket(40, socket.SOCK_STREAM); print('sockets')
+except PermissionError: pass
+except OSError: print('sockets')
+" "$key"
 echo done
 """
 SAMPLE = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]"
@@ -352,17 +397,19 @@ SAMPLE = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/
 
 def self_test() -> None:
     """Refuse to serve unless every wall and limit is up, and pages can be drawn."""
-    script = 'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"/{memory.max,pids.max}'
+    script = ('cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"/'
+              '{memory.max,pids.max,memory.swap.max}')  # fmt: skip
     done = subprocess.run(limited(["/usr/bin/bash", "-c", script]), capture_output=True, text=True,
                           timeout=SECONDS, check=False)  # fmt: skip
-    if done.returncode or done.stdout.split() != [str(int(MEMORY[:-1]) * 2**30), str(TASKS)]:
+    agreed = [str(int(MEMORY[:-1]) * 2**30), str(TASKS), "0"]
+    if done.returncode or done.stdout.split() != agreed:
         raise Refused(f"the box is not sound: limits ({(done.stdout + done.stderr)[:200]})")
     with tempfile.TemporaryDirectory() as place:
         folder = Path(place)
         (folder / "probe").write_text("here")
         (folder / "page.pdf").write_bytes(SAMPLE)
         keyctl = str(CALLS[platform.machine()][1][2]) if platform.machine() in CALLS else "0"
-        command = ["/usr/bin/bash", "-c", WALLS, "walls", keyctl]
+        command = ["/usr/bin/bash", "-c", WALLS, "walls", keyctl, *homes(), "/usr/src"]
         _, out, _ = in_the_box(folder, command, merge=True)
         if out != b"done\n":
             raise Refused(f"the box is not sound: {out[:300].decode('utf-8', 'replace')}")
@@ -370,7 +417,10 @@ def self_test() -> None:
         if Tools.sizes(review, "page.pdf", ".pdf") != [(90.0, 60.0)]:
             raise Refused("the box is not sound: pages cannot be measured")
         Tools.draw(review, "page.pdf", ".pdf", 1, (0.0, 0.0, 1.0, 1.0))
-        in_the_box(folder, [PYTHON, "-I", "-c", "import PIL.Image, PIL.ImageOps"], merge=True)
+        command = [PYTHON, "-I", "-c", "import PIL.Image, PIL.ImageOps"]
+        status, out, _ = in_the_box(folder, command, merge=True)
+        if status != 0:
+            raise Refused(f"the box is not sound: no pictures ({out[-200:].decode()})")
 
 
 # --- What a reviewer can ask for -----------------------------------------------------------------
@@ -424,6 +474,8 @@ class Tools:
                 self.refused[review] = "this review has been opened before. Escalate"
             except Refused as refusal:
                 self.refused[review] = str(refusal)
+            except OSError as error:
+                self.refused[review] = f"the files could not be copied ({error.strerror}). Escalate"
             if review in self.refused:
                 shutil.rmtree(folder)
                 raise Refused(self.refused[review])
@@ -441,13 +493,13 @@ class Tools:
         """Run one shell command in the box."""
         found = self._review(review)
         status, out, _ = in_the_box(found.folder, ["/usr/bin/bash", "-c", command], merge=True)
-        cut = len(out) > KEPT_OUTPUT
-        number, out = self.calls, out[:KEPT_OUTPUT]
+        number = self.calls
         found.outputs[number] = out
         while sum(map(len, found.outputs.values())) > ALL_KEPT:
             del found.outputs[min(found.outputs)]
-        head = f"[call {number}: exit status {status}; {len(out)} bytes"
-        head += "; THE REST WAS DISCARDED]" if cut else "]"
+        head = f"[call {number}: exit status {status}; {len(out)} bytes]"
+        if status is None:
+            head = f"[call {number}: STOPPED after {len(out)} bytes, the most that is kept]"
         return self._part(head, out, 0, f"`more` with call {number}")
 
     def more(self, review: str, call: int, offset: int) -> Content:
@@ -496,11 +548,16 @@ class Tools:
             raise Refused(f"{path} has pages 1 to {len(sizes)}")
         data, pixels, wrong = self.draw(found, name, kind, page, (left, top, right, bottom))
         whole = (left, top, right, bottom) == (0, 0, 1, 1)
-        if whole:
+        size = max(sizes[page - 1])
+        small = kind == ".pdf" and (max(pixels) / size * 72 < LEAST_DPI or min(pixels) < 50)
+        if whole and not small:
             found.seen.setdefault(name, set()).add(page)
+        shown = "whole page" if whole else f"part {[left, top, right, bottom]}"
+        if whole and small:
+            shown = "the page, TOO SMALL TO READ, so it does not count as seen"
         said = (
             f"[/review/{name}, sha256 {entry['sha256']}, page {page} of {len(sizes)}, "
-            f"{'whole page' if whole else f'part {[left, top, right, bottom]}'}, "
+            f"{shown}, "
             f"{pixels[0]} by {pixels[1]} pixels. For small print, ask for a smaller part]"
         )
         if wrong:
@@ -530,7 +587,7 @@ class Tools:
                        *(f"{v:.3f}" for v in box), f"{min(scale, 4):.6f}"]  # fmt: skip
         status, data, err = in_the_box(found.folder, command, merge=False)
         wrong = err.decode("utf-8", "replace").strip()[:300]
-        if status or data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) > KEPT_OUTPUT:
+        if status != 0 or data[:8] != b"\x89PNG\r\n\x1a\n":  # None: it was cut off
             raise Refused(f"no picture could be made: {wrong or 'it came out too large'}")
         pixels = struct.unpack(">II", data[16:24])
         if max(pixels) > LONG_SIDE + 2:
@@ -541,27 +598,28 @@ class Tools:
     def sizes(found: Review, name: str, kind: str) -> list[tuple[float, float]]:
         """Return each page's width and height as shown: points for a PDF, pixels otherwise.
 
-        `pdfinfo` prints the title and other text from the file before its own count of the pages,
-        and such text can hold anything. So only what follows the last such count is read, and it
-        must be exactly one size and one rotation for each page, in order.
+        `pdfinfo` prints the title and other text from the file among its own lines, and such text
+        can hold anything. So the whole output must have exactly one count of the pages, and exactly
+        one size and one rotation for each page, in order. A file that adds one is refused.
         """
         if name not in found.pages:
             command = ["pdfinfo", "-f", "1", "-l", "99999", f"/review/{name}"]
             if kind != ".pdf":
                 command = [PYTHON, "-I", "-c", OPEN + SIZE, f"/review/{name}"]
             status, out, err = in_the_box(found.folder, command, merge=False)
-            text = "\n" + out.decode("utf-8", "replace")
-            count = re.match(r" +(\d+)\n", text.rpartition("\nPages:")[2])
-            pages = text.rpartition("\nPages:")[2]
-            number = r"([\d.]+(?:e[+-]?\d+)?)"
-            sizes = re.findall(rf"^Page +(\d+) size: +{number} x {number}", pages, re.M)
-            turns = re.findall(r"^Page +(\d+) rot: +(\d+)", pages, re.M)
-            order = [str(n) for n in range(1, int(count[1]) + 1)] if count else None
-            if status or not order or [s[0] for s in sizes] != order != []:
+            text, number = out.decode("utf-8", "replace"), r"([\d.]+(?:e[+-]?\d+)?)"
+            counts = re.findall(r"^Pages:(.*)$", text, re.M)
+            sizes = re.findall(rf"^Page +(\d+) size: +{number} x {number}", text, re.M)
+            turns = re.findall(r"^Page +(\d+) rot: +(\d+)", text, re.M)
+            if status != 0 or len(counts) != 1 or not re.fullmatch(r" +[1-9]\d{0,4}", counts[0]):
                 why = err.decode("utf-8", "replace").strip()[-200:]
                 raise Refused(f"/review/{name} could not be opened. {why}")
-            if [t[0] for t in turns] != order:
-                raise Refused(f"/review/{name} could not be opened")
+            order = [str(n) for n in range(1, int(counts[0]) + 1)]
+            lines = len(re.findall(r"^Page +\d+ size:", text, re.M))
+            if [s[0] for s in sizes] != order or [t[0] for t in turns] != order or (
+                lines != len(order)
+            ):
+                raise Refused(f"/review/{name} does not give one size for each of its pages")
             found.pages[name] = [
                 (float(h), float(w)) if int(turn) % 180 else (float(w), float(h))
                 for (_, w, h), (_, turn) in zip(sizes, turns, strict=True)
@@ -707,6 +765,8 @@ def call(tools: Tools, name: Any, given: Any) -> dict:
             stream.write(json.dumps(row) + "\n")
     except OSError:
         text = "REFUSED: the record of this call could not be written. Escalate"
+        if found:  # what was just given is on no record, so nothing more can rest on it
+            tools.refused[found.review] = text.removeprefix("REFUSED: ")
         return {"content": [{"type": "text", "text": text}], "isError": True}
     return {"content": content, "isError": failed}
 
