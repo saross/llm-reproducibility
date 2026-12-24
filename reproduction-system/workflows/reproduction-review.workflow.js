@@ -192,7 +192,10 @@ const reviewPrompt = (p, box) =>
   `artefacts permit — hashes, recomputing a sample of reproduced and published values from the ` +
   `output and comparison files, parsing the scripts — but never re-run the analysis. Look at the ` +
   `paper's tables and figures as pictures: extracted text can lose or alter a figure, a sign, or a ` +
-  `superscript. Set paper_slug to "${p.slug}". Key instrument_versions ` +
+  `superscript. Read these in full, whatever else you read, or the review cannot count: ` +
+  `/review/attempt/reproduction-plan.json, /review/attempt/gate-report.json, and ` +
+  `/review/attempt/comparisons/comparison.json with read, and every page of the paper with look. ` +
+  `Set paper_slug to "${p.slug}". Key instrument_versions ` +
   `and instrument_receipts by exactly these pushed-instrument names: ` +
   `${receipt_keys.reviewer.join(', ')}. In pulled_files_read list bare /review paths only — no ` +
   `versions, tokens, or comments in the string. ` +

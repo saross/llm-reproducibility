@@ -382,6 +382,9 @@ BOX_ROOT = "~/.local/state/llmr-review-box"
 BOX_PREFIX = "/review/"
 BOX_LIBRARY = ("openpyxl", "et_xmlfile")
 LANE_HOOK = "reproduction-system/runtime/hook.R"
+# What every review rests on: a boxed review counts only if the server's own
+# record shows these, and every page of the paper, given in full.
+REQUIRED_READING = ("reproduction-plan.json", "gate-report.json", "comparisons/comparison.json")
 INSTRUMENTS = "studies/open-science-compliance/protocol/instruments"
 VERDICT_RULES = f"{INSTRUMENTS}/verdicts-and-precision.md"
 COVERAGE_RULES = f"{INSTRUMENTS}/coverage-rules.md"
@@ -7824,6 +7827,39 @@ def cited_path(slug: str, cited: str) -> str:
     return cited
 
 
+def boxed_evidence(lines: list[str]) -> dict | None:
+    """What a boxed reviewer was really given (``scripts/review-box-audit.py``),
+    for the review its prompt names; None when its prompt names none."""
+    audit = load_module("review_box_audit", "scripts/review-box-audit.py")
+    review = audit.identity(lines)
+    return audit.match(Path(BOX_ROOT).expanduser(), review, lines) if review else None
+
+
+def boxed_problems(boxed: dict | None, staging: dict, papers: list[str]) -> list[str]:
+    """Why a review-only review cannot count, from what its reviewer was given.
+
+    A reviewer whose tools never appeared still answers (the probe of
+    2026-12-24), so nothing it says shows that it read anything.
+
+    Args:
+        boxed: ``boxed_evidence`` of the reviewer's transcript.
+        staging: The run's staging record; its ``box_review`` is the review
+            that the gate step sealed.
+        papers: The paper's files by their names in the box.
+    """
+    if not staging.get("box_review"):
+        return ["the gate step sealed no files for the reviewer"]
+    if boxed is None:
+        return ["the reviewer's prompt names no sealed review"]
+    if boxed["review"] != staging["box_review"]:
+        return ["the reviewer's prompt names another review than the gate step sealed"]
+    needed = [f"attempt/{rel}" for rel in REQUIRED_READING]
+    needed += [name for name in papers if name.lower().endswith(".pdf")]
+    unread = [name for name in needed if name not in boxed["read"]]
+    return list(boxed["problems"]) + (
+        [f"not shown to be read in full: {', '.join(unread)}"] if unread else [])
+
+
 def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
     """Each paper's successful ``stage-review`` records in a review-only run.
 
@@ -7856,7 +7892,8 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
             except json.JSONDecodeError:
                 continue
             if paper and isinstance(record, dict) and all(record.get(k) for k in STAGING_KEYS):
-                found.setdefault(paper.group(1), []).append({k: record[k] for k in STAGING_KEYS})
+                found.setdefault(paper.group(1), []).append(
+                    {k: record[k] for k in (*STAGING_KEYS, "box_review") if k in record})
     return found
 
 
@@ -10496,6 +10533,12 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
                 and staging["problems"] == [STAGED_COPY_GONE]
                 and all(kept.get(key) == staging.get(key) for key in STAGING_KEYS)):
             staging = {**kept, "kept_at": now_utc()}
+        paper = next(p for p in config["papers"]
+                     if attempt_dir(config, p["slug"]).resolve() == attempt_path.resolve())
+        found = boxed_problems(reviewer.get("boxed"), staging, list(box_papers(paper)))
+        staging = {**staging, "boxed": reviewer.get("boxed"),
+                   "problems": staging["problems"] + found,
+                   "verified": staging["verified"] and not found}
         reviewed = [staging["artefact_state_sha256"]] if staging.get(
             "artefact_state_sha256") else []
         entry, payload, problems = carried_executor(attempt_path, run_dir_name)
@@ -10554,6 +10597,8 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
                                               else "today's manifest.yaml (the launch "
                                                    "commit's could not be read)")
         record["agent_id"] = transcript.stem.replace("agent-", "")
+        if review_only and meta.get("agentType") == config["agents"]["reviewer"]:
+            record["boxed"] = boxed_evidence(lines)
         records[record["agent_id"]] = record
         # The executor's transcript also gets the attempt's own audit (spec
         # §12), written into the attempt as admission requires.

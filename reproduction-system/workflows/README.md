@@ -262,7 +262,13 @@ follow the main runbook, with these differences:
    needs it verified. The copy is compared whole, so a file added anywhere
    in it fails, and the first few files that were added, changed, or removed
    are named. A boxed reviewer cannot write there, so nothing is let pass.
-   It also fails a staged gate report whose admitted
+   The audit then matches the reviewer's transcript to the server's own
+   record (`scripts/review-box-audit.py`), since a reviewer whose tools
+   never appeared would still answer. It fails a review with no record,
+   with a result the server did not give, with another tool used, or
+   without the plan, the gate report, the comparison, and every page of the
+   paper shown to have been read in full; and it names what else the
+   reviewer was given (instruction files, Git's status). It also fails a staged gate report whose admitted
    coverage is not exactly the one computed with no rulings. When any of
    this fails, or the executor's clearance cannot be carried, or a
    configured paper has no reviewer result, `audit-run` names the paper and
