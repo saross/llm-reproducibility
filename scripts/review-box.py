@@ -19,14 +19,19 @@ How the boundary holds:
   its sha256 checked as it is copied. Any difference refuses the whole review. Later changes to
   the sources change nothing.
 - **Commands run in ``bwrap``** with that folder read-only at ``/review``, the system's own
-  programs, an empty ``/tmp``, no network, and no home folder; and under a memory, process, time,
-  and output limit. If any part of that cannot be set up the call fails. There is no other way to
-  run it.
+  programs (all of ``/usr``, so installed packages can be seen), an empty ``/tmp``, no network, no
+  home folder, and none of the server's own environment; and under a memory, process, time, and
+  output limit. A filter closes the kernel's key store and other ways round those walls. If any part
+  of that cannot be set up the call fails. There is no other way to run it.
 - **Nothing in a command's output is ever used as a path.** Longer output is kept by the server,
   under the number of the call that made it, for that review alone.
-- **Each call is logged** outside the box with the sha256 of the text that was returned, so that
-  an audit can match the log to the transcript. Only ``read`` and ``look`` count towards having
-  read a file: a command's output never does.
+- **Each call is logged** outside the box, before it is answered, with the sha256 of the text that
+  is returned, so that an audit can match the log to the transcript. A call that cannot be logged
+  is refused. Only ``read`` and ``look`` count towards having read a file: a command's output never
+  does. The server cannot tell two agents apart that use one identity, so an audit counts only the
+  rows that match one agent's transcript.
+- **A review is opened once.** After the server has stopped, or has refused a review, that identity
+  is used up, and the files are sealed again for a new attempt.
 
 Standard library only, so that nothing has to be installed for the server to start.
 """
@@ -35,11 +40,15 @@ from __future__ import annotations
 
 import argparse
 import base64
+import functools
 import hashlib
 import json
 import os
+import platform
+import pwd
 import re
 import secrets
+import shutil
 import signal
 import stat
 import struct
@@ -52,27 +61,27 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-NAME = re.compile(r"[\w.&+()@,=-]+(?: [\w.&+()@,=-]+)*")
 #: Characters of text in one answer. Claude Code saves a longer result to a file unless the tool
 #: declares more; the tools below declare ``DECLARED``.
 PAGE, DECLARED = 40_000, 200_000
 KEPT_OUTPUT = 4_000_000  # bytes of one command's output that can be paged through
+ALL_KEPT = 64_000_000  # bytes of a review's outputs kept at once; the oldest go first
 FILE_LIMIT = 64_000_000  # bytes that a command may write to any one file, its output included
 SECONDS, MEMORY, TASKS = 60, "2G", 128
 LONG_SIDE, MOST_DPI = 1_500, 600  # pixels on a picture's longer side; dots per inch at most
 PICTURES = {".png", ".jpg", ".jpeg"}
 #: Listed files under this name are also put where the box's own Python looks for added modules.
 LIBRARY = "library"
-MODULES = f"/usr/local/lib/python{sys.version_info[0]}.{sys.version_info[1]}/dist-packages"
+PYTHON = "/usr/bin/python3"
 
 
 class Refused(Exception):
     """A call that cannot be answered. The text goes to the reviewer."""
 
 
-# --- The list of files -------------------------------------------------------------------------
+# --- The list of files ---------------------------------------------------------------------------
 
 
 def digest(data: bytes) -> str:
@@ -89,13 +98,22 @@ def plain_files(name: str, source: Path) -> list[tuple[str, Path]]:
     if not source.is_dir():
         raise Refused(f"{source} is not a file or a folder")
     found = []
-    for path in sorted(source.rglob("*")):
-        if path.is_symlink():
-            raise Refused(f"{path} is a link")
-        if path.is_file():
-            found.append((f"{name}/{path.relative_to(source).as_posix()}", path))
-        elif not path.is_dir():
-            raise Refused(f"{path} is neither a file nor a folder")
+
+    def unreadable(error: OSError) -> None:
+        """A folder that cannot be opened must not be passed over in silence."""
+        raise Refused(f"{error.filename} cannot be opened")
+
+    for folder, folders, files in os.walk(source, onerror=unreadable):
+        folders.sort()
+        if folder != str(source) and not folders and not files:
+            raise Refused(f"{folder} is empty, and an empty folder cannot be listed")
+        for path in (Path(folder) / entry for entry in sorted(folders + files)):
+            if path.is_symlink():
+                raise Refused(f"{path} is a link")
+            if path.is_file():
+                found.append((f"{name}/{path.relative_to(source).as_posix()}", path))
+            elif not path.is_dir():
+                raise Refused(f"{path} is neither a file nor a folder")
     return found
 
 
@@ -109,9 +127,7 @@ def seal(root: Path, added: list[tuple[str, Path]], withheld: list[Path]) -> str
     barred.discard(digest(b""))
     files: dict[str, dict] = {}
     for name, path in [item for n, p in added for item in plain_files(n, p)]:
-        if any(part in ("", ".", "..") for part in name.split("/")) or not all(
-            NAME.fullmatch(part) for part in PurePosixPath(name).parts
-        ):
+        if not name.isprintable() or any(part in ("", ".", "..") for part in name.split("/")):
             raise Refused(f"{name!r} cannot be a name in the box")
         if name in files:
             raise Refused(f"{name} is listed twice")
@@ -122,6 +138,10 @@ def seal(root: Path, added: list[tuple[str, Path]], withheld: list[Path]) -> str
                        "modified": int(path.stat().st_mtime)}
     if not files:
         raise Refused("the list is empty")
+    for name in files:
+        for parent in PurePosixPath(name).parents:
+            if str(parent) in files:
+                raise Refused(f"{parent} is listed as a file and as a folder")
     body = json.dumps(
         {"box": VERSION, "nonce": secrets.token_hex(16), "files": files}, indent=1, sort_keys=True
     ).encode()
@@ -142,12 +162,12 @@ class Review:
     review: str
     files: dict[str, dict]
     folder: Path
-    log: Path
     calls: int = 0
     outputs: dict[int, bytes] = field(default_factory=dict)
     given: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     seen: dict[str, set[int]] = field(default_factory=dict)
     pages: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
+    warned: dict[str, set[int]] = field(default_factory=dict)
 
 
 def freeze(root: Path, review: str, folder: Path) -> Review:
@@ -175,22 +195,71 @@ def freeze(root: Path, review: str, folder: Path) -> Review:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         os.utime(target, (entry["modified"], entry["modified"]))
-    return Review(review, files, folder, root / f"{review}.log.jsonl")
+    return Review(review, files, folder)
 
 
-# --- The box ---------------------------------------------------------------------------------------
+# --- The box -------------------------------------------------------------------------------------
 
 
-def boxed(folder: Path, command: list[str]) -> list[str]:
-    """Return the full command that runs ``command`` in the box."""
-    limits = [
+#: For each kind of processor: its number in a filter, the numbers of the calls that are closed
+#: (keys: add_key, request_key, keyctl), and the number of `socket`.
+CALLS = {"x86_64": (0xC000003E, (248, 249, 250), 41), "aarch64": (0xC00000B7, (217, 218, 219), 198)}
+IO_URING = (425, 426, 427)  # it could make sockets unseen by this filter
+FAMILIES = (1, 2, 10)  # Unix, IPv4, and IPv6 sockets, which the box keeps to itself
+
+
+def call_filter() -> bytes:
+    """Return a seccomp filter that closes what ``bwrap`` leaves open.
+
+    The kernel's key store is shared by every process of a session, so a key could carry something
+    into the box, or from one review to the next. Some kinds of socket (vsock, for one) belong to
+    no network namespace.
+    """
+    if platform.machine() not in CALLS:
+        raise Refused(f"no filter is known for a {platform.machine()} processor")
+    processor, keys, socket = CALLS[platform.machine()]
+    load, equal, at_least, end = 0x20, 0x15, 0x35, 0x06
+    allow, deny, kill = 0x7FFF0000, 0x00050001, 0x80000000
+    steps = [(load, 0, 0, 4), (equal, 1, 0, processor), (end, 0, 0, kill)]
+    steps += [(load, 0, 0, 0), (at_least, 0, 1, 0x40000000), (end, 0, 0, deny)]
+    for number in (*keys, *IO_URING):
+        steps += [(equal, 0, 1, number), (end, 0, 0, deny)]
+    steps += [(equal, 0, 2 + 2 * len(FAMILIES), socket), (load, 0, 0, 16)]
+    for family in FAMILIES:
+        steps += [(equal, 0, 1, family), (end, 0, 0, allow)]
+    steps += [(end, 0, 0, deny), (end, 0, 0, allow)]
+    return b"".join(struct.pack("=HBBI", *step) for step in steps)
+
+
+@functools.cache
+def modules_folder() -> str:
+    """Return where the box's own Python looks for added modules."""
+    code = "import sys; print('%d.%d' % sys.version_info[:2])"
+    done = subprocess.run([PYTHON, "-I", "-c", code], capture_output=True, text=True, check=True)
+    return f"/usr/local/lib/python{done.stdout.strip()}/dist-packages"
+
+
+def limited(command: list[str]) -> list[str]:
+    """Return the command that runs ``command`` under the limits, with an empty environment.
+
+    `env -i` matters: ``--clearenv`` clears only what ``bwrap`` starts. ``bwrap`` itself is process
+    1 in the box, where /proc shows the environment that it was given.
+    """
+    return [
         "/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect",
-        "-p", f"MemoryMax={MEMORY}", "-p", "MemorySwapMax=0", "-p", f"TasksMax={TASKS}",
-        "/usr/bin/prlimit", f"--fsize={FILE_LIMIT}", "--core=0", "--",
+        "--expand-environment=no", "-p", f"MemoryMax={MEMORY}", "-p", "MemorySwapMax=0",
+        "-p", f"TasksMax={TASKS}", "/usr/bin/env", "-i",
+        "/usr/bin/prlimit", f"--fsize={FILE_LIMIT}", "--core=0", "--", *command,
     ]  # fmt: skip
+
+
+def boxed(folder: Path, command: list[str], filter_at: int) -> list[str]:
+    """Return the full command that runs ``command`` in the box."""
     walls = [
-        "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
-        "--new-session", "--cap-drop", "ALL", "--hostname", "box", "--clearenv",
+        "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns",
+        "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--hostname", "box",
+        "--clearenv",
+        "--seccomp", str(filter_at),
         "--setenv", "PATH", "/usr/bin", "--setenv", "HOME", "/tmp",
         "--setenv", "LANG", "C.UTF-8", "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
         "--ro-bind", "/usr", "/usr", "--tmpfs", "/usr/local", "--tmpfs", "/usr/src",
@@ -202,21 +271,40 @@ def boxed(folder: Path, command: list[str]) -> list[str]:
         "--proc", "/proc", "--dev", "/dev", "--size", "268435456", "--tmpfs", "/tmp",
         "--ro-bind", str(folder), "/review",
     ]  # fmt: skip
+    for home in sorted({entry.pw_dir for entry in pwd.getpwall()}):
+        # Some services keep their home folder, keys included, under /usr/share.
+        if home.startswith(("/usr/share/", "/usr/lib/")) and Path(home).is_dir():
+            walls += ["--tmpfs", home]
     if (folder / LIBRARY).is_dir():
-        walls += ["--ro-bind", str(folder / LIBRARY), MODULES]
-    return [*limits, *walls, "--remount-ro", "/", "--chdir", "/review", "--", *command]
+        walls += ["--ro-bind", str(folder / LIBRARY), modules_folder()]
+    return limited([*walls, "--remount-ro", "/", "--chdir", "/review", "--", *command])
 
 
 def in_the_box(folder: Path, command: list[str], merge: bool) -> tuple[int, bytes, bytes]:
-    """Run one command in the box and return its status, output, and errors."""
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+    """Run one command in the box and return its status, output, and errors.
+
+    The command is started by a shell in the box, which first writes a word that only this call
+    knows. Without that word the box never started, and what came out is not the command's.
+    """
+    word = secrets.token_hex(16).encode()
+    started = ["/usr/bin/bash", "-c", 'printf %s "$0"; exec "$@"', word.decode(), *command]
+    needed = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")  # for systemd-run, and no further
+    with (
+        tempfile.TemporaryFile() as out,
+        tempfile.TemporaryFile() as err,
+        tempfile.TemporaryFile() as closed,
+    ):
+        closed.write(call_filter())
+        closed.seek(0)
         try:
             process = subprocess.Popen(
-                boxed(folder, command),
+                boxed(folder, started, closed.fileno()),
                 stdin=subprocess.DEVNULL,
                 stdout=out,
                 stderr=out if merge else err,
                 start_new_session=True,
+                pass_fds=(closed.fileno(),),
+                env={key: os.environ[key] for key in needed if key in os.environ},
             )
         except OSError as error:
             raise Refused(f"the box could not be started ({error.strerror})") from None
@@ -228,25 +316,64 @@ def in_the_box(folder: Path, command: list[str], merge: bool) -> tuple[int, byte
             raise Refused(f"stopped after {SECONDS} seconds") from None
         out.seek(0)
         err.seek(0)
-        return status, out.read(KEPT_OUTPUT + 1), err.read(2_000)
+        first, wrong = out.read(len(word)), err.read(2_000)
+        if first != word:
+            said = (first + out.read(300) + wrong[:300]).decode("utf-8", "replace")
+            raise Refused(f"the box did not start, so nothing was run: {said}")
+        return status, out.read(KEPT_OUTPUT + 1), wrong
+
+
+#: Each line is a wall, and what is printed when it is down. Run in the box by the self-test.
+WALLS = """
+inside() { find "$@" -mindepth 1 2>/dev/null | head -1; }
+[ -z "$(inside /home /root /mnt /media /srv /opt /var /run /tmp)" ] || echo folders
+[ "$(ls /etc | sort | tr '\\n' ' ')" = "alternatives fonts ld.so.cache " ] || echo /etc
+[ -z "$(inside /usr/local /usr/src)" ] || echo /usr/local
+[ "$(ls /proc | grep -c '^[0-9]')" -lt 8 ] || echo processes
+[ "$(tr -d '\\0' < /proc/1/environ | wc -c)" = 0 ] || echo "the server's environment"
+names="HOME LANG PATH PWD PYTHONDONTWRITEBYTECODE SHLVL _ "
+[ "$(env | cut -d= -f1 | sort | tr '\\n' ' ')" = "$names" ] || echo environment
+[ "$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ')" = lo ] || echo network
+if touch /review/x 2>/dev/null; then echo "/review is writable"; fi
+if touch /x 2>/dev/null; then echo "/ is writable"; fi
+if unshare --user true 2>/dev/null; then echo namespaces; fi
+[ "$(cat /review/probe)" = here ] || echo /review
+python3 -I -c "
+import ctypes, sys
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.syscall(int(sys.argv[1]), 0, -3, 0) != -1 or ctypes.get_errno() != 1: print('keys')
+" "$1"
+echo done
+"""
+SAMPLE = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]"
+          b"/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 90 60]>>endobj\n"
+          b"trailer<</Root 1 0 R>>\n")  # fmt: skip
 
 
 def self_test() -> None:
-    """Refuse to serve unless the box works and shows nothing of the host's home or network."""
-    probe = (
-        "set -e; test -z \"$(ls -A /home /root /mnt /opt /var /run 2>/dev/null)\"; "
-        "test \"$(ls /sys/class/net 2>/dev/null)\" = ''; "
-        "test \"$(tail -n +3 /proc/net/dev | grep -vc ' lo:' || true)\" = 0; "
-        "test \"$(cat /review/probe)\" = here; ! touch /review/x 2>/dev/null; echo sound"
-    )
+    """Refuse to serve unless every wall and limit is up, and pages can be drawn."""
+    script = 'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"/{memory.max,pids.max}'
+    done = subprocess.run(limited(["/usr/bin/bash", "-c", script]), capture_output=True, text=True,
+                          timeout=SECONDS, check=False)  # fmt: skip
+    if done.returncode or done.stdout.split() != [str(int(MEMORY[:-1]) * 2**30), str(TASKS)]:
+        raise Refused(f"the box is not sound: limits ({(done.stdout + done.stderr)[:200]})")
     with tempfile.TemporaryDirectory() as place:
-        (Path(place) / "probe").write_text("here")
-        status, out, _ = in_the_box(Path(place), ["/usr/bin/bash", "-c", probe], merge=True)
-    if status != 0 or out != b"sound\n":
-        raise Refused(f"the box is not sound: {out[:300].decode('utf-8', 'replace')}")
+        folder = Path(place)
+        (folder / "probe").write_text("here")
+        (folder / "page.pdf").write_bytes(SAMPLE)
+        keyctl = str(CALLS[platform.machine()][1][2]) if platform.machine() in CALLS else "0"
+        command = ["/usr/bin/bash", "-c", WALLS, "walls", keyctl]
+        _, out, _ = in_the_box(folder, command, merge=True)
+        if out != b"done\n":
+            raise Refused(f"the box is not sound: {out[:300].decode('utf-8', 'replace')}")
+        review = Review("", {"page.pdf": {"sha256": ""}}, folder)
+        if Tools.sizes(review, "page.pdf", ".pdf") != [(90.0, 60.0)]:
+            raise Refused("the box is not sound: pages cannot be measured")
+        Tools.draw(review, "page.pdf", ".pdf", 1, (0.0, 0.0, 1.0, 1.0))
+        in_the_box(folder, [PYTHON, "-I", "-c", "import PIL.Image, PIL.ImageOps"], merge=True)
 
 
-# --- What a reviewer can ask for -------------------------------------------------------------------
+# --- What a reviewer can ask for -----------------------------------------------------------------
 
 
 Content = list[dict[str, Any]]
@@ -269,14 +396,37 @@ class Tools:
     """The four tools, and the reviews that are open."""
 
     def __init__(self, root: Path, store: Path) -> None:
-        self.root, self.store = root, store
+        self.root, self.store, self.server = root, store, secrets.token_hex(8)
+        self.calls = 0
         self.open: dict[str, Review] = {}
+        self.refused: dict[str, str] = {}
+
+    def record_of(self, review: Any) -> Path:
+        """Return the log for a review's calls, or the server's own for a call that names none."""
+        known = isinstance(review, str) and re.fullmatch(r"[0-9a-f]{64}", review)
+        if known and (self.root / f"{review}.json").is_file():
+            return self.root / f"{review}.log.jsonl"
+        return self.root / f"server-{self.server}.log.jsonl"
 
     def _review(self, review: str) -> Review:
-        """Return an open review, freezing its files on the first call."""
+        """Return an open review. The first call opens it: once only, whatever comes of it."""
+        if review in self.refused:
+            raise Refused(self.refused[review])
         if review not in self.open:
+            log = self.record_of(review)
+            if log.name.startswith("server-"):
+                raise Refused("there is no such review")
             folder = Path(tempfile.mkdtemp(dir=self.store))
-            self.open[review] = freeze(self.root, review, folder)
+            try:
+                log.open("xb").close()
+                self.open[review] = freeze(self.root, review, folder)
+            except FileExistsError:
+                self.refused[review] = "this review has been opened before. Escalate"
+            except Refused as refusal:
+                self.refused[review] = str(refusal)
+            if review in self.refused:
+                shutil.rmtree(folder)
+                raise Refused(self.refused[review])
         return self.open[review]
 
     @staticmethod
@@ -292,8 +442,10 @@ class Tools:
         found = self._review(review)
         status, out, _ = in_the_box(found.folder, ["/usr/bin/bash", "-c", command], merge=True)
         cut = len(out) > KEPT_OUTPUT
-        number, out = found.calls, out[:KEPT_OUTPUT]
+        number, out = self.calls, out[:KEPT_OUTPUT]
         found.outputs[number] = out
+        while sum(map(len, found.outputs.values())) > ALL_KEPT:
+            del found.outputs[min(found.outputs)]
         head = f"[call {number}: exit status {status}; {len(out)} bytes"
         head += "; THE REST WAS DISCARDED]" if cut else "]"
         return self._part(head, out, 0, f"`more` with call {number}")
@@ -302,7 +454,7 @@ class Tools:
         """Return a later part of an earlier command's output."""
         found = self._review(review)
         if call not in found.outputs:
-            raise Refused(f"call {call} is not a command of yours")
+            raise Refused(f"call {call} is not a command of yours, or is no longer kept")
         out = found.outputs[call]
         return self._part(f"[call {call}, continued]", out, offset, f"`more` with call {call}")
 
@@ -339,27 +491,10 @@ class Tools:
         left, top, right, bottom = crop or (0.0, 0.0, 1.0, 1.0)
         if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
             raise Refused("crop is [left, top, right, bottom], each from 0 to 1")
-        sizes = self._sizes(found, name, kind)
+        sizes = self.sizes(found, name, kind)
         if not 1 <= page <= len(sizes):
             raise Refused(f"{path} has pages 1 to {len(sizes)}")
-        width, height = sizes[page - 1]
-        box = (left * width, top * height, (right - left) * width, (bottom - top) * height)
-        scale = LONG_SIDE / max(box[2:])
-        if kind == ".pdf":
-            scale = min(scale, MOST_DPI / 72)
-            x, y, w, h = (max(round(v * scale), int(i > 1)) for i, v in enumerate(box))
-            command = ["pdftoppm", "-png", "-r", f"{72 * scale:.4f}", "-f", str(page), "-l",
-                       str(page), "-x", str(x), "-y", str(y), "-W", str(w), "-H", str(h),
-                       f"/review/{name}"]  # fmt: skip
-        else:
-            command = ["python3", "-I", "-c", DRAW, f"/review/{name}",
-                       *(f"{v:.3f}" for v in box), f"{min(scale, 4):.6f}"]  # fmt: skip
-        status, data, err = in_the_box(found.folder, command, merge=False)
-        if status or data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) > KEPT_OUTPUT:
-            raise Refused(f"no picture could be made: {err.decode('utf-8', 'replace')[:300]}")
-        pixels = struct.unpack(">II", data[16:24])
-        if max(pixels) > LONG_SIDE + 2:
-            raise Refused("the picture came out too large")
+        data, pixels, wrong = self.draw(found, name, kind, page, (left, top, right, bottom))
         whole = (left, top, right, bottom) == (0, 0, 1, 1)
         if whole:
             found.seen.setdefault(name, set()).add(page)
@@ -368,38 +503,91 @@ class Tools:
             f"{'whole page' if whole else f'part {[left, top, right, bottom]}'}, "
             f"{pixels[0]} by {pixels[1]} pixels. For small print, ask for a smaller part]"
         )
+        if wrong:
+            found.warned.setdefault(name, set()).add(page)
+            said += f"\n[DRAWN WITH ERRORS, so something on the page may be missing: {wrong}]"
         picture = {"type": "image", "data": base64.b64encode(data).decode(),
                    "mimeType": "image/png"}  # fmt: skip
         return [{"type": "text", "text": said}, picture]
 
     @staticmethod
-    def _sizes(found: Review, name: str, kind: str) -> list[tuple[float, float]]:
-        """Return each page's width and height as shown: points for a PDF, pixels otherwise."""
+    def draw(
+        found: Review, name: str, kind: str, page: int, crop: tuple[float, float, float, float]
+    ) -> tuple[bytes, tuple[int, int], str]:
+        """Draw part of a page in the box: the picture, its size in pixels, and any complaint."""
+        width, height = Tools.sizes(found, name, kind)[page - 1]
+        left, top, right, bottom = crop
+        box = (left * width, top * height, (right - left) * width, (bottom - top) * height)
+        scale = LONG_SIDE / max(box[2:])
+        if kind == ".pdf":
+            scale = min(scale, MOST_DPI / 72)
+            x, y, w, h = (max(round(v * scale), int(i > 1)) for i, v in enumerate(box))
+            command = ["pdftoppm", "-png", "-cropbox", "-r", f"{72 * scale:.4f}", "-f", str(page),
+                       "-l", str(page), "-x", str(x), "-y", str(y), "-W", str(w), "-H", str(h),
+                       f"/review/{name}"]  # fmt: skip
+        else:
+            command = [PYTHON, "-I", "-c", OPEN + DRAW, f"/review/{name}",
+                       *(f"{v:.3f}" for v in box), f"{min(scale, 4):.6f}"]  # fmt: skip
+        status, data, err = in_the_box(found.folder, command, merge=False)
+        wrong = err.decode("utf-8", "replace").strip()[:300]
+        if status or data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) > KEPT_OUTPUT:
+            raise Refused(f"no picture could be made: {wrong or 'it came out too large'}")
+        pixels = struct.unpack(">II", data[16:24])
+        if max(pixels) > LONG_SIDE + 2:
+            raise Refused("the picture came out too large")
+        return data, pixels, wrong
+
+    @staticmethod
+    def sizes(found: Review, name: str, kind: str) -> list[tuple[float, float]]:
+        """Return each page's width and height as shown: points for a PDF, pixels otherwise.
+
+        `pdfinfo` prints the title and other text from the file before its own count of the pages,
+        and such text can hold anything. So only what follows the last such count is read, and it
+        must be exactly one size and one rotation for each page, in order.
+        """
         if name not in found.pages:
             command = ["pdfinfo", "-f", "1", "-l", "99999", f"/review/{name}"]
             if kind != ".pdf":
-                command = ["python3", "-I", "-c", SIZE, f"/review/{name}"]
-            status, out, _ = in_the_box(found.folder, command, merge=False)
-            text = out.decode("utf-8", "replace")
-            sizes = re.findall(r"^Page +\d+ size: +([\d.]+) x ([\d.]+)", text, re.M)
-            turns = re.findall(r"^Page +\d+ rot: +(\d+)", text, re.M) or ["0"] * len(sizes)
-            if status or not sizes or len(sizes) != len(turns):
+                command = [PYTHON, "-I", "-c", OPEN + SIZE, f"/review/{name}"]
+            status, out, err = in_the_box(found.folder, command, merge=False)
+            text = "\n" + out.decode("utf-8", "replace")
+            count = re.match(r" +(\d+)\n", text.rpartition("\nPages:")[2])
+            pages = text.rpartition("\nPages:")[2]
+            number = r"([\d.]+(?:e[+-]?\d+)?)"
+            sizes = re.findall(rf"^Page +(\d+) size: +{number} x {number}", pages, re.M)
+            turns = re.findall(r"^Page +(\d+) rot: +(\d+)", pages, re.M)
+            order = [str(n) for n in range(1, int(count[1]) + 1)] if count else None
+            if status or not order or [s[0] for s in sizes] != order != []:
+                why = err.decode("utf-8", "replace").strip()[-200:]
+                raise Refused(f"/review/{name} could not be opened. {why}")
+            if [t[0] for t in turns] != order:
                 raise Refused(f"/review/{name} could not be opened")
             found.pages[name] = [
                 (float(h), float(w)) if int(turn) % 180 else (float(w), float(h))
-                for (w, h), turn in zip(sizes, turns, strict=True)
+                for (_, w, h), (_, turn) in zip(sizes, turns, strict=True)
             ]
+            if any(not 0 < side < 1e7 for size in found.pages[name] for side in size):
+                raise Refused(f"/review/{name} has a page of no usable size")
         return found.pages[name]
 
 
-#: Run inside the box, on picture files, so that no picture is ever decoded outside it.
-SIZE = "import sys; from PIL import Image as I; i = I.open(sys.argv[1]); " \
-       "print(f'Page 1 size: {i.width} x {i.height}')"
-DRAW = """
+#: Run inside the box, on picture files, so that no picture is ever decoded outside it. A picture
+#: is shown as a viewer would show it: turned as it asks to be, and on white where it is clear.
+OPEN = """
 import sys
-from PIL import Image
+from PIL import Image, ImageOps
+i = Image.open(sys.argv[1])
+if getattr(i, "n_frames", 1) != 1: sys.exit("it holds several pictures, not one")
+i = ImageOps.exif_transpose(i)
+if i.mode == "F": sys.exit("its values are not colours")
+if i.mode.startswith("I"): i = i.convert("I").point(lambda v: v * (1 / 257)).convert("L")
+i = i.convert("RGBA")
+i = Image.alpha_composite(Image.new("RGBA", i.size, "white"), i).convert("RGB")
+"""
+SIZE = "print(f'Pages: 1\\nPage 1 size: {i.width} x {i.height}\\nPage 1 rot: 0')"
+DRAW = """
 x, y, w, h, scale = map(float, sys.argv[2:])
-part = Image.open(sys.argv[1]).convert("RGB").crop((round(x), round(y), round(x + w), round(y + h)))
+part = i.crop((round(x), round(y), round(x + w), round(y + h)))
 size = max(1, round(part.width * scale)), max(1, round(part.height * scale))
 part.resize(size, Image.LANCZOS).save(sys.stdout.buffer, "PNG")
 """
@@ -419,11 +607,12 @@ def coverage(found: Review) -> dict[str, dict]:
             "sha256": found.files[name]["sha256"],
             "all_bytes": name in found.given and reached == size,
             "all_pages": bool(pages) and found.seen.get(name, set()) == {*range(1, len(pages) + 1)},
+            "drawn_with_errors": sorted(found.warned.get(name, set())),
         }
     return said
 
 
-# --- The protocol ----------------------------------------------------------------------------------
+# --- The protocol --------------------------------------------------------------------------------
 
 
 REVIEW = {"type": "string", "description": "The review's identity, from your instructions"}
@@ -479,12 +668,13 @@ KINDS: dict[str, Callable[[Any], bool]] = {
 }
 
 
-def call(tools: Tools, name: str, given: Any) -> dict:
-    """Answer one call and log it. Every failure is an answer, never a crash."""
+def call(tools: Tools, name: Any, given: Any) -> dict:
+    """Log and answer one call. Every failure is an answer, never a crash."""
     started, content, failed = time.time(), [], False
+    tools.calls += 1
     review = given.get("review") if isinstance(given, dict) else None
     try:
-        if name not in DESCRIBED:
+        if not isinstance(name, str) or name not in DESCRIBED:
             raise Refused(f"there is no tool named {name}")
         _, properties, required = DESCRIBED[name]
         known = {"review": REVIEW, **properties}
@@ -496,22 +686,28 @@ def call(tools: Tools, name: str, given: Any) -> dict:
         for key, value in given.items():
             if not KINDS[known[key]["type"]](value):
                 raise Refused(f"{key} is not of the right kind")
-        tools._review(review).calls += 1
         content = getattr(tools, name)(**given)
     except Refused as refusal:
         content, failed = [{"type": "text", "text": f"REFUSED: {refusal}"}], True
-    except Exception as error:  # noqa: BLE001 - the reviewer must be told, and the log must show it.
+    except Exception as error:  # noqa: BLE001 - tell the reviewer, and show it in the log
         content, failed = [{"type": "text", "text": f"FAILED: {type(error).__name__}"}], True
+    for part in content:
+        if part["type"] == "text":  # half of a character pair cannot be sent, or fingerprinted
+            part["text"] = part["text"].encode("utf-8", "backslashreplace").decode()
     found = tools.open.get(review) if isinstance(review, str) else None
-    if found:
-        texts = [c["text"] for c in content if c["type"] == "text"]
-        images = [digest(base64.b64decode(c["data"])) for c in content if c["type"] == "image"]
-        row = {"call": found.calls, "tool": name, "given": given, "failed": failed,
-               "text_sha256": [digest(t.encode()) for t in texts], "image_sha256": images,
-               "at": round(started, 3), "seconds": round(time.time() - started, 3),
-               "coverage": coverage(found)}  # fmt: skip
-        with found.log.open("a", encoding="utf-8") as stream:
+    row = {"server": tools.server, "call": tools.calls, "tool": name, "given": given,
+           "failed": failed,
+           "text_sha256": [digest(c["text"].encode()) for c in content if c["type"] == "text"],
+           "image_sha256": [digest(base64.b64decode(c["data"])) for c in content
+                            if c["type"] == "image"],
+           "at": round(started, 3), "seconds": round(time.time() - started, 3),
+           "coverage": coverage(found) if found else {}}  # fmt: skip
+    try:
+        with tools.record_of(review).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(row) + "\n")
+    except OSError:
+        text = "REFUSED: the record of this call could not be written. Escalate"
+        return {"content": [{"type": "text", "text": text}], "isError": True}
     return {"content": content, "isError": failed}
 
 
@@ -541,16 +737,21 @@ def answer(tools: Tools, message: dict) -> dict | None:
 
 def serve(root: Path) -> None:
     """Answer messages, one a line, until standard input closes."""
+    # So that the frozen copies are cleared away when the server is told to stop.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     self_test()
     with tempfile.TemporaryDirectory(prefix="review-box-") as store:
         tools = Tools(root, Path(store))
         for line in sys.stdin:
             if not line.strip():
                 continue
+            message = None
             try:
-                reply = answer(tools, json.loads(line))
-            except (ValueError, AttributeError):
-                reply = {"jsonrpc": "2.0", "id": None,
+                message = json.loads(line)
+                reply = answer(tools, message)
+            except (ValueError, AttributeError, TypeError, RecursionError):
+                known = message.get("id") if isinstance(message, dict) else None
+                reply = {"jsonrpc": "2.0", "id": known,
                          "error": {"code": -32700, "message": "not understood"}}  # fmt: skip
             if reply is not None:
                 sys.stdout.write(json.dumps(reply) + "\n")

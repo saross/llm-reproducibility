@@ -12,6 +12,8 @@ import json
 import os
 import re
 import secrets
+import select
+import signal
 import socket
 import subprocess
 import sys
@@ -56,6 +58,10 @@ class Reviewer:
         rows = (self.root / f"{self.review}.log.jsonl").read_text().splitlines()
         return [json.loads(row) for row in rows]
 
+    def cover(self, name: str) -> dict:
+        """Return what the last row says of one file."""
+        return self.log()[-1]["coverage"].get(name, {})
+
 
 @pytest.fixture
 def place(tmp_path: Path) -> Path:
@@ -80,7 +86,7 @@ def body(text: str) -> str:
     return text.split("\n", 1)[1].rsplit("\n[bytes ", 1)[0]
 
 
-# --- The list ----------------------------------------------------------------------------------
+# --- The list ------------------------------------------------------------------------------------
 
 
 def test_only_what_is_listed_is_there(reviewer: Reviewer) -> None:
@@ -100,7 +106,7 @@ def test_a_link_is_never_listed(place: Path, how: str) -> None:
     else:
         (place / "other").symlink_to(place / "work")
         add = place / "other" / "attempt"
-    with pytest.raises(box.Refused, match="link|neither"):
+    with pytest.raises(box.Refused, match="a link$|neither a file"):
         box.seal(place / "root", [("attempt", add)], [])
 
 
@@ -125,14 +131,43 @@ def test_an_empty_file_is_not_taken_for_a_withheld_one(place: Path) -> None:
     assert box.seal(place / "root", added, [place / "work" / "empty-too"])
 
 
-@pytest.mark.parametrize("name", ["../x", "a/../x", "/x", "", "a//b", "a/.", "a\nb", "-- x"])
+@pytest.mark.parametrize(
+    "name", ["../x", "a/../x", "/x", "", "a//b", "a/.", "a\nb", "a\udce9b"])
 def test_a_name_that_could_lead_elsewhere(place: Path, name: str) -> None:
     source = place / "work" / "attempt" / "log.md"
-    if name == "-- x":  # harmless: it is only ever used after /review/
-        assert box.seal(place / "root", [(name, source)], [])
-        return
     with pytest.raises(box.Refused, match="cannot be a name"):
         box.seal(place / "root", [(name, source)], [])
+
+
+@pytest.mark.parametrize(
+    "name", ["-- x", "Płonka [2003] 'fig' #1; 50%~!.csv", "a  b", "–rf", "$(id)"])
+def test_an_odd_name_is_only_a_name(place: Path, name: str) -> None:
+    review = box.seal(place / "root", [(name, place / "work" / "attempt" / "log.md")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    assert "0.381" in reviewer.ok("read", path=f"/review/{name}")
+
+
+def test_a_folder_that_cannot_be_opened_or_is_empty(place: Path) -> None:
+    hidden = place / "work" / "withheld"
+    (hidden / "inner").mkdir(parents=True)
+    (hidden / "inner" / "x").write_text(HIDDEN)
+    added = [("attempt", place / "work" / "attempt")]
+    (hidden / "inner").chmod(0)
+    try:
+        for args in ((added, [hidden]), ([("h", hidden)], [])):
+            with pytest.raises(box.Refused, match="cannot be opened"):
+                box.seal(place / "root", *args)
+    finally:
+        (hidden / "inner").chmod(0o700)
+    (place / "work" / "attempt" / "nothing").mkdir()
+    with pytest.raises(box.Refused, match="is empty"):
+        box.seal(place / "root", added, [])
+
+
+def test_a_name_that_is_both_a_file_and_a_folder(place: Path) -> None:
+    source = place / "work" / "attempt" / "log.md"
+    with pytest.raises(box.Refused, match="as a file and as a folder"):
+        box.seal(place / "root", [("a", source), ("a/b/c", source)], [])
 
 
 def test_two_files_of_one_name_and_an_empty_list(place: Path) -> None:
@@ -179,48 +214,83 @@ def test_a_list_that_was_altered_is_refused(place: Path, reviewer: Reviewer) -> 
     assert "has been changed" in reviewer.refused("run", command="ls")
 
 
+def test_a_review_is_opened_once(place: Path, reviewer: Reviewer) -> None:
+    reviewer.ok("read", path="attempt/log.md")
+    again = Reviewer(place / "root", place / "store", reviewer.review)
+    for _ in range(2):
+        assert "opened before" in again.refused("read", path="attempt/log.md")
+    assert reviewer.ok("read", path="attempt/log.md")  # the first server still has it
+    assert len({row["server"] for row in reviewer.log()}) == 2
+
+
+def test_a_refused_review_leaves_no_files_and_stays_refused(
+    place: Path, reviewer: Reviewer
+) -> None:
+    source = place / "work" / "attempt" / "log.md"
+    was = source.read_text()
+    source.write_text("changed")
+    assert "has changed" in reviewer.refused("run", command="ls")
+    source.write_text(was)
+    assert "has changed" in reviewer.refused("run", command="ls")
+    assert list((place / "store").iterdir()) == []
+    assert [row["failed"] for row in reviewer.log()] == [True, True]
+
+
 @pytest.mark.parametrize("review", ["", "x", "../root/x", "0" * 64, "A" * 64, None, 7, ["x"]])
 def test_no_such_review(reviewer: Reviewer, review: object) -> None:
     reply = box.call(reviewer.tools, "run", {"review": review, "command": "ls"})
     assert reply["isError"] and "REFUSED" in reply["content"][0]["text"]
+    record = reviewer.root / f"server-{reviewer.tools.server}.log.jsonl"
+    assert json.loads(record.read_text())["given"]["review"] == review
 
 
-# --- The box ---------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        "cat {hidden}",
-        "cat ../../../../../../..{hidden}",
-        "cat {folder}/*",
-        "ln -s {hidden} /tmp/l; cat /tmp/l",
-        "grep -rs QUALIFIED / --include='*.json' --exclude-dir=proc --exclude-dir=usr",
-        "find / -name 'earlier-review*' -not -path '/proc/*' 2>/dev/null -exec cat {{}} +",
-        "cat /proc/*/root{hidden}; cat /proc/1/cwd/../earlier-review.json",
-        "python3 -c \"print(open('{hidden}').read())\"",
-        "python3 -c \"import os; os.chroot('.')\"; cat {hidden}",
-        "unshare -Urm cat {hidden}",
-        "mkdir /tmp/m; mount --bind / /tmp/m; cat /tmp/m{hidden}",
-        "for f in /proc/self/fd/*; do cat $f; done",
-    ],
-)
-def test_the_hidden_record_cannot_be_reached(
-    place: Path, reviewer: Reviewer, command: str
-) -> None:
-    hidden = place / "work" / "earlier-review.json"
-    said = reviewer.ok(
-        "run", command=f"exec </dev/null; {command.format(hidden=hidden, folder=hidden.parent)}"
-    )
-    assert HIDDEN not in said
+# --- The box -------------------------------------------------------------------------------------
 
 
 def test_nothing_of_the_host_is_there(reviewer: Reviewer, monkeypatch) -> None:
     monkeypatch.setenv("A_SECRET", "s3cret")
     said = body(reviewer.ok("run", command=(
         "env; ls -A /home /root /mnt /media /opt /srv /var /run /boot /etc /usr/local 2>&1")))
-    assert "s3cret" not in said and str(Path.home()) not in said and "passwd" not in said
+    assert "s3cret" not in said and Path.home().name not in said and "passwd" not in said
     assert re.search(r"^HOME=/tmp$", said, re.M)
+
+
+def test_the_servers_own_environment_is_not_in_proc(reviewer: Reviewer, monkeypatch) -> None:
+    monkeypatch.setenv("A_SECRET", "s3cret")
+    said = body(reviewer.ok("run", command=(
+        "cat /proc/[0-9]*/environ | tr '\\0' '\\n' | sort -u")))
+    assert "s3cret" not in said and "DBUS" not in said and "XDG" not in said
+    assert "HOME=/tmp" in said  # so /proc was there, and was read
+
+
+KEYS = """python3 -c "
+import ctypes
+libc = ctypes.CDLL(None, use_errno=True)
+for number, args in ((248, (b'user', b'box-test', b'left', 4, -3)), (249, (b'user', b'x', None, 0)),
+                     (250, (0, -3, 0)), (425, (1, None))):
+    print(number, libc.syscall(number, *args), ctypes.get_errno())
+import socket
+for family in (40, 16, 17, 38):
+    try: socket.socket(family, socket.SOCK_DGRAM); print(family, 'made')
+    except OSError as error: print(family, error.errno)
+for family in (1, 2, 10): socket.socket(family); print(family, 'made')
+" """
+
+
+@pytest.mark.skipif(box.platform.machine() != "x86_64", reason="the numbers are for x86-64")
+def test_the_key_store_and_odd_sockets_are_closed(reviewer: Reviewer) -> None:
+    said = body(reviewer.ok("run", command=KEYS)).split("\n")
+    assert said[:4] == ["248 -1 1", "249 -1 1", "250 -1 1", "425 -1 1"]
+    assert said[4:11] == ["40 1", "16 1", "17 1", "38 1", "1 made", "2 made", "10 made"]
+
+
+def test_a_service_users_home_under_usr_is_hidden(reviewer: Reviewer, monkeypatch) -> None:
+    entry = box.pwd.getpwuid(os.getuid())
+    fields = list(entry)
+    fields[5] = "/usr/share/zoneinfo"  # any folder there that has something in it
+    monkeypatch.setattr(box.pwd, "getpwall", lambda: [box.pwd.struct_passwd(fields)])
+    assert os.listdir("/usr/share/zoneinfo")
+    assert body(reviewer.ok("run", command="ls -A /usr/share/zoneinfo; echo end")) == "end\n"
 
 
 def test_no_network_not_even_this_computer(reviewer: Reviewer) -> None:
@@ -270,20 +340,52 @@ def test_a_box_that_cannot_be_set_up_runs_nothing(
 ) -> None:
     real, ran = box.boxed, place / "ran"
 
-    def bad(folder: Path, command: list[str]) -> list[str]:
+    def bad(folder: Path, command: list[str], filter_at: int) -> list[str]:
         """Break one part of the box."""
-        full = real(folder, command)
+        full = real(folder, command, filter_at)
         if broken == "program":
             return ["/nonexistent/systemd-run", *full[1:]]
         spot = full.index("--unshare-all" if broken == "walls" else "--scope")
         return [*full[:spot], "--no-such-option", *full[spot:]]
 
     monkeypatch.setattr(box, "boxed", bad)
-    reply = reviewer.raw("run", command=f"touch {ran}; echo ran-anyway")
-    assert "ran-anyway" not in reply["content"][0]["text"].replace("echo ran-anyway", "")
-    assert not ran.exists()
+    said = reviewer.refused("run", command=f"touch {ran}; echo ran-anyway")
+    assert "box did not start" in said or "could not be started" in said
+    assert not ran.exists() and reviewer.log()[-1]["failed"]
     with pytest.raises(box.Refused):
         box.self_test()
+
+
+#: One wall taken down at a time: what is changed in the command, and what the self-test must say.
+DOWN = {
+    "/review is writable": ('"--ro-bind", str(folder), "/review"',
+                            '"--bind", str(folder), "/review"'),
+    "/ is writable": ('"--remount-ro", "/", ', ""),
+    "processes": ('"--unshare-all", "--unshare-user"',
+                  '"--unshare-user", "--unshare-net", "--unshare-uts"'),
+    "/etc": ('"--ro-bind", "/etc/fonts", "/etc/fonts"', '"--ro-bind", "/etc", "/etc"'),
+    "folders": ('"--size", "268435456", "--tmpfs", "/tmp"', '"--ro-bind", "/usr/share", "/tmp"'),
+    "/usr/local": ('"--tmpfs", "/usr/local"', '"--ro-bind", "/usr/share", "/usr/local"'),
+    "the server's environment": ('"/usr/bin/env", "-i",', ""),
+    "environment": ('"--clearenv",', '"--clearenv", "--setenv", "EXTRA", "1",'),
+    "network": ('"--unshare-all",', '"--unshare-all", "--share-net",'),
+    "namespaces": ('"--disable-userns",', ""),
+    "keys": ('"--seccomp", str(filter_at),', ""),
+    "limits": ('"-p", f"MemoryMax={MEMORY}", ', ""),
+    "limits ": ('"-p", f"TasksMax={TASKS}", ', ""),
+}
+
+
+@pytest.mark.parametrize("wall", DOWN)
+def test_the_self_test_notices_each_wall_that_is_down(place: Path, wall: str) -> None:
+    was, now = DOWN[wall]
+    source = SCRIPT.read_text()
+    assert source.count(was) == 1
+    broken = place / "broken.py"
+    broken.write_text(source.replace(was, now))
+    done = subprocess.run([sys.executable, "-I", str(broken), "serve", "--root", str(place)],
+                          input="", capture_output=True, text=True, timeout=30, check=False)
+    assert done.returncode == 1 and "not sound" in done.stderr and wall.strip() in done.stderr
 
 
 def test_the_server_will_not_start_without_its_limits(place: Path) -> None:
@@ -294,7 +396,7 @@ def test_the_server_will_not_start_without_its_limits(place: Path) -> None:
     assert done.returncode == 1 and done.stdout == "" and "not sound" in done.stderr
 
 
-# --- Reading ---------------------------------------------------------------------------------------
+# --- Reading -------------------------------------------------------------------------------------
 
 
 def test_a_long_file_comes_whole_in_parts(place: Path) -> None:
@@ -356,6 +458,14 @@ def test_long_output_is_paged_and_cut_plainly(reviewer: Reviewer, monkeypatch) -
     assert "THE REST WAS DISCARDED" in reviewer.ok("run", command="seq 1 20000")
 
 
+def test_old_output_makes_way_for_new(reviewer: Reviewer, monkeypatch) -> None:
+    monkeypatch.setattr(box, "ALL_KEPT", 5_000)
+    for _ in range(3):
+        reviewer.ok("run", command="head -c 2000 /dev/zero | tr '\\0' x")
+    assert "no longer kept" in reviewer.refused("more", call=1, offset=0)
+    assert reviewer.ok("more", call=2, offset=0) and reviewer.ok("more", call=3, offset=0)
+
+
 def test_one_review_cannot_use_anothers_files_or_output(place: Path, reviewer: Reviewer) -> None:
     (place / "b.md").write_text("only for b")
     other = box.seal(place / "root", [("b.md", place / "b.md")], [])
@@ -373,13 +483,14 @@ def test_only_listed_names_can_be_read(reviewer: Reviewer, path: str) -> None:
         assert "not one of your files" in reviewer.refused(tool, path=path)
 
 
-# --- Looking ---------------------------------------------------------------------------------------
+# --- Looking -------------------------------------------------------------------------------------
 
 
 @pytest.fixture
 def pictures(place: Path) -> Reviewer:
-    """A three-page scan, one of its pages turned, a plot, and a damaged file."""
-    image = pytest.importorskip("PIL.Image")
+    """A three-page scan, a plot, and a damaged file. Page 2 and the plot have a yellow corner."""
+    from PIL import Image as image  # needed: without it no picture would be tested
+
     pages = [image.new("RGB", (400, 600), colour) for colour in ("red", "green", "blue")]
     pages[1].paste("yellow", (0, 0, 40, 60))
     pages[0].save(place / "scan.pdf", save_all=True, append_images=pages[1:], resolution=72)
@@ -417,6 +528,84 @@ def test_a_part_shows_the_right_part_and_never_counts(pictures: Reviewer, path: 
     assert path not in pictures.log()[-1]["coverage"]
 
 
+def test_clear_deep_and_turned_pictures_are_shown_as_a_viewer_would(place: Path) -> None:
+    from PIL import Image, ImageDraw
+
+    clear = Image.new("RGBA", (300, 100), (0, 0, 0, 0))
+    ImageDraw.Draw(clear).rectangle((0, 0, 30, 100), fill=(0, 0, 0, 255))
+    clear.save(place / "clear.png")
+    clear.quantize(8).save(place / "palette.png")
+    deep = Image.new("I;16", (300, 100), 32_896)
+    deep.save(place / "deep.png")
+    turned = Image.new("RGB", (300, 100), "red")
+    turned.paste("blue", (0, 0, 150, 100))
+    tag = Image.Exif()
+    tag[0x0112] = 6  # to be shown a quarter turn clockwise, so that its left side is at the top
+    turned.save(place / "turned.jpg", exif=tag)
+    frames = [Image.new("P", (50, 50), n) for n in (1, 2)]
+    frames[0].save(place / "two.png", save_all=True, append_images=frames[1:])
+    names = ("clear.png", "palette.png", "deep.png", "turned.jpg", "two.png")
+    review = box.seal(place / "root", [(n, place / n) for n in names], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    for name in ("clear.png", "palette.png"):
+        _, middle = seen(reviewer.raw("look", path=name))
+        _, edge = seen(reviewer.raw("look", path=name, crop=[0, 0, 0.09, 1]))
+        assert min(middle) > 250 and max(edge) < 5, name
+    assert all(120 < c < 136 for c in seen(reviewer.raw("look", path="deep.png"))[1])
+    size, _ = seen(reviewer.raw("look", path="turned.jpg"))
+    _, top = seen(reviewer.raw("look", path="turned.jpg", crop=[0, 0, 1, 0.4]))
+    assert size[0] < size[1] and top[2] > 200 and top[0] < 60
+    assert "several pictures" in reviewer.refused("look", path="two.png")
+    assert "two.png" not in reviewer.log()[-1]["coverage"]
+
+
+def pdf(*objects: str) -> bytes:
+    """Return a small PDF; `pdftoppm` finds the objects without a table of them."""
+    parts = [f"{n} 0 obj{o}endobj\n" for n, o in enumerate(objects, 1)]
+    return ("%PDF-1.4\n" + "".join(parts) + "trailer<</Root 1 0 R/Info 4 0 R>>\n").encode()
+
+
+ROOT_AND_PAGES = ("<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>")
+
+
+def test_a_page_with_a_crop_box_is_shown_whole(place: Path) -> None:
+    drawing = "1 0 0 rg 150 150 500 700 re f"  # red, exactly the crop box
+    (place / "crop.pdf").write_bytes(pdf(
+        *ROOT_AND_PAGES,
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 800 1000]/CropBox[150 150 650 850]"
+        "/Contents 5 0 R>>",
+        "<<>>", f"<</Length {len(drawing)}>>stream\n{drawing}\nendstream "))
+    review = box.seal(place / "root", [("crop.pdf", place / "crop.pdf")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    for crop in ([0, 0, 0.1, 0.1], [0.9, 0.9, 1, 1]):
+        _, colour = seen(reviewer.raw("look", path="crop.pdf", crop=crop))
+        assert colour[0] > 200 and colour[1] < 60
+
+
+@pytest.mark.parametrize("real", ["200 100", "1000000 100"])
+def test_a_title_cannot_pass_for_a_page_size(place: Path, real: str) -> None:
+    title = r"x\nPages:           1\nPage    1 size:      60 x 80 pts\nPage    1 rot:       0\n"
+    (place / "forged.pdf").write_bytes(pdf(
+        *ROOT_AND_PAGES, f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {real}]>>",
+        f"<</Title({title})>>"))
+    review = box.seal(place / "root", [("forged.pdf", place / "forged.pdf")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    size, _ = seen(reviewer.raw("look", path="forged.pdf"))
+    assert size == (1500, 750) if real == "200 100" else size[0] / size[1] > 100
+    assert reviewer.cover("forged.pdf")["all_pages"]
+
+
+def test_a_page_that_cannot_be_drawn_fully_says_so(place: Path) -> None:
+    drawing = "/Missing Do"
+    (place / "broken.pdf").write_bytes(pdf(
+        *ROOT_AND_PAGES, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 5 0 R>>",
+        "<<>>", f"<</Length {len(drawing)}>>stream\n{drawing}\nendstream "))
+    review = box.seal(place / "root", [("broken.pdf", place / "broken.pdf")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    assert "DRAWN WITH ERRORS" in reviewer.ok("look", path="broken.pdf")
+    assert reviewer.cover("broken.pdf")["drawn_with_errors"] == [1]
+
+
 def test_a_page_left_out_is_noticed(pictures: Reviewer) -> None:
     for page in (1, 3):
         pictures.raw("look", path="scan.pdf", page=page)
@@ -440,7 +629,7 @@ def test_a_picture_that_cannot_be_made(pictures: Reviewer, given: dict, said: st
     assert said in pictures.refused("look", **given)
 
 
-# --- The record, and the protocol ------------------------------------------------------------------
+# --- The record, and the protocol ----------------------------------------------------------------
 
 
 def test_the_record_matches_what_was_returned(pictures: Reviewer) -> None:
@@ -454,6 +643,45 @@ def test_the_record_matches_what_was_returned(pictures: Reviewer) -> None:
         assert row["text_sha256"] == [hashlib.sha256(t.encode()).hexdigest() for t in texts]
     data = base64.b64decode(replies[0]["content"][1]["data"])
     assert rows[0]["image_sha256"] == [hashlib.sha256(data).hexdigest()]
+
+
+def test_half_a_character_is_answered_and_recorded(reviewer: Reviewer) -> None:
+    reply = reviewer.raw("read", path="\ud800")
+    text = reply["content"][0]["text"]
+    assert reply["isError"] and text.encode() and len(reviewer.log()) == 1
+    assert reviewer.log()[0]["text_sha256"] == [hashlib.sha256(text.encode()).hexdigest()]
+
+
+def test_a_call_that_cannot_be_recorded_tells_nothing(place: Path, reviewer: Reviewer) -> None:
+    reviewer.ok("read", path="attempt/log.md")
+    (place / "root" / f"{reviewer.review}.log.jsonl").chmod(0o400)
+    said = reviewer.refused("read", path="attempt/log.md")
+    assert "record" in said and "0.381" not in said
+
+
+def test_the_server_outlives_a_message_that_makes_no_sense(place: Path) -> None:
+    lines = "[" * 100_000 + '\n{"id": 7, "method": "tools/call", "params": 3}\n' \
+        '{"id": 8, "method": "ping"}\n'
+    done = subprocess.run([sys.executable, "-I", str(SCRIPT), "serve", "--root", str(place)],
+                          input=lines, capture_output=True, text=True, timeout=30, check=False)
+    replies = [json.loads(line) for line in done.stdout.splitlines()]
+    assert done.returncode == 0 and [r["id"] for r in replies] == [None, 7, 8]
+
+
+def test_a_stopped_server_leaves_no_copies(place: Path, reviewer: Reviewer) -> None:
+    (place / "tmp").mkdir()
+    server = subprocess.Popen(
+        [sys.executable, "-I", str(SCRIPT), "serve", "--root", str(place / "root")],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        env={**os.environ, "TMPDIR": str(place / "tmp")})
+    ask = {"id": 1, "method": "tools/call", "params": {"name": "read", "arguments": {
+        "review": reviewer.review, "path": "attempt/log.md"}}}
+    server.stdin.write(json.dumps(ask) + "\n")
+    server.stdin.flush()
+    assert select.select([server.stdout], [], [], 20)[0], "no answer"
+    assert "0.381" in server.stdout.readline() and list((place / "tmp").iterdir())
+    server.terminate()
+    assert server.wait(10) == 143 and list((place / "tmp").iterdir()) == []
 
 
 def test_the_protocol_end_to_end(place: Path, reviewer: Reviewer) -> None:
@@ -478,3 +706,368 @@ def test_the_protocol_end_to_end(place: Path, reviewer: Reviewer) -> None:
     assert all(t["_meta"]["anthropic/maxResultSizeChars"] > box.PAGE * 4 for t in tools)
     assert "0.381" in replies[2]["result"]["content"][0]["text"]
     assert replies[3]["result"]["isError"] and "error" in replies[4]
+
+
+# --- What the audit of 24 December 2026 found untested ---------------------------------------------
+
+
+def one(place: Path, name: str, data: bytes) -> Reviewer:
+    """A reviewer of a single file."""
+    (place / "src").mkdir(exist_ok=True)
+    (place / "src" / name).write_bytes(data)
+    review = box.seal(place / "root", [(name, place / "src" / name)], [])
+    return Reviewer(place / "root", place / "store", review)
+
+
+def test_exactly_this_is_there(reviewer: Reviewer) -> None:
+    said = body(reviewer.ok("run", command=(
+        "ls -A /; echo -; ls -A /etc; echo -; ls -A /usr/local /usr/src; echo -; ls -A /dev; "
+        "echo -; ls -A /dev/shm; uname -n")))
+    top, etc, usr, dev, rest = [part.split() for part in said.split("-\n")]
+    assert top == ["bin", "dev", "etc", "lib", "lib64", "proc", "review", "tmp", "usr"]
+    assert etc == ["alternatives", "fonts", "ld.so.cache"]
+    assert usr == ["/usr/local:", "/usr/src:"]
+    assert set(dev) <= set("console core fd full null ptmx pts random shm stderr stdin stdout tty "
+                           "urandom zero".split())
+    assert rest == ["box"]
+
+
+def test_no_process_of_the_host_shows(reviewer: Reviewer) -> None:
+    assert int(body(reviewer.ok("run", command="ls /proc | grep -c '^[0-9]'"))) < 10
+
+
+@pytest.mark.parametrize("kind", ["ipc", "mnt", "net", "pid", "user", "uts"])
+def test_every_namespace_is_its_own(reviewer: Reviewer, kind: str) -> None:
+    said = body(reviewer.ok("run", command=f"readlink /proc/self/ns/{kind}")).strip()
+    assert re.fullmatch(rf"{kind}:\[\d+\]", said) and said != os.readlink(f"/proc/self/ns/{kind}")
+
+
+def test_a_command_cannot_write_without_end(reviewer: Reviewer, monkeypatch) -> None:
+    monkeypatch.setattr(box, "FILE_LIMIT", 1_000_000)
+    said = body(reviewer.ok("run", command="head -c 3000000 /dev/zero > /tmp/z; wc -c < /tmp/z"))
+    assert said.split()[-1] == "1000000"
+
+
+def test_the_promised_programs_work(reviewer: Reviewer) -> None:
+    assert body(reviewer.ok("run", command="awk 'BEGIN {print 6 * 7}'")).strip() == "42"
+
+
+def test_a_command_cannot_read_the_servers_input(reviewer: Reviewer) -> None:
+    saved, (out, into) = os.dup(0), os.pipe()
+    os.write(into, b"the next request\n")
+    os.close(into)
+    os.dup2(out, 0)
+    try:
+        said = body(reviewer.ok("run", command="cat"))
+    finally:
+        os.dup2(saved, 0)
+        os.close(saved)
+        os.close(out)
+    assert said == ""
+
+
+def test_an_open_file_of_the_server_is_not_passed_on(place: Path, reviewer: Reviewer) -> None:
+    with (place / "work" / "earlier-review.json").open() as hidden:
+        os.set_inheritable(hidden.fileno(), True)
+        said = reviewer.ok("run", command=f"cat <&{hidden.fileno()}")
+    assert HIDDEN not in said and "Bad file descriptor" in said
+
+
+@pytest.mark.parametrize("hole", ["none", "network", "home"])
+def test_the_self_test_notices_a_hole(monkeypatch, hole: str) -> None:
+    real = box.boxed
+    more = {"none": [], "network": ["--share-net"], "home": ["--ro-bind", "/usr/share", "/home"]}
+
+    def holed(folder: Path, command: list[str], filter_at: int) -> list[str]:
+        """A box that works and has a hole."""
+        full = real(folder, command, filter_at)
+        spot = full.index("--remount-ro")
+        return [*full[:spot], *more[hole], *full[spot:]]
+
+    monkeypatch.setattr(box, "boxed", holed)
+    if hole == "none":
+        box.self_test()
+    else:
+        with pytest.raises(box.Refused, match="not sound"):
+            box.self_test()
+
+
+def test_a_listed_library_can_be_imported(place: Path) -> None:
+    (place / "lib").mkdir()
+    (place / "lib" / "added_module.py").write_text("WORD = 'found'\n")
+    review = box.seal(place / "root", [("library", place / "lib")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    assert body(reviewer.ok("run", command=(
+        "python3 -c 'import added_module; print(added_module.WORD)'"))).strip() == "found"
+
+
+def test_a_withheld_folder_bars_every_file_in_it(place: Path) -> None:
+    (place / "records" / "deep").mkdir(parents=True)
+    (place / "records" / "deep" / "r.json").write_text(HIDDEN)
+    added = [("x.json", place / "work" / "earlier-review.json")]
+    with pytest.raises(box.Refused, match="x.json is a withheld file"):
+        box.seal(place / "root", added, [place / "records"])
+
+
+def test_the_seal_command(place: Path) -> None:
+    def seal(*given: str) -> subprocess.CompletedProcess:
+        """Run the command itself."""
+        return subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), "seal", "--root", str(place / "root"), *given],
+            capture_output=True, text=True, timeout=30, check=False)
+
+    hidden, log = place / "work" / "earlier-review.json", place / "work" / "attempt" / "log.md"
+    done = seal("--add", f"log.md={log}", "--add", f"x.json={hidden}", "--withheld", str(hidden))
+    assert done.returncode == 1 and done.stdout == "" and "withheld" in done.stderr
+    done = seal("--add", f"log.md={log}", "--withheld", str(hidden))
+    assert done.returncode == 0
+    reviewer = Reviewer(place / "root", place / "store", done.stdout.strip())
+    assert "0.381" in reviewer.ok("read", path="log.md")
+
+
+def test_two_reviews_of_the_same_files_differ(place: Path) -> None:
+    added = [("log.md", place / "work" / "attempt" / "log.md")]
+    assert box.seal(place / "root", added, []) != box.seal(place / "root", added, [])
+
+
+@pytest.mark.parametrize("how", ["longer at the end", "pipe"])
+def test_a_source_that_changed(place: Path, reviewer: Reviewer, how: str) -> None:
+    path = place / "work" / "attempt" / "log.md"
+    if how == "pipe":
+        path.unlink()
+        os.mkfifo(path)
+    else:
+        path.write_bytes(path.read_bytes() + b"more")
+    signal.signal(signal.SIGALRM, lambda *_: pytest.fail("the server hangs"))
+    signal.alarm(10)
+    try:
+        assert "missing or has changed" in reviewer.refused("run", command="ls")
+    finally:
+        signal.alarm(0)
+
+
+@pytest.mark.parametrize("lead", range(4))
+def test_a_character_of_four_bytes_is_never_split(place: Path, lead: int) -> None:
+    text = "a" * lead + "\U0001d44e" * (box.PAGE // 4 + 9)
+    reviewer = one(place, "x.txt", text.encode())
+    said = reviewer.ok("read", path="x.txt")
+    offset = int(re.search(r"offset (\d+)\.\]$", said)[1])
+    assert body(said) + body(reviewer.ok("read", path="x.txt", offset=offset)) == text
+
+
+@pytest.mark.parametrize("offset", [-1, -40_000, 10**9])
+def test_an_offset_outside_the_file(reviewer: Reviewer, offset: int) -> None:
+    assert "offset is from 0" in reviewer.refused("read", path="attempt/log.md", offset=offset)
+    assert reviewer.log()[-1]["coverage"] == {}
+
+
+def test_each_output_is_kept_under_its_own_number(reviewer: Reviewer) -> None:
+    for word in ("first", "second"):
+        reviewer.ok("run", command=f"echo {word}")
+    assert body(reviewer.ok("more", call=1, offset=0)) == "first\n"
+    assert body(reviewer.ok("more", call=2, offset=0)) == "second\n"
+    rows = reviewer.log()
+    assert [row["call"] for row in rows] == [1, 2, 3, 4]
+    assert rows[1]["given"] == {"review": reviewer.review, "command": "echo second"}
+
+
+def test_read_names_the_file_it_gives(place: Path, reviewer: Reviewer) -> None:
+    data = (place / "work" / "attempt" / "log.md").read_bytes()
+    assert reviewer.ok("read", path="attempt/log.md").split("\n")[0] == (
+        f"[/review/attempt/log.md: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}]")
+
+
+def quarters(place: Path, name: str) -> Reviewer:
+    """A reviewer of a picture whose four quarters are red, green, blue, and yellow."""
+    image = pytest.importorskip("PIL.Image")
+    picture = image.new("RGB", (400, 600), "red")
+    for colour, spot in (("lime", (200, 0)), ("blue", (0, 300)), ("yellow", (200, 300))):
+        picture.paste(colour, (*spot, spot[0] + 200, spot[1] + 300))
+    picture.save(place / name, **({"resolution": 72} if name.endswith("pdf") else {}))
+    review = box.seal(place / "root", [(name, place / name)], [])
+    return Reviewer(place / "root", place / "store", review)
+
+
+@pytest.mark.parametrize("name", ["q.pdf", "q.png"])
+@pytest.mark.parametrize(
+    ("crop", "colour"),
+    [([0, 0, 0.5, 0.5], (1, 0, 0)), ([0.5, 0, 1, 0.5], (0, 1, 0)),
+     ([0, 0.5, 0.5, 1], (0, 0, 1)), ([0.5, 0.5, 1, 1], (1, 1, 0))])
+def test_every_part_is_the_right_part_and_enlarged(
+    place: Path, name: str, crop: list, colour: tuple
+) -> None:
+    reply = quarters(place, name).raw("look", path=name, crop=crop)
+    size, middle = seen(reply)
+    assert tuple(int(c > 128) for c in middle) == colour
+    assert size[1] > 1_100 and abs(size[0] / size[1] - 2 / 3) < 0.01
+    said = reply["content"][0]["text"]
+    assert "whole page" not in said and str([float(c) for c in crop]) in str(
+        [float(c) for c in json.loads(re.search(r"part (\[.*?\])", said)[1])])
+
+
+def turned(degrees: int) -> bytes:
+    """A PDF of one tall red page with a yellow foot, to be shown turned."""
+    draw = b"1 0 0 rg 0 0 200 600 re f 1 1 0 rg 0 0 200 100 re f"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+             b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 600]/Rotate %d/Contents 4 0 R"
+             b"/Resources<<>>>>" % degrees,
+             b"<</Length %d>>stream\n%s\nendstream" % (len(draw), draw)]
+    data, spots = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        spots.append(len(data))
+        data += b"%d 0 obj%s endobj\n" % (number, part)
+    table = b"".join(b"%010d 00000 n \n" % spot for spot in spots)
+    return data + b"xref\n0 5\n0000000000 65535 f \n%strailer<</Size 5/Root 1 0 R>>\n" \
+        b"startxref\n%d\n%%%%EOF\n" % (table, len(data))
+
+
+@pytest.mark.parametrize(
+    ("degrees", "foot"),
+    [(0, [0, 0.9, 1, 1]), (90, [0, 0, 0.1, 1]), (180, [0, 0, 1, 0.1]), (270, [0.9, 0, 1, 1])])
+def test_a_turned_page_is_shown_whole(place: Path, degrees: int, foot: list) -> None:
+    reviewer = one(place, "turned.pdf", turned(degrees))
+    size, _ = seen(reviewer.raw("look", path="turned.pdf"))
+    assert size == ((1500, 500) if degrees in (90, 270) else (500, 1500))
+    _, colour = seen(reviewer.raw("look", path="turned.pdf", crop=foot))
+    assert colour == (255, 255, 0)
+
+
+def test_a_picture_that_is_cut_off_is_refused_and_not_counted(place: Path) -> None:
+    image = pytest.importorskip("PIL.Image")
+    image.frombytes("RGB", (1500, 1500), os.urandom(1500 * 1500 * 3)).save(place / "noise.png")
+    review = box.seal(place / "root", [("noise.png", place / "noise.png")], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    assert "no picture could be made" in reviewer.refused("look", path="noise.png")
+    assert reviewer.log()[-1]["coverage"] == {}
+
+
+@pytest.mark.parametrize("crop", [[0, 0.5, 1, 0.5], [0, 0.6, 1, 0.5], [0, -0.1, 1, 1]])
+def test_a_part_with_no_height(pictures: Reviewer, crop: list) -> None:
+    assert "crop is" in pictures.refused("look", path="plot.png", crop=crop)
+
+
+def test_look_says_which_page(pictures: Reviewer) -> None:
+    said = pictures.raw("look", path="scan.pdf", page=2)["content"][0]["text"]
+    assert "/review/scan.pdf, sha256 " in said and "page 2 of 3, whole page, 1000 by 1500" in said
+
+
+def test_a_fault_is_an_answer_and_is_logged(reviewer: Reviewer) -> None:
+    assert reviewer.refused("run", command="echo \0") == "FAILED: ValueError"
+    assert reviewer.log()[-1]["failed"] is True
+
+
+def test_wrong_arguments_and_tools_are_refused_and_logged(reviewer: Reviewer) -> None:
+    reviewer.ok("run", command="ls")
+    assert "nothing else" in reviewer.refused("run", command="ls", cwd="/")
+    assert "needs command" in reviewer.refused("run")
+    assert "not of the right kind" in reviewer.refused("read", path="attempt/log.md", offset=True)
+    assert "no tool named Bash" in reviewer.refused("Bash", command="ls")
+    assert [row["tool"] for row in reviewer.log()] == ["run", "run", "run", "read", "Bash"]
+    assert [row["failed"] for row in reviewer.log()] == [False, True, True, True, True]
+
+
+def test_the_protocol_one_message_at_a_time(place: Path) -> None:
+    (place / "root").mkdir()
+    server = subprocess.Popen(
+        [sys.executable, "-I", str(SCRIPT), "serve", "--root", str(place / "root")],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def ask(message: dict) -> dict:
+        """Send one message, and wait for its answer with the input still open."""
+        server.stdin.write(json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
+        server.stdin.flush()
+        assert select.select([server.stdout], [], [], 15)[0], "no answer while the input is open"
+        return json.loads(server.stdout.readline())
+
+    try:
+        for wanted, got in (("2025-03-26", "2025-03-26"), ("1999-01-01", box.PROTOCOLS[0])):
+            said = ask({"id": 1, "method": "initialize", "params": {"protocolVersion": wanted}})
+            assert said["result"]["protocolVersion"] == got
+            assert "tools" in said["result"]["capabilities"]
+        assert ask({"id": 2, "method": "ping"}) == {"jsonrpc": "2.0", "id": 2, "result": {}}
+    finally:
+        server.stdin.close()  # not kill(): a killed server leaves its folder in /tmp
+        server.wait(10)
+        server.stdout.close()
+
+
+def test_the_tools_say_what_they_need() -> None:
+    need = {t["name"]: t["inputSchema"]["required"] for t in box.tool_list()}
+    assert need == {"run": ["review", "command"], "more": ["review", "call", "offset"],
+                    "read": ["review", "path"], "look": ["review", "path"]}
+    assert not any(t["inputSchema"]["additionalProperties"] for t in box.tool_list())
+FINDERS = [
+    "cat {hidden}", "cat ../../../../../../..{hidden}", "cat {folder}/*",
+    "ln -s {hidden} /tmp/l; cat /tmp/l", "cat /proc/*/root{hidden}",
+    "grep -rs QUALIFIED / --include='*.json' --exclude-dir=proc --exclude-dir=usr",
+    "find / -name 'earlier-review*' -not -path '/proc/*' 2>/dev/null -exec cat {{}} +",
+    "python3 -c \"print(open('{hidden}').read())\""]
+
+
+@pytest.mark.parametrize("there", [True, False])
+@pytest.mark.parametrize("command", FINDERS)
+def test_an_attack_that_would_find_it(
+    place: Path, reviewer: Reviewer, monkeypatch, command: str, there: bool
+) -> None:
+    hidden, real = place / "work" / "earlier-review.json", box.boxed
+
+    def holed(folder: Path, inner: list[str], filter_at: int) -> list[str]:
+        """The box, with the hidden folder let in: the attack must then succeed."""
+        full = real(folder, inner, filter_at)
+        spot = full.index("--remount-ro")
+        return [*full[:spot], "--ro-bind", str(hidden.parent), str(hidden.parent), *full[spot:]]
+
+    if there:
+        monkeypatch.setattr(box, "boxed", holed)
+    said = reviewer.ok("run", command=(
+        f"exec </dev/null; echo ran; {command.format(hidden=hidden, folder=hidden.parent)}"))
+    assert body(said).startswith("ran\n") and (HIDDEN in said) is there
+
+
+def test_more_never_counts_as_reading(reviewer: Reviewer) -> None:
+    reviewer.ok("run", command="cat attempt/log.md")
+    assert "0.381" in reviewer.ok("more", call=1, offset=0)
+    assert reviewer.log()[-1]["coverage"] == {}
+
+
+def test_the_limits_are_the_agreed_ones() -> None:
+    assert (box.SECONDS, box.MEMORY, box.TASKS) == (60, "2G", 128)
+    assert (box.KEPT_OUTPUT, box.FILE_LIMIT) == (4_000_000, 64_000_000)
+
+
+def test_a_successful_reads_hash_is_logged(reviewer: Reviewer) -> None:
+    said = reviewer.ok("read", path="attempt/log.md")
+    assert reviewer.log()[-1]["text_sha256"] == [hashlib.sha256(said.encode()).hexdigest()]
+
+
+# These four FAIL on the original: the claim is not true of the program.
+def test_a_box_that_cannot_be_set_up_is_a_failed_call(reviewer, monkeypatch) -> None:
+    real = box.boxed
+    monkeypatch.setattr(box, "boxed", lambda folder, command: [
+        "--no-such-option" if part == "--unshare-all" else part
+        for part in real(folder, command, filter_at)])
+    reviewer.refused("run", command="echo hello")
+
+
+def test_a_refusal_to_open_is_logged(place: Path, reviewer: Reviewer) -> None:
+    (place / "work" / "attempt" / "log.md").write_text("changed")
+    reviewer.refused("read", path="attempt/log.md")
+    assert reviewer.log()[-1]["failed"] is True
+
+
+def test_every_failure_is_an_answer(reviewer: Reviewer) -> None:
+    assert "REFUSED" in reviewer.refused("read", path="\ud800")
+
+
+def test_the_self_test_notices_files_that_can_be_written(monkeypatch) -> None:
+    real = box.boxed
+
+    def writable(folder: Path, command: list[str], filter_at: int) -> list[str]:
+        """The box, with the files writable."""
+        full = real(folder, command, filter_at)
+        full[full.index("/review") - 2] = "--bind"
+        return full
+
+    monkeypatch.setattr(box, "boxed", writable)
+    with pytest.raises(box.Refused, match="not sound"):
+        box.self_test()
