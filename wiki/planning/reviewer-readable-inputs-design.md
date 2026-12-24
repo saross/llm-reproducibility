@@ -1,57 +1,96 @@
 # A reviewer that can read only what it is given
 
-Design, draft 2, 2026-12-23. Claude (Opus 5.6), after Astra's review of draft 1 (mail
-`20261223T055431.410127Z`). Shawn approved designing this as a separate change, to be settled **before the reviewer-only
-pilot**. Nothing here is built.
+Design, draft 3, 2026-12-24. Claude (Opus 5.6), after Astra's review of draft 2 (mail `20261223T065221.813579Z`) and a working
+prototype. Shawn approved designing this on 23 December 2026, and building it once two risky parts had been tested. The first has
+passed. **The second, a small model run, waits for his yes, and what depends on it is marked "to be shown".** Nothing in the lane uses
+the prototype yet.
 
 ## Why
 
 In review-only mode a fresh reviewer must meet nothing that came after the review it replaces. Today it may read everything
 except a list of forbidden substrings, and an audit afterwards looks for slips. Between 22 and 23 December 2026, four reviews
-of PR #17 each found another place the list had missed: the attempt's own gate report, the reviewer's definition, comments in
-the lane script, five more files, and the corpus queue. The audit has gaps of its own: a recursive search that prints no file
-names, and a Grep path cut short at a number between hyphens.
-
-A forbidden list has to be complete to work. A permitted list only has to be right.
+of PR #17 each found another place the list had missed. A forbidden list has to be complete to work. A permitted list only has
+to be right.
 
 ## What the reviewer may read
 
-| Input | Form |
+Everything is under `/review` in the box. Nothing else of the computer is there except the system's own programs.
+
+| In the box | What it is |
 | --- | --- |
-| The staged review copy, its gate report included | The folder `stage-review` made, read-only |
-| The paper, its declared supplements, and named deposit files | Each file by path and sha256. Never a corpus folder |
-| `reproduction-system/runtime/hook.R` | A verified copy placed beside the review copy, matching the run record's `lane_files` digest |
-| Its pushed instruments and its output schema | Delivered in the prompt. If the harness saves them to a file, that one file |
-| Its own oversized tool results | Only files this agent's own calls produced |
+| `attempt/` | The copy that `stage-review` makes, its gate report included |
+| `paper/` | The paper, its declared supplements, and the paper's `meta.json` (bibliographic facts only) |
+| `runtime/hook.R` | The lane's hook, matching the run record's `lane_files` digest |
+| `instruments/` | The reviewer's two pushed instruments, plus `verdicts-and-precision.md` and `coverage-rules.md` |
+| `library/` | `openpyxl` and what it needs, at a pinned version, for the authors' spreadsheets |
 
-It needs no original attempt, other run, queue, planning note, Git history, or general checkout (Astra's list, mail
-`20261222T233603.778179Z`).
+**What changed from draft 2, and why.** The calls of a real reviewer (17 October 2026, this paper) were repeated in the box. It had read
+the two extra instruments and `meta.json`, which draft 2 left out. Its pushed instruments had been too long for the prompt, so Claude Code
+had saved them to a file, which a boxed reviewer cannot open. And it had used `openpyxl` from the project's own environment.
 
-## How it is enforced
+It still needs no original attempt, other run, queue, planning note, Git history, or general checkout.
 
-Draft 1 used a hook to check file reads and rewrite shell commands. Astra's objection decides against it: if the hook does not
-run, the ordinary tools still work, and an audit afterwards cannot undo what was seen. So the boundary must be the tool itself.
+## The tools
 
-1. **The reviewer gets one tool, a boxed shell, and no others.** No Read, Grep, Glob, or ordinary Bash. A small local tool server
-   runs each command inside `bwrap`: the listed files mounted read-only at stable paths, a minimal runtime, an empty scratch
-   folder, no network, and no home folder.
-2. **It fails closed.** If the server is missing, broken, or late, the reviewer has no tool, so it can read nothing. The review
-   then escalates.
-3. **`stage-review` fixes the list before launch.** Every file, with its sha256, goes into one manifest. The server checks each
-   file against it before mounting, and refuses to start on a missing file, an extra one, a link, or a changed one.
-4. **Long output comes in pages** through the same tool. A path printed in output never grants access.
-5. **The server logs each command, what it ran, and how much was delivered.** A claim to have read a file in full is checked
-   against that log, not against the command alone.
-6. **The audit stays as a backstop,** outside the box.
+One small server, `scripts/review-box.py`, and four tools. The boundary is the server, so their number does not weaken it, and separate
+names make the audit simpler: it can see from the name alone which calls may count as reading.
+
+| Tool | What it does | Counts as having read? |
+| --- | --- | --- |
+| `run` | One shell command in the box | Never |
+| `more` | A later part of a long output, by the number of the call that made it | Never |
+| `read` | A listed file, exactly, in parts that say whether the end has been reached | Yes, when every byte has been given |
+| `look` | A page of a PDF, or a picture file, as a picture. A smaller part comes enlarged | Yes, when every whole page has been shown |
+
+**Pictures are the evidence for tables, figures, superscripts, and scans.** Text extraction helps to find things, but it can lose or
+alter them: it can turn 10² into 102. There is no rotation yet. One can be added if a paper needs it.
+
+## How it holds
+
+1. **It fails closed.** The server tests its own box before it answers anything, and stops if the box is not sound. Claude Code's
+   documentation says that an agent whose tools all fail to appear is refused at launch. *To be shown, for a missing, a broken, and a late
+   server.*
+2. **The list is fixed before launch.** `stage-review` writes each file's name, size, and sha256 into one manifest. The manifest's own
+   sha256 is the review's identity, given in the prompt. A random number in it keeps two reviews of the same files apart.
+3. **The bytes are frozen.** On the first call every file is copied to a private folder and checked as it is copied. One difference refuses
+   the whole review. Later changes to the sources change nothing.
+4. **Links are refused,** and so is any file with the same content as a withheld record, whatever its name (Astra, PR #17, finding 3).
+5. **Each command runs in `bwrap`:** files read-only, an empty `/tmp`, no network, no home folder, and limits on memory, processes, time, and
+   output. No setting makes it run any other way.
+6. **A path in a command's output gives nothing.** Long output is fetched by call number, and only by the review that made it.
+7. **The server keeps its own record** outside the box: each call, a sha256 of what was returned, and how much of each file has been given.
+   The audit matches it to the transcript. *To be shown: that results reach the transcript unchanged.*
+
+**One rule of Astra's needs changing.** She would escalate if a picture result gave a saved path. Claude Code's documentation says that it
+always gives one (since 2.1.283), so the rule would always fire. The path is of no use to an agent with no other tool. The rule should be
+to escalate if the picture itself is missing.
+
+## What has been shown so far
+
+No model was called, except that a Claude session looked at the pictures. Records: pa-data `reports/review-box-readability-2026-12/`.
+
+- **The paper can be read.** 42 of 42 printed values in Fig. 3 (panels a and b) and 63 of 63 cells of Table 1 agree with the transcription
+  made on 17 October. All 426 pages of the 19 local papers display. A shell alone finds nothing on a scanned page.
+- **A real review's commands work.** 35 of 43 calls gave the same result. The other eight are explained in the records.
+- **The box holds so far.** 83 tests pass, twelve of them attempts to reach a planted record. Claude wrote both the server and the tests, so
+  this is not yet an audit.
+
+## What has to change in the lane
+
+Draft 2 and Astra's review named the first five. The sixth was found while writing this.
+
+1. **`stage-review`** seals the list, with the attempt's post-review records given as withheld, and prints the review's identity.
+2. **The workflow** passes that identity, and names the new tools where it now asks for Read or a plain `cat`.
+3. **The reviewer's definition** gets the server and its four tools, and no others. That is a new version, so it is Shawn's decision, with
+   its entry in `manifest.yaml`.
+4. **`audit-run`** matches the server's record to the transcript, and refuses a run with any other tool in it.
+5. **`reconcile-run.py`** credits reading from the server's record.
+6. **The receipt gate** (`.claude/hooks/subagent-receipt-gate.py`) accepts only Read, or a full `cat`, as proof that a declared file was read.
+   Unchanged, it would turn an honest boxed reviewer away.
+7. **Cited evidence** keeps its present form, relative to the attempt or under `$CORPUS_ROOT`. The lane translates from `/review`.
+8. **The `.pyc` exception** from PR #17 goes, because nothing can be written into the copy.
 
 The forbidden list stays for the other agents (the gate step, planner, and executor), whose needs differ.
-
-## What else this change takes in
-
-- **Staging refuses links** to withheld records or excluded folders, and files that share an identity with one (Astra, finding 3).
-- **The copy is mounted read-only,** and compiled output goes to the temporary folder. The `.pyc` exception added in PR #17 then
-  goes away (Astra, finding 4).
-- **The corpus queue** needs no entry of its own (Astra, finding 2).
 
 ## The prompt is an input too
 
@@ -59,37 +98,35 @@ Run notes, deposit descriptions, and other free text go straight into the review
 results before launch, by reading, since a scan for names missed a sentence once already. Each deposit the reviewer needs is tied
 to actual bytes, or left out.
 
-## What must be tested first
+## Building it, in waves
 
-**With no model:** the server absent, broken, late, or given a wrong manifest, each of which must leave nothing readable; a
-planted forbidden file sought by absolute path, relative path, link, wildcard, recursive search, and Python; a useful search; and
-a real paper read from start to finish, tables included. **Figures and scanned pages** need a plan, because the native Read tool
-showed them as pictures and a shell does not.
+1. **The server,** after the model run: whatever that shows, then two fresh auditors, one for the code and one for the tests.
+2. **Sealing and the workflow** (items 1, 2, 7, and 8), and the same audit.
+3. **The audit, the reconciler, and the receipt gate** (items 4 to 6), tested on transcripts from the model run, and the same audit.
+4. **The new definition** (item 3), Astra's review of the whole, and a rehearsal with no paper at stake.
 
-**With one small run,** through the usual approval: that an agent started by a workflow gets this tool and no other, and what the
-transcript records. That shows it for one version of Claude Code, so it is repeated after an upgrade.
+Each wave ends with the full test suite on the exact merged result. A third round of fixes on any wave stops it for a new look at scope.
 
 ## Costs and risks
 
-- **Size, as a guess:** 250 to 500 lines of code and 300 to 600 of tests, with the fixes after review. Earlier guesses of this
-  kind came in at about half the final size.
-- **A new version of the reviewer's definition,** since its instructions on blinding change. That is Shawn's decision.
-- **An honest review may fail at first,** if it needs something the list leaves out. The refusal tells the reviewer to name what
-  it needed under `unable_to_verify`, so the list can be corrected.
-- **It does not hide what is inside the copy.** Two records there still name the original location. Naming it is then harmless,
-  because it cannot be opened.
+- **Size.** The server and its tests are already 1,065 lines. The lane's changes are a guess: 400 to 900 more, tests included. Draft 2
+  guessed 550 to 1,100 for everything.
+- **An honest review may fail at first,** if it needs something the list leaves out. The refusal tells the reviewer to name it under
+  `unable_to_verify`, so that the list can be corrected.
+- **The server needs `systemd-run` and `bwrap`,** so for now it runs only on Linux with a user session. Elsewhere it refuses to start.
+- **A project's agent file may start a server only if its folder is trusted.** A new worktree is not, until Shawn opens it and says so.
 - **The harness itself is outside the box.** This confines the reviewer's tools, not Claude Code.
-- **It is useful elsewhere.** The unattended review loop needs the same thing at its fourth stage: a whole repository, read-only,
-  with tests that can run and nothing else in reach.
+- **What was shown holds for one version of Claude Code.** Repeat the model run after an upgrade that touches agents or servers.
+- **It is useful elsewhere.** The unattended review loop needs the same thing at its fourth stage, with tests that can run.
 
 ## Settled with Astra
 
-- The hook design is dropped in favour of the one boxed tool.
+- One boxed server replaces the hook design. Files are frozen for the whole review, and each reviewer has its own session.
 - The execute-mode reviewer should follow the same rule later, on a fresh snapshot, tested separately.
 - `unable_to_verify` keeps its meaning. A missing instrument is still a reason to escalate.
 
 ## For Shawn
 
-1. Whether to build it, and when. Nothing else waits for it except the pilot.
-2. The small test run, with its cost.
-3. The new version of the reviewer's definition.
+1. The model run.
+2. The two extra instruments in the box. Recommended: they are the rules that verdicts are judged by, and hold nothing from any run.
+3. The new version of the reviewer's definition, in wave 4.
