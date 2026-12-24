@@ -767,6 +767,7 @@ def call(tools: Tools, name: Any, given: Any) -> dict:
         text = "REFUSED: the record of this call could not be written. Escalate"
         if found:  # what was just given is on no record, so nothing more can rest on it
             tools.refused[found.review] = text.removeprefix("REFUSED: ")
+            shutil.rmtree(tools.open.pop(found.review).folder)
         return {"content": [{"type": "text", "text": text}], "isError": True}
     return {"content": content, "isError": failed}
 

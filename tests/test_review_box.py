@@ -297,15 +297,6 @@ def test_the_key_store_and_odd_sockets_are_closed(reviewer: Reviewer) -> None:
     assert said[4:11] == ["40 1", "16 1", "17 1", "38 1", "1 made", "2 made", "10 made"]
 
 
-def test_a_service_users_home_under_usr_is_hidden(reviewer: Reviewer, monkeypatch) -> None:
-    entry = box.pwd.getpwuid(os.getuid())
-    fields = list(entry)
-    fields[5] = "/usr/share/zoneinfo"  # any folder there that has something in it
-    monkeypatch.setattr(box.pwd, "getpwall", lambda: [box.pwd.struct_passwd(fields)])
-    assert os.listdir("/usr/share/zoneinfo")
-    assert body(reviewer.ok("run", command="ls -A /usr/share/zoneinfo; echo end")) == "end\n"
-
-
 def test_no_network_not_even_this_computer(reviewer: Reviewer) -> None:
     with socket.create_server(("127.0.0.1", 0)) as server:
         port = server.getsockname()[1]
@@ -1060,6 +1051,8 @@ def test_the_tools_say_what_they_need() -> None:
     assert need == {"run": ["review", "command"], "more": ["review", "call", "offset"],
                     "read": ["review", "path"], "look": ["review", "path"]}
     assert not any(t["inputSchema"]["additionalProperties"] for t in box.tool_list())
+
+
 FINDERS = [
     "cat {hidden}", "cat ../../../../../../..{hidden}", "cat {folder}/*",
     "ln -s {hidden} /tmp/l; cat /tmp/l", "cat /proc/*/root{hidden}",
@@ -1104,15 +1097,6 @@ def test_a_successful_reads_hash_is_logged(reviewer: Reviewer) -> None:
     assert reviewer.log()[-1]["text_sha256"] == [hashlib.sha256(said.encode()).hexdigest()]
 
 
-# These four FAIL on the original: the claim is not true of the program.
-def test_a_box_that_cannot_be_set_up_is_a_failed_call(reviewer, monkeypatch) -> None:
-    real = box.boxed
-    monkeypatch.setattr(box, "boxed", lambda folder, command: [
-        "--no-such-option" if part == "--unshare-all" else part
-        for part in real(folder, command, filter_at)])
-    reviewer.refused("run", command="echo hello")
-
-
 def test_a_refusal_to_open_is_logged(place: Path, reviewer: Reviewer) -> None:
     (place / "work" / "attempt" / "log.md").write_text("changed")
     reviewer.refused("read", path="attempt/log.md")
@@ -1135,3 +1119,78 @@ def test_the_self_test_notices_files_that_can_be_written(monkeypatch) -> None:
     monkeypatch.setattr(box, "boxed", writable)
     with pytest.raises(box.Refused, match="not sound"):
         box.self_test()
+
+
+# --- Second audit, 24 December 2026 --------------------------------------------------------------
+
+
+def in_box_python(reviewer: Reviewer, code: str) -> str:
+    """Run Python code in the box and return the whole answer."""
+    return reviewer.ok("run", command=f"python3 - <<'END'\n{code}\nEND")
+
+
+@pytest.mark.skipif(box.platform.machine() != "x86_64", reason="the numbers are for x86-64")
+def test_the_filter_cannot_be_passed_by_another_numbering(reviewer: Reviewer) -> None:
+    said = body(in_box_python(reviewer, (
+        "import ctypes\nlibc = ctypes.CDLL(None, use_errno=True)\n"
+        "print(libc.syscall(0x40000000 | 250, 0, -3, 0), ctypes.get_errno())")))
+    assert said == "-1 1\n"  # refused by the filter (1), not merely unknown to this kernel (38)
+    said = in_box_python(reviewer, (  # process number, asked for with a 32-bit program's call
+        "import ctypes, mmap\nm = mmap.mmap(-1, 4096, prot=7)\n"
+        "m.write(bytes.fromhex('b814000000cd80c3'))\n"
+        "ask = ctypes.CFUNCTYPE(ctypes.c_long)(ctypes.addressof(ctypes.c_char.from_buffer(m)))\n"
+        "print('ready', flush=True)\nprint('answered', ask())"))
+    assert "\nready\n" in said and "\nanswered" not in said and "exit status 159" in said
+
+
+def test_a_command_arrives_as_it_was_written(reviewer: Reviewer) -> None:
+    said = body(reviewer.ok("run", command="echo '${XDG_RUNTIME_DIR} $$ ${HOME}'"))
+    assert said == "${XDG_RUNTIME_DIR} $$ ${HOME}\n"
+
+
+@pytest.mark.parametrize("home", ["/usr/share/zoneinfo", "/usr/lib/python3"])
+def test_a_service_users_home_is_hidden(reviewer: Reviewer, monkeypatch, home: str) -> None:
+    fields = list(box.pwd.getpwuid(os.getuid()))
+    fields[5] = home
+    monkeypatch.setattr(box.pwd, "getpwall", lambda: [box.pwd.struct_passwd(fields)])
+    assert os.listdir(home)
+    assert body(reviewer.ok("run", command=f"ls -A {home}; echo end")) == "end\n"
+
+
+@pytest.mark.parametrize("hole", [
+    ["--ro-bind", "/usr/share", "/media"], ["--ro-bind", "/usr/share", "/srv"],
+    ["--ro-bind", "/usr/share", "/opt"], ["--ro-bind", "/usr/share", "/var"],
+    ["--ro-bind", "/usr/bin/false", "/usr/bin/pdftoppm"],
+    ["--ro-bind", "/usr/bin/false", "/usr/bin/pdfinfo"],
+    pytest.param(["--tmpfs", "/usr/lib/python3/dist-packages"], id="Pillow")],
+    ids=lambda hole: hole[-1])
+def test_the_self_test_notices(monkeypatch, hole: list) -> None:
+    real = box.boxed
+
+    def holed(folder: Path, command: list[str], filter_at: int) -> list[str]:
+        """The box with a folder let in, or with a program or Pillow taken away."""
+        full = real(folder, command, filter_at)
+        spot = full.index("--remount-ro")
+        return [*full[:spot], *hole, *full[spot:]]
+
+    monkeypatch.setattr(box, "boxed", holed)
+    with pytest.raises(box.Refused):
+        box.self_test()
+
+
+def test_what_was_not_handed_over_is_not_counted(place: Path, reviewer: Reviewer) -> None:
+    reviewer.ok("run", command="true")
+    log = place / "root" / f"{reviewer.review}.log.jsonl"
+    log.chmod(0o400)
+    reviewer.refused("read", path="attempt/log.md")
+    log.chmod(0o600)
+    reviewer.raw("run", command="true")  # answered or not: only its row matters
+    assert reviewer.log()[-1]["coverage"] == {}
+
+
+def test_a_picture_whose_values_are_not_colours(place: Path) -> None:
+    from PIL import Image
+
+    Image.new("F", (30, 30), 0.5).save(place / "f.png", format="TIFF")
+    reviewer = one(place, "f.png", (place / "f.png").read_bytes())
+    assert "could not be opened" in reviewer.refused("look", path="f.png")

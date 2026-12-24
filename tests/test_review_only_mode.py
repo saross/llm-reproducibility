@@ -142,12 +142,15 @@ def run_node(script: str) -> subprocess.CompletedProcess:
                           timeout=60)
 
 
-def run_workflow(args: dict, staged: bool = True, box_review: str = "b" * 64) -> dict:
+def run_workflow(args: dict, staged: bool = True, box_review: str = "b" * 64,
+                 said: str = "") -> dict:
     """Run the review workflow under node with stub agents; returns its
-    result and the prompt each phase was given."""
+    result and the prompt each phase was given. ``said`` is anything the gate
+    step reported, which must stop there."""
+    told = [said] if said else []
     body = WORKFLOW.read_text(encoding="utf-8").replace("export const meta", "const meta")
     gate = {"slug": SLUG, "exit_code": 0, "verdict": "pass", "report_path": "r",
-            "errors": [], "warnings": [], "flags": [], "staged": staged,
+            "errors": told, "warnings": told, "flags": told, "detail": said, "staged": staged,
             "artefact_state_sha256": "s" * 64 if staged else "", "box_review": box_review}
     review = {"status": "OK", "overall": "QUALIFIED", "paper_slug": SLUG}
     out = run_node(f"""
@@ -1732,6 +1735,50 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual((stored["coverage"]["targets_credited"],
                           stored["coverage"]["targets_enumerated"]), (13, 18))
 
+    # -- whatever came after the earlier review ------------------------------
+
+    def given(self, run: str, said: str) -> tuple[str, str, dict[str, str]]:
+        """All that a reviewer is given: its agent type (so its tools), its
+        prompt, and the digest of each sealed file. ``said`` is what the gate
+        step reported, from the attempt's own gate report."""
+        review = run_workflow(self.built_args(), said=said)["calls"][1]
+        files = self.seal(run)[1]
+        return review["agentType"], review["prompt"], {n: f["sha256"] for n, f in files.items()}
+
+    def test_the_reviewer_is_given_the_same_whatever_came_after(self):
+        """Every record that followed the earlier review is rewritten, and the
+        gate step reports other findings: nothing that the reviewer is given
+        may change. So no part of one can reach it by the list, a file's
+        content, or the prompt."""
+        before = self.given("wf_before", "")
+        self.assertEqual(before[0], "adversarial-reviewer")
+        told = {"payload": {"overall": "TELLTALE", "summary": "TELLTALE"}, "issues": ["TELLTALE"],
+                "rulings": [{"issue": "x", "decision": "admissible", "reason": "TELLTALE"}]}
+        for name in (lane.REVIEW_FILE, lane.RULINGS_FILE, lane.AUDIT_FILE, lane.ADJUDICATED_FILE,
+                     f"{lane.SUPERSEDED_DIR}/wf_old/{lane.REVIEW_FILE}"):
+            (self.dir / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.dir / name).write_text(json.dumps(told), encoding="utf-8")
+        # The executor's result stays bound, or nothing could be staged.
+        paths = [self.dir / n for n in (lane.EXECUTION_FILE, lane.RUN_AUDIT_FILE, lane.GATE_FILE)]
+        execution, audit, gate = (json.loads(p.read_text(encoding="utf-8")) for p in paths)
+        execution["payload"] = {"summary": "TELLTALE"}
+        audit["roles"]["executor"]["payload_sha256"] = lane.json_digest(execution["payload"])
+        audit["roles"]["reviewer"], audit["issues"] = {"overall": "TELLTALE"}, ["TELLTALE"]
+        gate["coverage_admitted"], gate["review_binding"] = {"reasons": ["TELLTALE"]}, "TELLTALE"
+        for path, record in zip(paths, (execution, audit, gate)):
+            path.write_text(json.dumps(record), encoding="utf-8")
+        after = self.given("wf_after", "TELLTALE")
+        self.assertNotIn("TELLTALE", after[1])
+        self.assertEqual(before, after)
+
+    def test_an_attempt_changed_since_its_review_is_not_sealed(self):
+        def change(_copy: Path) -> None:
+            with (self.dir / "log.md").open("a", encoding="utf-8") as stream:
+                stream.write("added later\n")
+
+        with self.assertRaisesRegex(lane.LaneError, "executor result cannot be bound"):
+            self.seal("wf_changed", change)
+
 
 class ReviewerDefinitionTests(unittest.TestCase):
     """What the reviewer's own definition may say."""
@@ -1828,6 +1875,24 @@ class ReviewWorkflowTests(unittest.TestCase):
         run = self.dry_run(staged=False)
         self.assertEqual([c["phase"] for c in run["calls"]], ["Gate"])
         self.assertTrue(any("not staged" in item for item in run["result"]["human_queue"]))
+
+    def test_the_workflow_takes_no_host_path_for_the_paper(self):
+        """The prompt prints ``box_papers`` as they come."""
+        real = lane.args_checksum
+        for bad in ([], ["/c/vor.pdf"], ["/review/paper/x.md"],
+                    ["/review/paper/vor.pdf", "/c/notes.md"]):
+            def with_bad(args: dict, bad: list = bad) -> str:
+                args["papers"][0]["box_papers"] = bad
+                return real(args)
+            with self.subTest(bad=bad), mock.patch.object(lane, "args_checksum", with_bad), \
+                    self.assertRaisesRegex(AssertionError, "box_papers must name"):
+                self.dry_run(staged=True)
+
+    def test_the_reviewer_is_the_boxed_one_and_is_told_to_escalate(self):
+        """Without its tools a reviewer can still answer, so it is told not to."""
+        review = self.dry_run(staged=True)["calls"][1]
+        self.assertEqual(review["agentType"], "adversarial-reviewer")
+        self.assertIn("set status ESCALATE", review["prompt"])
 
 
 if __name__ == "__main__":
