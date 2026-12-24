@@ -21,12 +21,18 @@ Everything is under `/review` in the box. Nothing else of the computer is there 
 | `attempt/` | The copy that `stage-review` makes, its gate report included |
 | `paper/` | The paper, its declared supplements, and the paper's `meta.json` (bibliographic facts only) |
 | `runtime/hook.R` | The lane's hook, matching the run record's `lane_files` digest |
-| `instruments/` | The reviewer's two pushed instruments, plus `verdicts-and-precision.md` and `coverage-rules.md` |
+| `instruments/` | The reviewer's two pushed instruments, plus `coverage-rules.md`, and the verdict rules without their examples (below) |
 | `library/` | `openpyxl` and what it needs, at a pinned version, for the authors' spreadsheets |
 
 **What changed from draft 2, and why.** The calls of a real reviewer (17 October 2026, this paper) were repeated in the box. It had read
 the two extra instruments and `meta.json`, which draft 2 left out. Its pushed instruments had been too long for the prompt, so Claude Code
 had saved them to a file, which a boxed reviewer cannot open. And it had used `openpyxl` from the project's own environment.
+
+**The verdict rules name pilot papers.** The table of tolerances in `verdicts-and-precision.md` (lines 50-56) gives papers as its
+examples: Herskind for an exact match, and Marwick with "minor p-value difference". For a reviewer of one of those papers that is a hint of
+an earlier result. The file is frozen by the registration, so it cannot be edited, and the reviewer is not among its registered readers.
+Proposed: a program copies the definitions and the rules without the "Example" column, and the copy goes in the list. The simpler choice
+is to leave the file out, and lose the exact wording of the verdicts.
 
 It still needs no original attempt, other run, queue, planning note, Git history, or general checkout.
 
@@ -128,5 +134,5 @@ Each wave ends with the full test suite on the exact merged result. A third roun
 ## For Shawn
 
 1. The model run.
-2. The two extra instruments in the box. Recommended: they are the rules that verdicts are judged by, and hold nothing from any run.
+2. The verdict rules: a copy without the examples (recommended), or none at all. `coverage-rules.md` names no paper.
 3. The new version of the reviewer's definition, in wave 4.
