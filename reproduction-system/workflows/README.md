@@ -228,20 +228,28 @@ follow the main runbook, with these differences:
    and the reviewer may not.
 3. In the workflow, the gate step runs `check-attempt` with the
    **executor's** launch commit, since the sealed run records are checked
-   against it, and then `stage-review <attempt> --to <review folder>`.
+   against it, and then `stage-review <attempt> --to <review folder>
+   --config <run configuration>`.
    That copies the reviewable state and the gate report, checks the copy's
    digest against the attempt's, and prints the staging record, so the
-   harness records the copy the reviewer was handed. The reviewer reads
-   only the copy, named in its prompt as `Review copy:`. The executor's
+   harness records the copy the reviewer was handed. With `--config` it also
+   seals the reviewer's files: the copy, the paper and its supplements, the
+   hook the runs loaded, the instruments, and `openpyxl`. It prints the
+   review's identity (`box_review`), without which the workflow starts no
+   reviewer. The reviewer reads those files through `scripts/review-box.py`
+   and can open nothing else. The verdict rules go in without their
+   examples, which name the study's papers. A review can be opened once, so
+   a retry needs a fresh staging. The executor's
    report, the earlier review, the rulings, the audits, and the
    adjudicated result are withheld. So is anything derived from the
    rulings: the copied gate report's admitted coverage is recomputed with
    no rulings (lane v1.9), so the reviewer meets every issue unruled, as a
    first reviewer does, and never learns what a human admitted with the
    replaced review in hand. The attempt's own gate report keeps the ruled
-   figure for the operator, so it is blinded from the reviewer, in the
-   prompt and in the audit; only the gate step may read it. The withheld
-   records are blinded inside the copy too, where none should be. Staging
+   figure for the operator, so it is kept from the reviewer, and the audit
+   checks; only the gate step may read it. The reviewer's prompt no longer
+   lists what is blinded, since it cannot open any of it and the list would
+   say what exists. Staging
    refuses a gate report that records another plan or authors'-code
    manifest than the attempt's own.
 4. **Audit** as in step 11, **before clearing the scratch folder**, and
@@ -253,9 +261,8 @@ follow the main runbook, with these differences:
    gate report and checks the reviewer was handed that copy; admission
    needs it verified. The copy is compared whole, so a file added anywhere
    in it fails, and the first few files that were added, changed, or removed
-   are named. Only the compiled `.pyc` files that Python leaves in a
-   `__pycache__` folder are let pass, since a reviewer may compile a script
-   to check that it parses. It also fails a staged gate report whose admitted
+   are named. A boxed reviewer cannot write there, so nothing is let pass.
+   It also fails a staged gate report whose admitted
    coverage is not exactly the one computed with no rulings. When any of
    this fails, or the executor's clearance cannot be carried, or a
    configured paper has no reviewer result, `audit-run` names the paper and

@@ -375,6 +375,16 @@ LEGACY_ATTEMPTS_FILE = "reproduction-system/legacy-attempts.yaml"
 DEFAULT_REGISTRY = "corpus/evidence-packs/declared-links.yaml"
 DEFAULT_CORPUS_ROOT = "~/corpora/llm-reproducibility"
 CORPUS_PREFIX = "$CORPUS_ROOT/"
+CORPUS_RECORD = "meta.json"
+# The boxed reviewer (wiki/planning/reviewer-readable-inputs-design.md). The
+# reviewer's definition starts scripts/review-box.py on this same folder.
+BOX_ROOT = "~/.local/state/llmr-review-box"
+BOX_PREFIX = "/review/"
+BOX_LIBRARY = ("openpyxl", "et_xmlfile")
+LANE_HOOK = "reproduction-system/runtime/hook.R"
+INSTRUMENTS = "studies/open-science-compliance/protocol/instruments"
+VERDICT_RULES = f"{INSTRUMENTS}/verdicts-and-precision.md"
+COVERAGE_RULES = f"{INSTRUMENTS}/coverage-rules.md"
 # Quoted string literals naming a code file, as a wrapper would source or run it.
 CODE_REF_RE = re.compile(r"""["']([^"'\n]+?\.(?:R|r|Rmd|rmd|qmd|Rnw|py|ipynb|sh|jl))["']""")
 # Constructs that run code the gate cannot see by reading file names.
@@ -472,6 +482,7 @@ def load_module(name: str, rel_path: str) -> ModuleType:
     loader = importlib.machinery.SourceFileLoader(name, str(REPO_ROOT / rel_path))
     spec = importlib.util.spec_from_loader(name, loader)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses look their own module up
     loader.exec_module(module)
     return module
 
@@ -861,6 +872,16 @@ def paper_inputs(paper: dict) -> dict:
             "supplements": supplements}
 
 
+def pushed_specs(agent_type: str) -> list[dict]:
+    """The instruments pushed to ``agent_type``, as the hooks' library gives them."""
+    sys.path.insert(0, str(HOOKS_DIR))
+    try:
+        import hooklib  # noqa: PLC0415 — hooks dir is not a package
+    finally:
+        sys.path.pop(0)
+    return hooklib.pushed_instruments(hooklib.load_manifest(), agent_type)
+
+
 def receipt_keys(agent_type: str) -> list[str]:
     """Names of the instruments pushed to ``agent_type`` — the receipt keys.
 
@@ -870,13 +891,7 @@ def receipt_keys(agent_type: str) -> list[str]:
     the push payload is spilled to a file the agent may not see the name
     attributes, and one planner keyed by file stem instead.
     """
-    sys.path.insert(0, str(HOOKS_DIR))
-    try:
-        import hooklib  # noqa: PLC0415 — hooks dir is not a package
-    finally:
-        sys.path.pop(0)
-    names = [spec["name"] for spec in hooklib.pushed_instruments(hooklib.load_manifest(),
-                                                                  agent_type)]
+    names = [spec["name"] for spec in pushed_specs(agent_type)]
     if not names:
         raise LaneError(f"no pushed instruments registered for {agent_type!r}")
     return names
@@ -2017,10 +2032,14 @@ def cmd_build_review_args(args: argparse.Namespace) -> int:
                             f"before a review-only run")
         review_dir = Path(args.scratch_root).expanduser() / review_copy_folder(config, slug)
         papers.append({**item, "review_dir": str(review_dir.resolve()),
+                       "box_papers": [BOX_PREFIX + name for name in box_papers(paper)],
                        "executor": {key: entry.get(key) for key in (
                            "run_id", "workflow_run", "agent_id", "payload_sha256",
                            "launch_commit")}})
+    # Refused here, before any spend, rather than when the gate step seals.
+    reviewer_instruments(config)
     emit_args({"mode": "review-only", "run_id": config["run_id"], "attempt": config["attempt"],
+               "run_config": str(Path(config["_path"]).resolve()),
                "effort": config["effort"], "launch_commit": launch_commit,
                "agent_types": {"reviewer": config["agents"]["reviewer"]},
                "receipt_keys": {"reviewer": receipt_keys(config["agents"]["reviewer"])},
@@ -2036,10 +2055,16 @@ def cmd_stage_review(args: argparse.Namespace) -> int:
     """Stage an attempt's reviewable state for a review-only reviewer.
 
     Prints the state copied and counts; the withheld records are counted,
-    not named, since their names under the attempt are blinded.
+    not named, since their names under the attempt are blinded. With a run
+    configuration it also seals the reviewer's list of files (``seal_review``)
+    and prints the review's identity, which the reviewer needs to read any.
     """
-    result = stage_review(args.attempt_dir.expanduser().resolve(), args.to)
+    target_dir = args.attempt_dir.expanduser().resolve()
+    result = stage_review(target_dir, args.to)
     shown = {**result, "withheld": len(result["withheld"])}
+    if args.config is not None:
+        shown.update(seal_review(load_config(args.config), target_dir,
+                                 Path(result["review_dir"])))
     print(json.dumps(shown, indent=2, ensure_ascii=False))
     return 0
 
@@ -7504,10 +7529,9 @@ def copy_inventory(review_dir: Path) -> dict[str, str]:
 
     Unlike the reviewed state (``artefact_state``), it leaves out no record
     or folder of the lane's, so a record the reviewer should never meet
-    cannot sit in the copy unnoticed (the full review's F5, 2026-12-22). It
-    passes over one thing, which Python leaves when a reviewer compiles a
-    script to check that it parses: a ``__pycache__`` folder and the
-    ``.pyc`` files directly in it. Anything else there is listed.
+    cannot sit in the copy unnoticed (the full review's F5, 2026-12-22). A
+    boxed reviewer cannot write there, so nothing is passed over: lane v1.9
+    allowed for the ``.pyc`` files that Python left.
     """
     found: dict[str, str] = {}
     for path in sorted(review_dir.rglob("*")):
@@ -7515,9 +7539,8 @@ def copy_inventory(review_dir: Path) -> dict[str, str]:
         if path.is_symlink():
             found[rel] = f"link to {os.readlink(path)}"
         elif path.is_file():
-            if not (path.name.endswith(".pyc") and path.parent.name == "__pycache__"):
-                found[rel] = sha256_file(path)
-        elif path.name != "__pycache__":
+            found[rel] = sha256_file(path)
+        else:
             found[rel] = "folder"
     return found
 
@@ -7635,6 +7658,170 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
             "gate_report_sha256": sha256_file(review_dir / GATE_FILE),
             "gate_report_source_sha256": hashlib.sha256(source).hexdigest(),
             "staged_copy_sha256": json_digest(copy_inventory(review_dir))}
+
+
+def without_examples(text: str) -> str:
+    """An instrument's text without the "Example" column of its tables.
+
+    The verdict rules are frozen by the registration, and two of their tables
+    give the study's own papers as examples, one with its result. A blinded
+    reviewer gets the rules and not the examples (Shawn, 2026-12-24).
+    """
+    lines, drop = [], None
+    for line in text.splitlines(keepends=True):
+        cells = line.rstrip("\n").split("|") if line.startswith("|") else None
+        if cells is None:
+            drop = None
+        elif drop is None and "Example" in [c.strip() for c in cells]:
+            drop = [c.strip() for c in cells].index("Example")
+        if cells is not None and drop is not None:
+            if len(cells) <= drop + 1:
+                raise LaneError(f"a table row has no Example cell to leave out: {line.strip()}")
+            line = "|".join(cells[:drop] + cells[drop + 1:]) + "\n"
+        lines.append(line)
+    return "".join(lines)
+
+
+def named_papers(text: str, config: dict) -> list[str]:
+    """The study's papers that ``text`` names, by first author or by slug."""
+    slugs = {p["slug"] for p in config["papers"]}
+    slugs |= set((config.get("blinding") or {}).get("cross_paper_slugs") or [])
+    return sorted(slug for slug in slugs if slug in text or re.search(
+        rf"\b{re.escape(slug.split('-')[0].capitalize())}\b", text))
+
+
+def reviewer_instruments(config: dict) -> dict[str, bytes]:
+    """The instruments a boxed reviewer is given, by their name in the box.
+
+    Its pushed instruments are among them, because Claude Code saves a long
+    one to a file, which a boxed reviewer cannot open. The other two are the
+    rules a verdict is judged by, which the first reviewer of attempt 04
+    looked up for itself. None may name a paper of the study.
+
+    Raises:
+        LaneError: when an instrument names one.
+    """
+    pushed = [spec["path"] for spec in pushed_specs(config["agents"]["reviewer"])]
+    found = {f"instruments/{Path(rel).name}": (REPO_ROOT / rel).read_bytes()
+             for rel in [*pushed, COVERAGE_RULES]}
+    rules = (REPO_ROOT / VERDICT_RULES).read_text(encoding="utf-8")
+    found[f"instruments/{Path(VERDICT_RULES).stem}-without-examples.md"] = (
+        without_examples(rules).encode("utf-8"))
+    for name, data in found.items():
+        papers = named_papers(data.decode("utf-8"), config)
+        if papers:
+            raise LaneError(f"{name} names {', '.join(papers)}, so a blinded reviewer cannot "
+                            f"be given it")
+    return found
+
+
+def lane_hook(target_dir: Path, launch_commit: str) -> bytes:
+    """The hook the attempt's runs loaded, from the executor's launch commit.
+
+    Raises:
+        LaneError: when it is not the hook that every run record names.
+    """
+    shown = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{launch_commit}:{LANE_HOOK}"],
+                           capture_output=True, timeout=60)
+    if shown.returncode != 0:
+        raise LaneError(f"no {LANE_HOOK} at {launch_commit[:12]}")
+    named = {str((json.loads(path.read_text(encoding="utf-8")).get("lane_files") or {})
+                 .get("hook.R")) for path in target_dir.glob(f"{RECORDS_DIR}/run-*/run.json")}
+    if named != {hashlib.sha256(shown.stdout).hexdigest()}:
+        raise LaneError(f"the run records do not all name the {Path(LANE_HOOK).name} of "
+                        f"{launch_commit[:12]}")
+    return shown.stdout
+
+
+def box_papers(paper: dict) -> dict[str, Path]:
+    """A paper's files by their names in the box: the PDF, each supplement
+    under a plain name, and the corpus record beside the PDF if there is one
+    (bibliographic facts only)."""
+    inputs = paper_inputs(paper)
+    pdf = Path(inputs["paper_pdf"])
+    found = {f"paper/{pdf.name}": pdf}
+    for number, supplement in enumerate(inputs["supplements"], 1):
+        path = Path(supplement["path"])
+        found[f"paper/supplement-{number}{path.suffix.lower()}"] = path
+    if (pdf.parent / CORPUS_RECORD).is_file():
+        found[f"paper/{CORPUS_RECORD}"] = pdf.parent / CORPUS_RECORD
+    return found
+
+
+def seal_review(config: dict, target_dir: Path, review_dir: Path) -> dict:
+    """Seal everything a boxed reviewer may read, and nothing else.
+
+    The list: the staged copy, the paper and its supplements, the hook the
+    runs loaded, the reviewer's instruments, and the spreadsheet library.
+    The attempt's post-review records are named as withheld, so a file with
+    the content of one is refused whatever it is called; so are the same
+    records under ``superseded/``. (The attempt's own gate report is left out
+    of that when the copy's is identical to it, since then it shows nothing.)
+
+    Args:
+        config: The run configuration.
+        target_dir: The attempt that was staged.
+        review_dir: Its staged copy. The files made here go in a folder
+            beside it, which must not exist yet.
+
+    Returns:
+        ``box_review`` (the review's identity) and ``box_files`` (a count).
+
+    Raises:
+        LaneError: when anything on the list is missing, or cannot be shown
+            to be what it should be.
+    """
+    paper = next((p for p in config["papers"] if attempt_dir(config, p["slug"]).resolve()
+                  == target_dir.resolve()), None)
+    if paper is None:
+        raise LaneError(f"{display_path(target_dir)} is not an attempt of this run configuration")
+    entry, _, problems = carried_executor(target_dir)
+    if problems:
+        raise LaneError("the executor result cannot be bound: " + "; ".join(problems))
+    made = review_dir.parent / f"{review_dir.name}-made"
+    made.mkdir(parents=True)
+    listed: list[tuple[str, Path]] = [("attempt", review_dir), *box_papers(paper).items()]
+    for name, data in {f"runtime/{Path(LANE_HOOK).name}": lane_hook(
+            target_dir, str(entry.get("launch_commit"))), **reviewer_instruments(config)}.items():
+        path = made / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        listed.append((name, path))
+    for package in BOX_LIBRARY:
+        spec = importlib.util.find_spec(package)
+        if spec is None or not spec.submodule_search_locations:
+            raise LaneError(f"{package} is not installed, and the reviewer needs it")
+        folder = Path(spec.submodule_search_locations[0]).resolve()
+        listed += [(f"library/{package}/{path.relative_to(folder).as_posix()}", path)
+                   for path in sorted(folder.rglob("*.py"))]
+    withheld = [target_dir / rel for rel in POST_REVIEW_FILES if (target_dir / rel).is_file()]
+    withheld += [path for path in (target_dir / SUPERSEDED_DIR).rglob("*")
+                 if path.is_file() and path.name in {Path(rel).name for rel in POST_REVIEW_FILES}]
+    handed = sha256_file(review_dir / GATE_FILE)
+    withheld = [path for path in withheld
+                if path.name != GATE_FILE or sha256_file(path) != handed]
+    box = load_module("review_box", "scripts/review-box.py")
+    try:
+        review = box.seal(Path(BOX_ROOT).expanduser().resolve(), listed,
+                          [path.resolve() for path in withheld])
+        files = json.loads((Path(BOX_ROOT).expanduser() / f"{review}.json").read_text("utf-8"))
+    except box.Refused as exc:
+        raise LaneError(f"the review cannot be sealed: {exc}") from exc
+    return {"box_review": review, "box_files": len(files["files"])}
+
+
+def cited_path(slug: str, cited: str) -> str:
+    """A path a boxed reviewer cited, as the lane records paths.
+
+    ``/review/attempt/x`` is ``x`` in the attempt; ``/review/paper/x`` is
+    ``$CORPUS_ROOT/<slug>/x``. Any other path is returned as it came, so one
+    that names nothing still fails where evidence is resolved.
+    """
+    for box_name, stored in ((f"{BOX_PREFIX}attempt/", ""),
+                             (f"{BOX_PREFIX}paper/", f"{CORPUS_PREFIX}{slug}/")):
+        if cited.startswith(box_name):
+            return stored + cited[len(box_name):]
+    return cited
 
 
 def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
@@ -10593,6 +10780,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="copy an attempt's reviewable state for a review-only reviewer")
     p.add_argument("attempt_dir", type=Path)
     p.add_argument("--to", type=Path, required=True, help="a fresh folder outside the attempt")
+    p.add_argument("--config", type=Path, default=None,
+                   help="the review-only run configuration: also seal the reviewer's files")
     p.set_defaults(func=cmd_stage_review)
 
     p = sub.add_parser("check-attempt", help="deterministic artefact gate")
