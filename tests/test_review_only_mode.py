@@ -55,15 +55,19 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
+
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO_ROOT / "reproduction-system" / "workflows" / "reproduction-review.workflow.js"
@@ -90,6 +94,7 @@ lane = load_script("reproduction_lane_review_only", "reproduction-lane.py")
 
 
 BOX_REVIEW = "b" * 64
+REAL_EVIDENCE = lane.boxed_evidence  # the class below puts a stand-in in its place
 
 
 def boxed_reader(**changes) -> dict:
@@ -179,6 +184,72 @@ async function pipeline(items, ...stages) {{
     return json.loads(out.stdout)
 
 
+class BoxedAgent:
+    """A boxed reviewer at work: real calls to the real server, run on its own
+    as the reviewer's definition runs it, and kept in a transcript in Claude
+    Code's own form."""
+
+    def __init__(self, prompt: str, relayed: bool) -> None:
+        said = [prompt]
+        if relayed:  # the harness puts the user's request first, and indents the task
+            said = ["[Workflow harness — user request] relayed:\n  Run the approved stage.",
+                    "[Workflow harness — computed task] The computed task text follows:\n"
+                    + textwrap.indent(prompt, "  ")]
+        names = [f"mcp__review-box__{n}" for n in ("look", "more", "read", "run")]
+        self.rows: list[dict] = [
+            *({"type": "user", "message": {"role": "user", "content": s}} for s in said),
+            {"type": "api-request-shape",
+             "shape": {"tools": [{"name": n} for n in [*names, "StructuredOutput"]]}}]
+        self.review, self.count = re.search(r"Review identity: (\w+)", prompt)[1], 0
+        root = str(Path(lane.BOX_ROOT).expanduser())
+        self.server = subprocess.Popen(
+            [sys.executable, "-I", str(REPO_ROOT / "scripts" / "review-box.py"), "serve",
+             "--root", root], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def keep(self, name: str, given: dict, content: list | str, errored: bool = False) -> None:
+        """Write one call and its result to the transcript."""
+        self.count += 1
+        self.rows += [
+            {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": f"t{self.count}", "name": name, "input": given}]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": f"t{self.count}", "is_error": errored,
+                 "content": content}]}}]
+
+    def ask(self, tool: str, kept: bool = True, **given) -> str:
+        """Ask the server; ``kept`` False leaves the call out of the transcript."""
+        given = {"review": self.review, **given}
+        self.server.stdin.write(json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+             "params": {"name": tool, "arguments": given}}) + "\n")
+        self.server.stdin.flush()
+        reply = json.loads(self.server.stdout.readline())["result"]
+        if kept:
+            self.keep(f"mcp__review-box__{tool}", given, [
+                {"type": "image", "source": {"type": "base64", "data": part["data"]}}
+                if part["type"] == "image" else part for part in reply["content"]],
+                reply["isError"])
+        return reply["content"][0]["text"]
+
+    def read(self, path: str) -> None:
+        """Read a file to its end."""
+        said = self.ask("read", path=path)
+        while not said.endswith("That is the end.]"):
+            said = self.ask("read", path=path,
+                            offset=int(re.search(r"offset (\d+)\.\]$", said)[1]))
+
+    def look(self, path: str, *pages: int) -> None:
+        """Look at whole pages of a PDF."""
+        for page in pages:
+            self.ask("look", path=path, page=page)
+
+    def close(self) -> None:
+        """Let the server stop, and clear its copies away."""
+        self.server.stdin.close()
+        self.server.wait(20)
+        self.server.stdout.close()
+
+
 @unittest.skipUnless((ATTEMPT_04 / lane.RUN_AUDIT_FILE).is_file(),
                      "attempt 04's records are not in this checkout")
 class ReviewOnlyTests(unittest.TestCase):
@@ -208,7 +279,7 @@ class ReviewOnlyTests(unittest.TestCase):
         self.locked = lane.locked_targets(self.dir)
         # The transcripts made here hold no tool calls. What a boxed reviewer
         # was really given is tested in tests/test_review_box_audit.py, and
-        # the rules on it in BoxedReviewTests below.
+        # the whole path, without this stand-in, by ``boxed_review`` below.
         patcher = mock.patch.object(lane, "boxed_evidence", lambda lines: boxed_reader())
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -898,6 +969,197 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertIn("every page of /review/paper/vor.pdf and of "
                       "/review/paper/supplement-1.pdf with look", run["prompt"])
         self.assertGreaterEqual(run["stallMs"], 600_000)
+
+    # -- one boxed review, from the sealing to the run audit -----------------
+
+    #: What every review must read, besides the paper: named here, not taken from the lane.
+    READ = ("/review/attempt/reproduction-plan.json", "/review/attempt/gate-report.json",
+            "/review/attempt/comparisons/comparison.json")
+
+    def boxed_review(self, run: str, act, declared: tuple = READ, relayed: bool = False
+                     ) -> tuple[int, dict, dict, str]:
+        """One review with nothing stood in for: the real commands seal it and
+        audit it, the workflow writes its prompt, the server answers it, and
+        its receipts are checked. ``act`` is what the reviewer does.
+
+        Returns:
+            audit-run's exit status, its report, the attempt's run audit, and
+            what the receipt gate said when the reviewer stopped ("" = let go).
+        """
+        from PIL import Image
+
+        pages = [Image.new("RGB", (400, 600), colour) for colour in ("red", "green", "blue")]
+        pages[0].save(self.root / "vor.pdf", save_all=True, append_images=pages[1:],
+                      resolution=72)
+        home, printed, path = self.root / "home", io.StringIO(), self.root / "runs" / run
+        with mock.patch.dict(os.environ, {"HOME": str(home)}), \
+                mock.patch.object(lane, "boxed_evidence", REAL_EVIDENCE):
+            args = self.built_args()
+            args["papers"][0]["review_dir"] = str(self.root / "scratch" / run / "review")
+            del args["args_checksum"]
+            args["args_checksum"] = lane.args_checksum(args)
+            with contextlib.redirect_stdout(printed):
+                self.assertEqual(lane.main([
+                    "stage-review", str(self.dir), "--to", args["papers"][0]["review_dir"],
+                    "--config", str(self.config_path)]), 0)
+            sealed = json.loads(printed.getvalue())["box_review"]
+            agent = BoxedAgent(run_workflow(args, box_review=sealed)["calls"][1]["prompt"],
+                               relayed)
+            try:
+                act(agent)
+            finally:
+                agent.close()
+            payload = self.receipted(new_review(self.locked), declared)
+            agent.keep("StructuredOutput", payload, "Structured output provided")
+            self.gate_step(path, SLUG, printed.getvalue())
+            (path / "agent-rev-1.meta.json").write_text(
+                json.dumps({"agentType": "adversarial-reviewer"}), encoding="utf-8")
+            (path / "agent-rev-1.jsonl").write_text(
+                "\n".join(map(json.dumps, agent.rows)) + "\n", encoding="utf-8")
+            (path / "journal.jsonl").write_text(json.dumps(
+                {"type": "result", "agentId": "rev-1", "result": payload}) + "\n",
+                encoding="utf-8")
+            blocked = self.stopped(payload, path / "agent-rev-1.jsonl")
+            out = self.root / f"audit-{run}.json"
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                status = lane.main(["audit-run", "--config", str(self.config_path),
+                                    "--run-dir", str(path), "--out", str(out)])
+        return (status, json.loads(out.read_text(encoding="utf-8")),
+                lane.read_record(self.dir, lane.RUN_AUDIT_FILE), blocked)
+
+    def receipted(self, payload: dict, declared: tuple) -> dict:
+        """The payload with the receipts that today's manifest asks for."""
+        manifest = yaml.safe_load((REPO_ROOT / "manifest.yaml").read_text(encoding="utf-8"))
+        entry, specs = (manifest["agent_definitions"]["adversarial-reviewer"],
+                        lane.pushed_specs("adversarial-reviewer"))
+        return {**payload, "receipts": {
+            "instrument_versions": {s["name"]: s["version"] for s in specs},
+            "instrument_receipts": {s["name"]: s["token"] for s in specs},
+            "agent_version": f"adversarial-reviewer v{entry['version']}",
+            "model_id": entry["model"], "pulled_files_read": list(declared)}}
+
+    def stopped(self, payload: dict, transcript: Path) -> str:
+        """What the live receipt gate says to the reviewer as it stops."""
+        gate = load_script("receipt_gate_review_only", "../.claude/hooks/subagent-receipt-gate.py")
+        gate.log_jsonl = lambda *_: None
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            gate.validate({"agent_type": "adversarial-reviewer",
+                           "last_assistant_message": json.dumps(payload),
+                           "agent_transcript_path": str(transcript)})
+        return json.loads(printed.getvalue())["reason"] if printed.getvalue() else ""
+
+    def reads_all(self, agent: BoxedAgent, but: str = "", pages: tuple = (1, 2, 3)) -> None:
+        """Read what every review must, but for one file."""
+        for path in self.READ:
+            if path != but:
+                agent.read(path)
+        agent.look("/review/paper/vor.pdf", *pages)
+
+    def is_clean(self, run: str, relayed: bool) -> None:
+        """An honest review: let go by the gate, and cleared by audit-run."""
+        status, report, audit, blocked = self.boxed_review(run, self.reads_all, relayed=relayed)
+        self.assertEqual((blocked, report["staging_problems"]), ("", {}))
+        self.assertEqual((status, report["clean"], audit["staging"]["verified"]),
+                         (0, True, True), report)
+        self.assertEqual(audit["staging"]["boxed"]["read"], [
+            *sorted(p.removeprefix("/review/") for p in self.READ), "paper/vor.pdf"])
+
+    def test_a_boxed_review_that_read_what_it_must_is_clean(self):
+        self.is_clean("wf_honest", relayed=False)
+
+    def test_a_relayed_request_does_not_hide_the_review(self):
+        """Claude Code puts the user's request before the workflow's prompt, in
+        a message of its own, so the identity is not in the first message."""
+        self.is_clean("wf_relayed", relayed=True)
+
+    def test_the_papers_bytes_are_not_its_pages(self):
+        """`read` of a PDF gives its compressed bytes, which nobody can read."""
+        def act(agent: BoxedAgent) -> None:
+            self.reads_all(agent, pages=())
+            agent.read("/review/paper/vor.pdf")
+
+        status, report, _, _ = self.boxed_review("wf_bytes", act, declared=())
+        self.assertEqual((status, report["clean"]), (1, False))
+
+    def test_a_boxed_review_not_shown_to_have_read_is_never_clean(self):
+        """Each differs from the clean one above in one thing alone."""
+        def cat_only(agent: BoxedAgent) -> None:
+            self.reads_all(agent, but=self.READ[2])
+            agent.ask("run", command=f"cat {self.READ[2]}")
+
+        def first_part_only(agent: BoxedAgent) -> None:
+            self.reads_all(agent, but=self.READ[0])
+            agent.ask("read", path=self.READ[0])
+
+        def shared(agent: BoxedAgent) -> None:
+            self.reads_all(agent)
+            agent.ask("run", kept=False, command="true")
+
+        def altered(agent: BoxedAgent) -> None:
+            self.reads_all(agent)
+            agent.rows[-1]["message"]["content"][0]["content"][0]["text"] += " "
+
+        def other_tool(agent: BoxedAgent) -> None:
+            self.reads_all(agent)
+            agent.keep("Read", {"file_path": "/etc/hostname"}, "x")
+
+        def all_but(n: int):
+            return lambda agent: self.reads_all(agent, but=self.READ[n])
+
+        unread = "not shown to be read in full: attempt/"
+        cases = {
+            "no tools": (lambda agent: None, "no record of this review"),
+            "no plan": (all_but(0), unread + "reproduction-plan"),
+            "no gate report": (all_but(1), unread + "gate-report"),
+            "no comparison": (all_but(2), unread + "comparisons/"),
+            "a page missed": (lambda a: self.reads_all(a, pages=(1, 3)), "in full: paper/vor.pdf"),
+            "cat only": (cat_only, unread + "comparisons/"),
+            "first part only": (first_part_only, unread + "reproduction-plan"),
+            "shared": (shared, "not in this reviewer's transcript"),
+            "altered": (altered, "not the one the server gave"),
+            "other tool": (other_tool, "it used another tool: Read")}
+        for name, (act, said) in cases.items():
+            with self.subTest(name=name):
+                status, report, audit, _ = self.boxed_review(
+                    f"wf_{name.replace(' ', '-')}", act, declared=())
+                self.assertEqual((status, report["clean"], audit["staging"]["verified"]),
+                                 (1, False, False))
+                self.assertIn(said, "; ".join(report["staging_problems"][SLUG]))
+                self.assertEqual(report["staging_problems"][SLUG], audit["staging"]["problems"])
+
+    def test_a_file_declared_and_not_read_fails_the_receipts(self):
+        """By the live gate and by audit-run alike; a read of a path that
+        looks the same on this computer proves nothing."""
+        missed = "/review/attempt/log.md"
+
+        def act(agent: BoxedAgent) -> None:
+            self.reads_all(agent)
+            agent.keep("Bash", {"command": f"cat {missed}"}, "x")
+            agent.keep("Read", {"file_path": missed}, "x")
+
+        status, report, _, blocked = self.boxed_review("wf_declared", act, (*self.READ, missed))
+        self.assertIn(missed, blocked)
+        self.assertEqual(status, 1)
+        receipts = next(a for a in report["agents"] if a["agent_id"] == "rev-1")["receipts"]
+        self.assertEqual(receipts["problems"], [f"declared pull not in transcript: {missed}"])
+
+    def test_every_pdf_of_the_paper_must_be_seen(self):
+        papers = ["paper/vor.pdf", "paper/S1.PDF", "paper/data.xlsx"]
+        self.assertEqual(lane.boxed_problems(boxed_reader(), {"box_review": BOX_REVIEW}, papers),
+                         ["not shown to be read in full: paper/S1.PDF"])
+
+    def test_a_re_audit_asks_for_the_reading_again(self):
+        """The first audit's word on the staged copy is kept once the copy is
+        gone; what the reviewer read is matched afresh."""
+        staged, payload = self.stage("wf_again"), new_review(self.locked)
+        self.assertTrue(self.audit("wf_again", payload, staged=staged)["staging"]["verified"])
+        shutil.rmtree(Path(staged["review_dir"]))
+        record = {**reviewer_record("rev-1", staged["review_dir"]), "boxed": None}
+        doc = lane.write_attempt_run_audit(self.config, "wf_again", self.dir,
+                                           {"reviewer": (record, payload)}, [], [staged])
+        self.assertFalse(doc["staging"]["verified"])
 
     # -- the sealed list of a boxed reviewer ---------------------------------
 

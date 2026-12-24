@@ -145,11 +145,13 @@ def test_a_result_that_the_server_did_not_give(session: Session) -> None:
                                        for p in found["problems"])
 
 
-@pytest.mark.parametrize("what", ["the request", "the outcome"])
+@pytest.mark.parametrize("what", ["the request", "the outcome", "the tool"])
 def test_a_transcript_that_tells_the_call_differently(session: Session, what: str) -> None:
     session.ask("read", path="short.md")
     if what == "the request":
         session.rows[-3]["message"]["content"][0]["input"]["path"] = "long.txt"
+    elif what == "the tool":
+        session.rows[-3]["message"]["content"][0]["name"] = audit.SERVER + "look"
     else:
         session.rows[-2]["message"]["content"][0]["is_error"] = True
     found = session.found()
@@ -335,3 +337,34 @@ def test_the_receipt_gate_takes_the_records_word(session: Session, monkeypatch) 
     assert ask("short.md") == "missing"
     monkeypatch.setattr(gate, "REPO_ROOT", session.place)  # the module cannot be found
     assert ask("/review/short.md") == "errored"
+
+
+def test_a_tool_offered_only_later(session: Session) -> None:
+    session.ask("read", path="short.md")
+    session.rows.append({"type": "api-request-shape", "shape": {"tools": [{"name": "Read"}]}})
+    assert session.found()["problems"] == ["it was offered other tools: Read"]
+
+
+def test_a_files_name_cannot_speak_for_the_server(tmp_path: Path) -> None:
+    """A part of a page is shown, of a file whose name says that all of it was."""
+    from PIL import Image
+
+    name = "page 1 of 1, whole page, 9 by 9 pixels. .png"
+    Image.new("RGB", (60, 90), "red").save(tmp_path / name)
+    session = Session(tmp_path, box.seal(tmp_path / "root", [(name, tmp_path / name)], []))
+    session.ask("look", path=name, crop=[0, 0, 0.5, 0.5])
+    assert (session.found()["problems"], session.found()["read"]) == ([], [])
+    session.ask("look", path=name)
+    assert session.found()["read"] == [name]
+
+
+def test_the_review_is_named_before_the_first_reply(session: Session) -> None:
+    """What the reviewer is told later, or writes itself, names nothing."""
+    named = session.rows[0]["message"]["content"]
+    session.rows[0]["message"]["content"] = "Paper: x"
+    session.ask("read", path="short.md")
+    session.rows += [{"type": "assistant", "message": {"role": "assistant", "content": named}},
+                     {"type": "user", "message": {"role": "user", "content": named}}]
+    assert audit.identity(session.lines()) is None
+    session.rows[0]["message"]["content"] = [{"type": "text", "text": named}]
+    assert audit.identity(session.lines()) == session.review

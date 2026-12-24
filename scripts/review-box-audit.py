@@ -289,16 +289,24 @@ def match(root: Path, review: str, lines: list[str]) -> dict:
 
 
 def identity(lines: list[str]) -> str | None:
-    """Return the review that the agent's first message names, or None."""
+    """Return the review that the agent was told to do, or None.
+
+    Claude Code may relay the user's own request first and send the workflow's prompt as a second
+    message, so everything said to the agent before its first reply is read. Nothing after that
+    counts, and two different identities count as none.
+    """
+    named: set[str] = set()
     for row in entries(lines):
         message = row.get("message")
-        if isinstance(message, dict) and message.get("role") == "user":
-            told = message.get("content")
-            if isinstance(told, list):
-                told = "\n".join(str(p.get("text") or "") for p in told if isinstance(p, dict))
-            named = IDENTITY_RE.search(str(told))
-            return named[1] if named else None
-    return None
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") == "assistant":
+            break
+        told = message.get("content")
+        if isinstance(told, list):
+            told = "\n".join(str(p.get("text") or "") for p in told if isinstance(p, dict))
+        named |= set(IDENTITY_RE.findall(str(told)))
+    return named.pop() if len(named) == 1 else None
 
 
 def verdict(declared: str, lines: list[str], root: Path | None = None) -> tuple[str, str]:
