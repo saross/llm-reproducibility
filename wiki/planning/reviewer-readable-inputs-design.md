@@ -2,7 +2,7 @@
 
 Design, draft 3, 2026-12-24. Claude (Opus 5.6), after Astra's review of draft 2 (mail `20261223T065221.813579Z`) and a working
 prototype. Shawn approved designing this on 23 December 2026, and building it once two risky parts had been tested. **Both have been: the
-design stands, with additions.** Nothing in the lane uses the prototype yet.
+design stands, with additions.** Waves 1 to 3 are built and audited (24 December). **The mode cannot be used until wave 4.**
 
 ## Why
 
@@ -18,8 +18,8 @@ Everything is under `/review` in the box. Nothing else of the computer is there 
 | In the box | What it is |
 | --- | --- |
 | `attempt/` | The copy that `stage-review` makes, its gate report included |
-| `paper/` | The paper, its declared supplements, and the paper's `meta.json` (bibliographic facts only) |
-| `runtime/hook.R` | The lane's hook, matching the run record's `lane_files` digest |
+| `paper/` | The paper, its declared supplements, and a `meta.json` made for the box: title, authors, year, journal, and DOI. The corpus's own record tells of earlier attempts |
+| `runtime/` | The lane's hook and its two shims, matching the run record's `lane_files` digests |
 | `instruments/` | The reviewer's two pushed instruments, plus `coverage-rules.md`, and the verdict rules without their examples (below) |
 | `library/` | `openpyxl` and what it needs, at a pinned version, for the authors' spreadsheets |
 
@@ -27,7 +27,7 @@ Everything is under `/review` in the box. Nothing else of the computer is there 
 the two extra instruments and `meta.json`, which draft 2 left out. Its pushed instruments had been too long for the prompt, so Claude Code
 had saved them to a file, which a boxed reviewer cannot open. And it had used `openpyxl` from the project's own environment.
 
-**The verdict rules name pilot papers.** The table of tolerances in `verdicts-and-precision.md` (lines 50-56) gives papers as its
+**The verdict rules name pilot papers.** Two tables in `verdicts-and-precision.md` (lines 50-56 and 105-110) give papers as their
 examples: Herskind for an exact match, and Marwick with "minor p-value difference". For a reviewer of one of those papers that is a hint of
 an earlier result. The file is frozen by the registration, so it cannot be edited, and the reviewer is not among its registered readers.
 So a program copies the definitions and the rules without the "Example" column, and the copy goes in the list (Shawn, 24 December).
@@ -76,15 +76,17 @@ Records: pa-data `reports/review-box-readability-2026-12/` and `reports/review-b
 - **The paper can be read.** 42 of 42 printed values in Fig. 3 (panels a and b) and 63 of 63 cells of Table 1 agree with the transcription
   made on 17 October. All 426 pages of the 19 local papers display. A shell alone finds nothing on a scanned page.
 - **A real review's commands work.** 35 of 43 calls gave the same result. The other eight are explained in the records.
-- **The box holds so far.** 83 tests pass, twelve of them attempts to reach a planted record. Claude wrote both the server and the tests, so
-  this is not yet an audit.
+- **The box holds.** Two fresh auditors attacked the server and its tests, in two rounds. The first said "not yet", with two serious faults;
+  the second said yes for the walls. Twelve of Claude's first tests could not have failed, and were replaced.
+- **What counts as read** was audited once. Nothing forged, cut, or shared got past the matching. Eleven details, and one fault that would
+  have refused every honest review, are fixed. One end-to-end test now covers the path from sealing to a clean run audit.
 - **A workflow's agent gets the boxed tools, and no other that can read.** It read a label that exists only in a picture, a table cell, and
   the end of a long file. It was also offered `advisor`, a second model that sees only the agent's own conversation, and did not use it.
 - **No model has tested the walls.** Auto mode's own check stopped the one attempt before it reached the server.
 
 ## What has to change in the lane
 
-Draft 2 and Astra's review named the first five. The sixth was found while writing this.
+Draft 2 and Astra's review named the first five. The sixth was found while writing this. **All but item 3 are done.**
 
 1. **`stage-review`** seals the list, with the attempt's post-review records given as withheld, and prints the review's identity.
 2. **The workflow** passes that identity, and names the new tools where it now asks for Read or a plain `cat`.
@@ -112,17 +114,27 @@ to actual bytes, or left out.
 
 ## Building it, in waves
 
-1. **The server:** two fresh auditors, one for the code and one for the tests.
-2. **Sealing and the workflow** (items 1, 2, 7, and 8), and the same audit.
-3. **The audit, the reconciler, and the receipt gate** (items 4 to 6), tested on transcripts from the model run, and the same audit.
-4. **The new definition** (item 3), Astra's review of the whole, and a rehearsal with no paper at stake.
+1. [x] 2026-12-24 **The server,** `scripts/review-box.py`, and its audits.
+2. [x] 2026-12-24 **Sealing and the workflow** (items 1, 2, 7, and 8), and its audits.
+3. [x] 2026-12-24 **The audit, the reconciler, and the receipt gate** (items 4 to 6), through one module, `scripts/review-box-audit.py`, and
+   its first audit.
+4. [ ] **The definition** (item 3), Astra's review of the whole, and a rehearsal with no paper at stake. The rehearsal should read about six
+   long files in one turn, meet one refusal, and run in the pilot's own permission mode.
 
-Each wave ends with the full test suite on the exact merged result. A third round of fixes on any wave stops it for a new look at scope.
+## The definition is shared (found while building)
+
+The execute workflow starts the same `adversarial-reviewer`, on an attempt that is never sealed. If that definition had only the boxed
+tools, its reviewer could read nothing. Two ways, for Shawn:
+
+- **A. A second definition for review-only runs.** Execute mode stays as it is. A test holds the two texts to the same instructions.
+- **B. Box both modes at once.** One definition, and the better protection everywhere, but execute mode has to seal too, and be audited, before
+  the pilot can run.
+
+Claude recommends A now, and B later as its own change, as was settled with Astra.
 
 ## Costs and risks
 
-- **Size.** The server and its tests are already 1,065 lines. The lane's changes are a guess: 400 to 900 more, tests included. Draft 2
-  guessed 550 to 1,100 for everything.
+- **Size.** Waves 1 to 3 add about 4,000 lines, more than half of them tests. Draft 2 guessed 550 to 1,100 for everything.
 - **An honest review may fail at first,** if it needs something the list leaves out. The refusal tells the reviewer to name it under
   `unable_to_verify`, so that the list can be corrected.
 - **The server needs `systemd-run` and `bwrap`,** so for now it runs only on Linux with a user session. Elsewhere it refuses to start.
@@ -141,4 +153,4 @@ Each wave ends with the full test suite on the exact merged result. A third roun
 
 1. [x] 2026-12-24 The model run: "yes".
 2. [x] 2026-12-24 The verdict rules: a copy without the examples, "as recommended". `coverage-rules.md` names no paper.
-3. [ ] The new version of the reviewer's definition, in wave 4.
+3. [ ] The definition: A or B, above, and then its text.
