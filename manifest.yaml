@@ -494,6 +494,8 @@ shared_content:
         mechanism: push
       - agent: adversarial-reviewer
         mechanism: push
+      - agent: adversarial-reviewer-boxed   # the same reviewer, for review-only runs
+        mechanism: push
   adversarial-review-framework:
     canonical_file: .claude/skills/reproduction-assessor/references/adversarial-review-framework.md
     version: "1.1"
@@ -502,6 +504,8 @@ shared_content:
     status: governed-instrument  # not OSF-frozen; §8 regression gate applies (promoted pull→push, design §5)
     consumers:
       - agent: adversarial-reviewer
+        mechanism: push
+      - agent: adversarial-reviewer-boxed   # the same reviewer, for review-only runs
         mechanism: push
   fair-principles-guide:
     canonical_file: .claude/skills/research-assessor/references/infrastructure/fair-principles-guide.md
@@ -586,6 +590,15 @@ agent_definitions:
     version: "1.4.2"
     model: claude-opus-5-5
     sha256: "787a9dec9318a43aa4b69a8802293250938c3149018320de2fd921653a20c7e8"
+  # The same instructions for review-only runs, whose reviewer can open only the
+  # sealed files (wiki/planning/reviewer-readable-inputs-design.md). It carries the
+  # version of the text it mirrors: the lane reads concerns by that version, and
+  # tests/test_review_only_mode.py holds the two in step.
+  adversarial-reviewer-boxed:
+    file: .claude/agents/adversarial-reviewer-boxed.md
+    version: "1.4.2"
+    model: claude-opus-5-5
+    sha256: "36e4c2fcdb6436810137b51bb2305fc6393e0da877c2c99d1c94d2e7735612d7"
 
 # Reference datasets read as ground truth by registered analyses
 # (monitoring plan §4 class E8; §9 Q4: register-without-rewrite —
@@ -758,6 +771,7 @@ entity_checks:
   agent_definitions.reproduction-planner: {class: E2}
   agent_definitions.reproduction-executor: {class: E2}
   agent_definitions.adversarial-reviewer: {class: E2}
+  agent_definitions.adversarial-reviewer-boxed: {class: E2}
   # E3 — versioned prose artefacts
   components.workflow: {class: E3, version_source: markdown-header}
   components.extraction_plan: {class: E3, version_source: markdown-header}

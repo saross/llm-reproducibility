@@ -108,7 +108,7 @@ def boxed_reader(**changes) -> dict:
 def reviewer_record(agent_id: str, review_copy: str = "") -> dict:
     """A clean governed reviewer's agent audit, as ``audit_agent`` gives it,
     its prompt naming the staged copy it was handed."""
-    return {"agent_id": agent_id, "agent_type": "adversarial-reviewer", "clean": True,
+    return {"agent_id": agent_id, "agent_type": "adversarial-reviewer-boxed", "clean": True,
             "receipts": {"valid": True, "problems": []},
             "blinding": {"contaminating": [], "warnings": [], "noted": []},
             "writes_outside_scope": [], "launch_message": None,
@@ -125,7 +125,7 @@ def new_review(locked: list[str], summary: str = "T02's comparison rests on one 
     """A QUALIFIED v1.4 review of the copy: one concern on T02, a method row
     for every locked target."""
     return {"status": "OK", "paper_slug": SLUG, "overall": "QUALIFIED",
-            "receipts": {"agent_version": "adversarial-reviewer v1.4"},
+            "receipts": {"agent_version": "adversarial-reviewer-boxed v1.4.2"},
             "dimensions": {k: {"verdict": "CONCERN" if k == "quantitative_claims" else "PASS",
                                "findings": []} for k in lane.DIMENSION_KEYS},
             "verdict_challenge": {"executor_verdict": "SUCCESSFUL",
@@ -265,7 +265,7 @@ class ReviewOnlyTests(unittest.TestCase):
             "run_id": "review-only-test", "attempt": 4, "effort": "high", "mode": "review-only",
             "output_root": str(self.root / "outputs"),
             "agents": {"planner": "reproduction-planner", "executor": "reproduction-executor",
-                       "reviewer": "adversarial-reviewer"},
+                       "reviewer": "adversarial-reviewer-boxed"},
             "schemas": {"plan": "reproduction-system/schemas/reproduction-plan-output.json",
                         "execution":
                             "reproduction-system/schemas/reproduction-execution-output.json",
@@ -346,7 +346,7 @@ class ReviewOnlyTests(unittest.TestCase):
         journal = []
         for agent_id, payload in results:
             (path / f"agent-{agent_id}.meta.json").write_text(
-                json.dumps({"agentType": "adversarial-reviewer"}), encoding="utf-8")
+                json.dumps({"agentType": "adversarial-reviewer-boxed"}), encoding="utf-8")
             (path / f"agent-{agent_id}.jsonl").write_text(json.dumps(
                 {"message": {"role": "user", "content": prompt}}) + "\n", encoding="utf-8")
             journal.append(json.dumps({"type": "result", "agentId": agent_id,
@@ -575,7 +575,7 @@ class ReviewOnlyTests(unittest.TestCase):
         copy = self.root / "scratch" / "review-only-test" / SLUG / "review" / lane.GATE_FILE
         self.assertIn(f"{SLUG}/reproduction/attempt-04/{lane.GATE_FILE}",
                       lane.blinding_args(self.config)["forbidden_substrings"])
-        found = self.blinding_of("adversarial-reviewer", copy, source)["contaminating"]
+        found = self.blinding_of("adversarial-reviewer-boxed", copy, source)["contaminating"]
         self.assertEqual([c["path"] for c in found], [str(source)])
         gate_step = self.blinding_of("general-purpose", source)
         self.assertEqual((gate_step["contaminating"], gate_step["warnings"]), ([], []))
@@ -712,7 +712,7 @@ class ReviewOnlyTests(unittest.TestCase):
         """The reviewer-retry test: a retried result is resolved by hand."""
         payload = new_review(self.locked)
         run = self.run_dir("wf_review-1", ("rev-1", payload), ("rev-2", payload))
-        with self.assertRaisesRegex(lane.LaneError, "two adversarial-reviewer results"):
+        with self.assertRaisesRegex(lane.LaneError, "two adversarial-reviewer-boxed results"):
             self.persist(run)
 
     def test_an_adjudicated_attempt_can_be_gated_again(self):
@@ -945,6 +945,22 @@ class ReviewOnlyTests(unittest.TestCase):
             (sealed / f"{BOX_REVIEW}.json").unlink()
             self.assertFalse(audit("wf_another", gone)["verified"])
 
+    def test_each_mode_has_its_own_reviewer(self):
+        """An execute run seals nothing, so a boxed reviewer could read nothing
+        there; and a review-only run must not start one that is not boxed."""
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        for mode, reviewer, build, said in (
+                ("review-only", "adversarial-reviewer", lane.cmd_build_review_args, "needs agents"),
+                ("execute", "adversarial-reviewer-boxed", lane.cmd_build_exec_args, "seals")):
+            with self.subTest(mode=mode):
+                changed = {**config, "mode": mode,
+                           "agents": {**config["agents"], "reviewer": reviewer}}
+                self.config_path.write_text(json.dumps(changed), encoding="utf-8")
+                with mock.patch.object(lane, "resolve_launch_commit", return_value=COMMIT), \
+                        self.assertRaisesRegex(lane.LaneError, said):
+                    build(argparse.Namespace(config=self.config_path, out=None,
+                                             scratch_root=str(self.root / "scratch")))
+
     def test_a_gate_step_that_sealed_nothing_fails_the_audit(self):
         staged = {k: v for k, v in self.stage("wf_unsealed").items() if k != "box_review"}
         run = self.run_dir("wf_unsealed", ("rev-1", new_review(self.locked)), staged=staged)
@@ -1013,7 +1029,7 @@ class ReviewOnlyTests(unittest.TestCase):
             agent.keep("StructuredOutput", payload, "Structured output provided")
             self.gate_step(path, SLUG, printed.getvalue())
             (path / "agent-rev-1.meta.json").write_text(
-                json.dumps({"agentType": "adversarial-reviewer"}), encoding="utf-8")
+                json.dumps({"agentType": "adversarial-reviewer-boxed"}), encoding="utf-8")
             (path / "agent-rev-1.jsonl").write_text(
                 "\n".join(map(json.dumps, agent.rows)) + "\n", encoding="utf-8")
             (path / "journal.jsonl").write_text(json.dumps(
@@ -1031,12 +1047,12 @@ class ReviewOnlyTests(unittest.TestCase):
     def receipted(self, payload: dict, declared: tuple) -> dict:
         """The payload with the receipts that today's manifest asks for."""
         manifest = yaml.safe_load((REPO_ROOT / "manifest.yaml").read_text(encoding="utf-8"))
-        entry, specs = (manifest["agent_definitions"]["adversarial-reviewer"],
-                        lane.pushed_specs("adversarial-reviewer"))
+        entry, specs = (manifest["agent_definitions"]["adversarial-reviewer-boxed"],
+                        lane.pushed_specs("adversarial-reviewer-boxed"))
         return {**payload, "receipts": {
             "instrument_versions": {s["name"]: s["version"] for s in specs},
             "instrument_receipts": {s["name"]: s["token"] for s in specs},
-            "agent_version": f"adversarial-reviewer v{entry['version']}",
+            "agent_version": f"adversarial-reviewer-boxed v{entry['version']}",
             "model_id": entry["model"], "pulled_files_read": list(declared)}}
 
     def stopped(self, payload: dict, transcript: Path) -> str:
@@ -1045,7 +1061,7 @@ class ReviewOnlyTests(unittest.TestCase):
         gate.log_jsonl = lambda *_: None
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
-            gate.validate({"agent_type": "adversarial-reviewer",
+            gate.validate({"agent_type": "adversarial-reviewer-boxed",
                            "last_assistant_message": json.dumps(payload),
                            "agent_transcript_path": str(transcript)})
         return json.loads(printed.getvalue())["reason"] if printed.getvalue() else ""
@@ -1342,7 +1358,7 @@ class ReviewOnlyTests(unittest.TestCase):
         self.config = lane.load_config(self.config_path)
         own = str(self.config_path)
         self.assertEqual(self.blinding_of("general-purpose", own)["contaminating"], [])
-        for agent, path in (("adversarial-reviewer", own),
+        for agent, path in (("adversarial-reviewer-boxed", own),
                             ("general-purpose", str(folder / "rulings.json")),
                             ("general-purpose", own + ".bak"),
                             ("general-purpose", str(folder))):
@@ -1421,9 +1437,9 @@ class ReviewOnlyTests(unittest.TestCase):
         copy = Path(self.built_args()["papers"][0]["review_dir"])
         for name in (lane.RULINGS_FILE, lane.REVIEW_FILE, lane.RUN_AUDIT_FILE,
                      f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}"):
-            found = self.blinding_of("adversarial-reviewer", copy / name)["contaminating"]
+            found = self.blinding_of("adversarial-reviewer-boxed", copy / name)["contaminating"]
             self.assertEqual([c["path"] for c in found], [str(copy / name)])
-        clean = self.blinding_of("adversarial-reviewer", copy / lane.GATE_FILE,
+        clean = self.blinding_of("adversarial-reviewer-boxed", copy / lane.GATE_FILE,
                                  copy / lane.COMPARISON_FILE, copy / lane.PLAN_FILE)
         self.assertEqual((clean["contaminating"], clean["warnings"]), ([], []))
 
@@ -1846,12 +1862,12 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual(len(lane.withheld_records(self.config)), 34)
         for folder in (self.dir, second, *copies):
             path = folder / lane.RULINGS_FILE
-            found = self.blinding_of("adversarial-reviewer", path)["contaminating"]
+            found = self.blinding_of("adversarial-reviewer-boxed", path)["contaminating"]
             self.assertEqual([c["path"] for c in found], [str(path)])
         self.assertEqual(len(self.blinding_of(
-            "adversarial-reviewer", second / lane.GATE_FILE)["contaminating"]), 1)
+            "adversarial-reviewer-boxed", second / lane.GATE_FILE)["contaminating"]), 1)
         self.assertEqual(self.blinding_of(
-            "adversarial-reviewer", copies[1] / lane.GATE_FILE)["contaminating"], [])
+            "adversarial-reviewer-boxed", copies[1] / lane.GATE_FILE)["contaminating"], [])
 
     def test_rulings_on_the_replaced_review_lapse(self):
         """Output side (Shawn, 2026-10-31): rulings follow the review, and
@@ -2066,7 +2082,7 @@ class ReviewOnlyTests(unittest.TestCase):
         may change. So no part of one can reach it by the list, a file's
         content, or the prompt."""
         before = self.given("wf_before", "")
-        self.assertEqual(before[0], "adversarial-reviewer")
+        self.assertEqual(before[0], "adversarial-reviewer-boxed")
         told = {"payload": {"overall": "TELLTALE", "summary": "TELLTALE"}, "issues": ["TELLTALE"],
                 "rulings": [{"issue": "x", "decision": "admissible", "reason": "TELLTALE"}]}
         for name in (lane.REVIEW_FILE, lane.RULINGS_FILE, lane.AUDIT_FILE, lane.ADJUDICATED_FILE,
@@ -2103,12 +2119,65 @@ class ReviewerDefinitionTests(unittest.TestCase):
     # for file names, so a result told in a sentence passed them twice.
     EARLIER_RUN = re.compile(r"pilot|attempt[- ]0\d|herskind", re.IGNORECASE)
 
-    def test_the_definition_names_no_earlier_run(self):
-        text = (REPO_ROOT / ".claude" / "agents" / "adversarial-reviewer.md").read_text(
-            encoding="utf-8")
-        self.assertEqual(self.EARLIER_RUN.findall(text), [])
+    AGENTS = REPO_ROOT / ".claude" / "agents"
+
+    def definition(self, name: str) -> tuple[dict, str]:
+        """An agent definition's settings and its text."""
+        import yaml
+        _, front, text = (self.AGENTS / f"{name}.md").read_text(encoding="utf-8").split(
+            "---\n", 2)
+        return yaml.safe_load(front), text
+
+    def test_no_definition_names_an_earlier_run(self):
+        for name in ("adversarial-reviewer", "adversarial-reviewer-boxed"):
+            text = (self.AGENTS / f"{name}.md").read_text(encoding="utf-8")
+            self.assertEqual(self.EARLIER_RUN.findall(text), [], name)
         # The sentence that v1.4.2 removed ended so (its result is not repeated).
         self.assertRegex("in the\n     gate 1.3.1 pilot.", self.EARLIER_RUN)
+
+    def test_the_two_reviewers_differ_only_where_they_must(self):
+        """The boxed reviewer has the same instructions, but for how it reads
+        (Shawn, 2026-12-25: a second definition). The differences are kept in a
+        file: a change to either definition fails here until the same change is
+        made to the other, or the file is made anew on purpose."""
+        import difflib
+        plain, boxed = ((self.AGENTS / f"{name}.md").read_text(encoding="utf-8").splitlines(True)
+                        for name in ("adversarial-reviewer", "adversarial-reviewer-boxed"))
+        found = "".join(difflib.unified_diff(plain, boxed, "adversarial-reviewer",
+                                             "adversarial-reviewer-boxed", n=0))
+        kept = REPO_ROOT / "tests" / "fixtures" / "boxed-reviewer.diff"
+        self.assertEqual(found, kept.read_text(encoding="utf-8"))
+        import yaml
+        registry = yaml.safe_load((REPO_ROOT / "manifest.yaml").read_text())["agent_definitions"]
+        for key in ("version", "model"):
+            self.assertEqual(registry["adversarial-reviewer"][key],
+                             registry["adversarial-reviewer-boxed"][key])
+        self.assertEqual(lane.receipt_keys("adversarial-reviewer"),
+                         lane.receipt_keys("adversarial-reviewer-boxed"))
+
+    def test_the_boxed_reviewer_has_the_box_and_nothing_else(self):
+        """The server is started as the definition says, from another folder."""
+        front, text = self.definition("adversarial-reviewer-boxed")
+        tools = [t.strip() for t in front["tools"].split(",")]
+        audit = lane.load_module("review_box_audit", "scripts/review-box-audit.py")
+        self.assertEqual(set(tools), set(audit.TOOLS))
+        self.assertIs(front["omitClaudeMd"], True)
+        self.assertNotIn("$CORPUS_ROOT", text)
+        self.assertNotIn(".claude/projects", text)
+        (name, server), = front["mcpServers"][0].items()
+        self.assertTrue(all(t.startswith(f"mcp__{name}__") for t in tools))
+        self.assertIn("$HOME" + lane.BOX_ROOT.removeprefix("~"), server["args"][-1])
+        with tempfile.TemporaryDirectory() as home:
+            env = {key: value for key, value in os.environ.items()
+                   if key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")}
+            done = subprocess.run(
+                [server["command"], *server["args"]], cwd="/", text=True, capture_output=True,
+                input='{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}\n', timeout=60,
+                env={**env, "HOME": home, "PATH": "/usr/bin",
+                     "CLAUDE_PROJECT_DIR": str(REPO_ROOT)}, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        listed = json.loads(done.stdout)["result"]["tools"]
+        self.assertEqual({f"mcp__{name}__{t['name']}" for t in listed}, set(tools))
 
 
 class ReviewWorkflowTests(unittest.TestCase):
@@ -2151,7 +2220,7 @@ class ReviewWorkflowTests(unittest.TestCase):
                               "payload_sha256": "d" * 64, "launch_commit": "e" * 40}}
         args = {"mode": "review-only", "run_id": "r1", "attempt": 4, "effort": "high",
                 "run_config": "/repo/run-config.yaml",
-                "launch_commit": COMMIT, "agent_types": {"reviewer": "adversarial-reviewer"},
+                "launch_commit": COMMIT, "agent_types": {"reviewer": "adversarial-reviewer-boxed"},
                 "receipt_keys": {"reviewer": ["framework"]}, "rulings": [],
                 "schemas": {"review": {"type": "object"}}, "repo_root": "/repo",
                 "blinding": {"forbidden_substrings": ["wiki/"], "cross_paper_slugs": []},
@@ -2206,7 +2275,7 @@ class ReviewWorkflowTests(unittest.TestCase):
     def test_the_reviewer_is_the_boxed_one_and_is_told_to_escalate(self):
         """Without its tools a reviewer can still answer, so it is told not to."""
         review = self.dry_run(staged=True)["calls"][1]
-        self.assertEqual(review["agentType"], "adversarial-reviewer")
+        self.assertEqual(review["agentType"], "adversarial-reviewer-boxed")
         self.assertIn("set status ESCALATE", review["prompt"])
 
 

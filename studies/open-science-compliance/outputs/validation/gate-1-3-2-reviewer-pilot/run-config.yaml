@@ -62,7 +62,7 @@ rulings:
 agents:
   planner: reproduction-planner
   executor: reproduction-executor
-  reviewer: adversarial-reviewer
+  reviewer: adversarial-reviewer-boxed   # can open only the sealed files (2026-12-25)
 
 schemas:
   plan: reproduction-system/schemas/reproduction-plan-output.json

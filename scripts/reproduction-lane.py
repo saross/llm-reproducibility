@@ -380,6 +380,7 @@ RECORD_FACTS = ("doi", "title", "authors", "year", "journal")
 # The boxed reviewer (wiki/planning/reviewer-readable-inputs-design.md). The
 # reviewer's definition starts scripts/review-box.py on this same folder.
 BOX_ROOT = "~/.local/state/llmr-review-box"
+BOXED_REVIEWER = "adversarial-reviewer-boxed"
 BOX_PREFIX = "/review/"
 BOX_LIBRARY = ("openpyxl", "et_xmlfile")
 LANE_HOOK = "reproduction-system/runtime/hook.R"
@@ -1964,6 +1965,9 @@ def cmd_build_exec_args(args: argparse.Namespace) -> int:
     if config["mode"] != "execute":
         raise LaneError(f"this run configuration is mode {config['mode']!r}: build its args "
                         f"with build-review-args")
+    if config["agents"]["reviewer"] == BOXED_REVIEWER:
+        raise LaneError(f"{BOXED_REVIEWER} can read only sealed files, and an execute run seals "
+                        f"none: use adversarial-reviewer")
     launch_commit = resolve_launch_commit()
     papers, skipped = [], []
     for paper in config["papers"]:
@@ -2012,6 +2016,9 @@ def cmd_build_review_args(args: argparse.Namespace) -> int:
     if config["mode"] != "review-only":
         raise LaneError(f"this run configuration is mode {config['mode']!r}: a review-only run "
                         f"needs mode: review-only")
+    if config["agents"]["reviewer"] != BOXED_REVIEWER:
+        raise LaneError(f"a review-only run needs agents.reviewer: {BOXED_REVIEWER}, which can "
+                        f"open only the files sealed for it")
     launch_commit = resolve_launch_commit()
     papers, skipped = [], []
     for paper in config["papers"]:

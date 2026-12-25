@@ -24,7 +24,7 @@ export const meta = {
 //             then stage-review, which copies the reviewable state and the
 //             gate report into a fresh folder and prints the state it copied,
 //             so the harness records the reviewed state.
-//   Review  — governed `adversarial-reviewer` in a fresh context, able to read
+//   Review  — governed `adversarial-reviewer-boxed` in a fresh context, able to read
 //             only the sealed files, the staged copy among them (Shawn,
 //             2026-10-30: a clean copy, never the attempt with the earlier
 //             review blinded by name). It runs only where the copy was staged
@@ -87,7 +87,7 @@ if (!EFFORT_LEVELS.includes(effort)) {
 if (!HEX40.test(launch_commit || '')) {
   throw new Error(`launch_commit must be a full 40-hex commit hash, got: ${launch_commit}`)
 }
-if (agent_types.reviewer !== 'adversarial-reviewer' || agent_types.executor !== undefined) {
+if (agent_types.reviewer !== 'adversarial-reviewer-boxed' || agent_types.executor !== undefined) {
   throw new Error(`unexpected agent types: ${JSON.stringify(agent_types)}`)
 }
 if (!Array.isArray(papers) || papers.length === 0) throw new Error('papers: empty')

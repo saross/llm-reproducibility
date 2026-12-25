@@ -223,7 +223,11 @@ follow the main runbook, with these differences:
    first.
 2. **API gate**, then run the workflow as in step 4. Launch from a fresh
    session after any change to agent definitions, hooks, or workflow
-   scripts. The prompt scan (step 3) has one expected hit: the gate step's
+   scripts. The reviewer is `adversarial-reviewer-boxed`, and its session is
+   started, in this repository's trusted folder, with
+   `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --settings '{"includeGitInstructions": false}'`:
+   without that, the reviewer is offered a second model to consult, and is
+   given Git's status with the latest commit titles. The prompt scan (step 3) has one expected hit: the gate step's
    prompt names the attempt's `gate-report.json`, which that step may read
    and the reviewer may not.
 3. In the workflow, the gate step runs `check-attempt` with the
