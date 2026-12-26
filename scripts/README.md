@@ -20,6 +20,7 @@ This directory contains project-level utility scripts that support the variabili
 | `validate-run-uniqueness.sh` | Verify runs have unique content (not copies) | After completing variability test runs |
 | `batch-assess.py` | Rapid quality assessment across extractions | Batch validation, quality comparison |
 | `check-manifest-consistency.py` | Verify the shared-content registry against the tree | Every commit (hook); orchestrator pre-flight; after editing an instrument |
+| `list-raised-digits.py` | List raised digits that follow a number, by page (10⁴ can be read as 104) | Before a paper is extracted or assessed |
 | `fetch-corpus.py` | Acquire and verify corpus files against a manifest | Corpus acquisition sessions |
 | `sync-corpus.sh` | Mirror the out-of-tree corpus store to QNAP | After each acquisition session |
 | `install-git-hooks.sh` | Install pre-commit hooks | Initial setup, new clones |
@@ -205,6 +206,23 @@ fenced block and table row matched (erratum-log Entry 2).
 a green baseline fixture plus one injected defect per test).
 
 **Override (work in progress only):** `MANIFEST_GATE_OVERRIDE=1 git commit ...`
+
+### list-raised-digits.py
+
+**Purpose:** Find the numbers that extracted text gets wrong. A power or the mark of a note can run
+into the number before it, so that 10⁴ km² comes out as "104 km2". The script looks at the PDF
+itself, lists each such place with its page, and ends with a line for the assessor, who reads those
+numbers in the PDF. It changes no file.
+
+**Usage:**
+
+```bash
+venv/bin/python scripts/list-raised-digits.py connor-et-al-2013   # all PDFs of a paper in the store
+venv/bin/python scripts/list-raised-digits.py path/to/paper.pdf
+```
+
+Pages that are pictures, or have no text, are named, since nothing can be found there. A PDF that is
+mostly such pages, as a scan is, is reported as not checked, with exit status 1.
 
 ### install-git-hooks.sh
 
