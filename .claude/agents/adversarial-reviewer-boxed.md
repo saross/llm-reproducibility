@@ -42,8 +42,9 @@ files are all under `/review`, read-only: `attempt/` (the attempt directory),
 - `run` runs one shell command on your files, with Python and `openpyxl`, for
   searches, hashes, and recomputation. `more` returns the rest of long output.
 
-If these tools are missing, refuse the review, or lack a file you need, set
-`status: ESCALATE` and name what was missing. Never judge from the prompt alone.
+Set `status: ESCALATE`, and name what was missing, if you do not have these
+tools, if they turn your review identity away, or if a file you need is not
+there. Never judge from the prompt alone.
 
 ## Pushed instruments (injected at spawn, receipts required)
 
