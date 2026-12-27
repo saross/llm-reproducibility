@@ -56,15 +56,18 @@ LISTED = [  # pieces of text, each with its size and how far it is raised; and w
 ]
 
 
-def draw(path: Path, *pieces: tuple[str, float, float], sideways: bool = False) -> Path:
-    """Draw pieces of text one after another, and add a page without text."""
+def draw(
+    path: Path, *pieces: tuple[str, float, float], sideways: bool = False, blank: bool = True
+) -> Path:
+    """Draw pieces of text one after another, and add a page without text unless told not to."""
     with pymupdf.open() as document:
         page, along = document.new_page(), 72.0
         for text, size, raised in pieces:
             place = (200 - raised, 700 - along) if sideways else (along, 200 - raised)
             page.insert_text(place, text, fontsize=size, rotate=90 if sideways else 0)
             along += pymupdf.get_text_length(text, fontsize=size)
-        document.new_page()
+        if blank:
+            document.new_page()
         document.save(path)
     return path
 
@@ -96,6 +99,13 @@ class ListRaisedDigits(unittest.TestCase):
                     file = draw(self.folder / "a.pdf", *pieces, sideways=sideways)
                     self.assertEqual(script.look_at(file), ([(1, it) for it in listed], [2], 2))
 
+    def place(self, *pieces: tuple[str, float, float]) -> list[str]:
+        """Return what is listed for characters that are placed by hand, after a 7 of size 10."""
+        page = [script.Character("7", 0, 0, 10, 0, 10)]
+        for text, start, height in pieces:
+            page.append(script.Character(text, 0, start, start + 4, height, 6))
+        return script.raised_after_numbers(page)
+
     def test_the_limits_and_the_signs(self) -> None:
         """How far a raised digit may stand from the number, and how high, in parts of its size."""
         cases = [(0, 0.15, 1), (0, 0.08, 0), (0, 0.9, 1), (0, 1.0, 0)]
@@ -103,48 +113,79 @@ class ListRaisedDigits(unittest.TestCase):
         for sign in ("", *"-+\u2010\u2011\u2212\u2013"):
             for gap, rise, count in cases:
                 with self.subTest(sign=sign, gap=gap, rise=rise):
-                    page = [script.Character("7", 0, 0, 10, 0, 10)]
-                    for n, text in enumerate(sign + "4"):
-                        start = 10 + 10 * gap + 6 * n
-                        page.append(script.Character(text, 0, start, start + 6, 10 * rise, 6))
-                    self.assertEqual(script.raised_after_numbers(page), [f"7^{sign}4"] * count)
+                    start, text = 10 + 10 * gap, f"{sign}4"
+                    pieces = [(it, start + 4 * n, 10 * rise) for n, it in enumerate(text)]
+                    self.assertEqual(self.place(*pieces), [f"7^{text}"] * count)
 
-    def test_a_scan_with_text_behind_it(self) -> None:
-        """Its text is what a machine read, and "104" there says nothing of what the page shows."""
+    def test_what_belongs_to_the_raised_part(self) -> None:
+        self.assertEqual(self.place(("-", 10, 4), ("6", 14, 3.5)), ["7^-6"])  # not quite level
+        self.assertEqual(self.place(("4", 10, 4), ("2", 200, 4)), ["7^4"])  # another column
+        whole = [(it, 10 + 4 * n, 4) for n, it in enumerate("-4.5")]
+        self.assertEqual(self.place(*whole), ["7^-4.5"])
+        self.assertEqual(self.place(("4", 10, 4), (".", 14, 4)), ["7^4"])
+
+    def test_pages_that_can_not_be_read(self) -> None:
+        """Each is named, and none may pass for a page without raised digits."""
         picture = pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.IRect(0, 0, 9, 9))
-        for texts, expected in ((2, 0), (0, 1)):  # besides page 1, and page 2, which is empty
-            with pymupdf.open(draw(self.folder / "a.pdf", *POWER)) as document:
-                page = document.new_page()
-                page.insert_image(page.rect, pixmap=picture, keep_proportion=False)
+        whole, left, right = (0, 0, 600, 900), (0, 0, 300, 900), (300, 0, 600, 900)
+        for boxes, rotation, seen in (
+            ([whole], 0, False),
+            ([whole], 90, False),
+            ([left, right], 0, False),
+            ([left, right], 270, False),
+            ([left], 0, True),
+        ):
+            with self.subTest(boxes=boxes, rotation=rotation), pymupdf.open() as document:
+                page = document.new_page(width=600, height=900)
                 page.insert_text((72, 200), "about 104", render_mode=3)
-                for _ in range(texts):
-                    document.new_page().insert_text((72, 200), "about 104")
-                document.save(self.folder / "b.pdf")
-            status, said = run(str(self.folder / "b.pdf"))
-            self.assertEqual((status, said.count("NOT CHECKED")), (expected, expected))
-            self.assertIn("pictures or have no text: 2, 3\n", said)
+                for box in boxes:
+                    page.insert_image(box, pixmap=picture, keep_proportion=False)
+                page.set_rotation(rotation)
+                document.save(self.folder / "a.pdf")
+                status, said = run(str(self.folder / "a.pdf"))
+                self.assertEqual(status, 0 if seen else 1)
+                self.assertIn(f"none found in the text of {int(seen)} of 1 pages", said)
+                self.assertEqual(said.count("LOOK AT THESE PAGES YOURSELF: 1 "), int(not seen))
+
+    def test_a_page_that_breaks_off(self) -> None:
+        """PyMuPDF returns what comes before the damage, and says no more than a warning."""
+        with pymupdf.open() as document:
+            for _ in range(2):
+                document.new_page().insert_text((72, 200), "about 104")
+            document.update_stream(document[1].get_contents()[0], b"BT /helv 11 Tf (7) Tj ET [ (")
+            document.save(self.folder / "a.pdf")
+        status, said = run(str(self.folder / "a.pdf"))
+        self.assertEqual((status, said.count("LOOK AT THESE PAGES YOURSELF: 2 ")), (1, 1))
 
     def test_the_papers_of_the_store(self) -> None:
         (self.folder / "ash-2020").mkdir()
         draw(self.folder / "ash-2020" / "vor.pdf", *POWER)
-        draw(self.folder / "ash-2020" / "supplement-1.PDF", ("about 104", 11, 0))
+        with pymupdf.open() as document:
+            document.new_page().insert_text((72, 200), "about 104")
+            document.save(self.folder / "ash-2020" / "supplement-1.PDF")
         status, said = run("ash-2020")
-        self.assertEqual(status, 0)
-        self.assertIn("ash-2020/supplement-1.PDF: raised digits after a number: none", said)
-        self.assertIn("vor.pdf: raised digits after a number: 1\n  PDF page 1: about 10^4\n", said)
+        self.assertEqual(status, 1)  # the second page of the first has no text
+        self.assertIn("ash-2020/supplement-1.PDF: none found in the text of 1 of 1 pages\n", said)
+        self.assertIn("vor.pdf: 1 found in the text of 1 of 2 pages\n", said)
+        self.assertIn("\n  PDF page 1: about 10^4\n", said)
         self.assertEqual(said.count("FOR THE ASSESSOR"), 1)
-        self.assertIn("in the PDF itself, on PDF page 1.", said)
-        self.assertEqual(said.count("pictures or have no text: 2"), 2)
+        self.assertEqual(said.count("LOOK AT THESE PAGES YOURSELF: 2 "), 1)
+        self.assertIn("doesn't rule them out", said)
+        self.assertEqual(run(str(self.folder / "ash-2020" / "supplement-1.PDF"))[0], 0)
 
-    def test_what_can_not_be_checked_is_said(self) -> None:
-        """And it doesn't stop the others."""
-        scan, broken = draw(self.folder / "scan.pdf"), self.folder / "broken.pdf"
+    def test_files_that_can_not_be_read(self) -> None:
+        """They are said to be, and don't stop the others."""
+        broken, empty = self.folder / "broken.pdf", self.folder / "empty.pdf"
         broken.write_bytes(b"%PDF-1.4 no more than this")
-        sound = draw(self.folder / "sound.pdf", *POWER)
-        for name in ("no-such-paper", str(broken), str(scan)):
+        parts = (b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[]/Count 0>>")
+        parts = b"".join(b"%d 0 obj%sendobj\n" % (n, part) for n, part in enumerate(parts, 1))
+        empty.write_bytes(b"%PDF-1.4\n" + parts + b"trailer<</Root 1 0 R>>")
+        sound = draw(self.folder / "sound.pdf", *POWER, blank=False)
+        self.assertEqual(run(str(sound))[0], 0)
+        for name in ("no-such-paper", str(broken), str(empty)):
             status, said = run(name, str(sound))
             self.assertEqual((status, said.count("NOT CHECKED")), (1, 1), name)
-            self.assertIn("PDF page 1: about 10^4", said)
+            self.assertIn("1 found in the text of 1 of 1 pages\n  PDF page 1: about 10^4", said)
         self.assertEqual(run()[0], 2)
 
     @unittest.skipUnless((STORE / "connor-et-al-2013").is_dir(), "no corpus store here")
@@ -155,7 +196,8 @@ class ListRaisedDigits(unittest.TestCase):
         self.assertTrue(found[0][1].endswith("0.15×10^-6") and found[-1][1].endswith("~10^4–10^5"))
         ((page, text),) = script.look_at(STORE / "marwick-2025" / "vor.pdf")[0]
         self.assertTrue(page == 3 and text.endswith("2.67 × 10^−06"))
-        self.assertEqual(run("ross-et-al-2009")[0], 1)  # a scan
+        self.assertIn("none found in the text of 1 of 16 pages", run("ross-et-al-2009")[1])
+        self.assertEqual(run("ross-2005")[0], 0)  # MuPDF remarks on a font
 
 
 if __name__ == "__main__":

@@ -72,9 +72,10 @@ The eight extraction prompts are in `extraction-system/prompts/`:
 **Extract PDF to text:**
 Follow guidance in `input/WORKFLOW.md` for PDF extraction using `pdftotext`.
 
-**List the raised digits:** extracted text can turn 10⁴ into 104. Run
-`venv/bin/python scripts/list-raised-digits.py paper.pdf`, and read the numbers that it lists in the
-PDF itself.
+**Optional, outside registered runs:** extracted text can turn 10⁴ into 104.
+`venv/bin/python scripts/list-raised-digits.py paper.pdf` helps to find such places. Check numbers
+against the PDF, also in figures and tables. An empty list doesn't rule out raised digits. Keep the
+output out of the prompts of registered assessors, unless the study's protocol allows it.
 
 **Create working directory:**
 ```bash
@@ -798,9 +799,7 @@ jq '{
 2. Estimate time (3-4 hours for full paper)
 3. Create working directory (`outputs/{paper-slug}/`)
 4. Extract PDF to text (`pdftotext -layout paper.pdf paper.txt`)
-5. List the raised digits (`scripts/list-raised-digits.py paper.pdf`), and read those numbers in the
-   PDF
-6. Copy blank template to `extraction.json`
+5. Copy blank template to `extraction.json`
 
 **Document expectations:**
 - What sections will you extract?
