@@ -1,0 +1,12 @@
+F-UJI 3.5.0 (published image, unmodified), research-software metrics (metrics_v0.7_software).
+Request: the Zenodo deposit 10.5281/zenodo.10782943, 2026-12-09. Response: HTTP 500.
+Excerpt of the server log: lines from F-UJI's own code only; framework frames omitted.
+
+Traceback (most recent call last):
+  File "/usr/src/app/fuji_server/controllers/fair_object_controller.py", line 57, in assess_by_id
+    ft = FAIRCheck(
+  File "/usr/src/app/fuji_server/controllers/fair_check.py", line 223, in __init__
+    self.metadata_harvester = MetadataHarvester(
+  File "/usr/src/app/fuji_server/harvester/metadata_harvester.py", line 85, in __init__
+    if metric_version >= 0.8:
+TypeError: '>=' not supported between instances of 'str' and 'float'

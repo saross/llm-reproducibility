@@ -72,6 +72,11 @@ The eight extraction prompts are in `extraction-system/prompts/`:
 **Extract PDF to text:**
 Follow guidance in `input/WORKFLOW.md` for PDF extraction using `pdftotext`.
 
+**Optional, outside registered runs:** extracted text can turn 10⁴ into 104.
+`venv/bin/python scripts/list-raised-digits.py paper.pdf` helps to find such places. Check numbers
+against the PDF, also in figures and tables. An empty list doesn't rule out raised digits. Keep the
+output out of the prompts of registered assessors, unless the study's protocol allows it.
+
 **Create working directory:**
 ```bash
 mkdir -p outputs/{paper-slug}/

@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Claude Observations"
 tags: [human-ai-collaboration, llm-craft]
 created: 2026-07-03
-updated: 2026-10-13
+updated: 2026-12-16
 status: seed
 ---
 
@@ -2014,3 +2014,303 @@ Bash's own and-or-list semantics.
 down the semantics being approximated, then ask for or write a
 combinatorial probe against the real thing (Astra's 160 Bash cases) before
 the next fix, not after.
+
+## claude-obs 102 — 2026-10-31: Shawn's scepticism asked about production, not about the pilot
+
+**Pattern.** I presented the gate report's leak as a choice for this run
+("proceed and record it, or hold for a fix"), recommending proceed. Shawn
+replied: "I was initially sceptical, but it sounds like the production
+version will run into the same issue, is that right? Will the fix
+ultimately be needed? What's the principled approach given likely
+production conditions?" Answering took one fact already in the code (F4
+makes every re-review meet a fully ruled attempt), and the answer turned
+a run caveat into a design gap and a principle he then set.
+
+**Lesson.** A finding framed against the run at hand invites "proceed";
+the same finding framed against production conditions says whether it is
+a property of the system. Shawn asks the second question when I offer the
+first.
+
+**How to apply.** Before recommending "proceed and record it as a known
+difference", state whether the production path meets the same thing, and
+lead with that.
+
+## claude-obs 103 — 2026-10-31 (self-critique): I proposed a category rule with its counter-example on screen
+
+**Pattern.** I proposed that, on a re-review, obligation rulings lapse and
+flag rulings carry, "since flags rest on the executor's own evidence". The
+listing I had printed minutes earlier showed a flag ruling ending
+"(reviewer, provenance)". A side agent caught that one; the rulings file
+held three. Shawn had already approved the proposal, so the correction
+went back to him as a new question.
+
+**Lesson.** A category (issue kind) stood in for the property that
+mattered (whether the ruling drew on the review), and I checked the
+category, not the records.
+
+**How to apply.** Before recommending a rule that sorts records into
+classes, run it over the records in hand and list its exceptions in the
+recommendation, so Shawn approves the rule with its exceptions visible.
+
+## claude-obs 104 — 2026-10-31 (self-critique): An example I wrote became an input to a blinded run
+
+**Pattern.** The reviewer's v1.4 definition, from a Claude co-authored
+commit (`2ccda2e`, 2026-10-18), gave attempt 04's T17 comparison file as
+its example evidence path. That file is the evidence of the earlier
+review's central concern, and the definition is pushed to every reviewer
+outside the blinding. The runbook's scan of rendered prompts could not
+see it; I found it only by grepping the pushed files.
+
+**Lesson.** Text written into an agent definition while working on one
+attempt is read by every later agent on that attempt, including blinded
+ones. A concrete example from the case at hand is the most natural thing
+to write and the most likely to leak.
+
+**How to apply.** Write examples in definitions from files every attempt
+has (`comparisons/comparison.json`). Before a blinded run, grep the agent
+definitions and pushed instruments for the blinded attempt's markers as
+well as scanning the rendered prompts, and propose adding that to the
+runbook's step 3.
+
+## claude-obs 105 — 2026-11-01 (self-critique): I claimed two readers agree without checking when each runs
+
+**Pattern.** In lane v1.9 I made `check-attempt`'s admitted coverage read
+issues as admission does, and wrote in a code comment and a test's name
+that the two now agree after a review-only run. Writing
+the session reflection, I noticed the runbook runs the authoritative gate
+before `audit-run`, so the report is computed before the binding it reads
+exists. Mutation tests passed because my test ran the gate after the
+audit, in an order the runbook never uses.
+
+**Lesson.** A consistency claim between two components is a claim about
+the order they run in. A test that arranges its own order can confirm a
+property the real procedure never exhibits.
+
+**How to apply.** When claiming two records agree, write the test in the
+operating procedure's order (here, the runbook's steps), and check the
+claim against that order before it goes into a PR description.
+
+## claude-obs 106 — 2026-11-01: a design question carrying its measured effect was decided at once
+
+**Pattern.** Before asking Shawn how to close lane v1.9's gate-ordering
+seam, I ran the review-only steps in the runbook's order on a throwaway
+copy of attempt 04 and put the numbers in the question: 14 admitted and
+none unruled with the gate before the audit, 0 and 6 of 6 after. He chose
+the recommended option (reorder and guard) with no follow-up, choosing the
+mechanical refusal over reorder alone, as he chose the principled fix in
+claude-obs 96.
+
+**Lesson.** A question about a mechanism is answered faster and with more
+confidence when it carries the mechanism's measured effect on real
+records, and the measurement costs minutes.
+
+**How to apply.** Before a design question, run the defect on a disposable
+copy and quote the figures. When one option is procedural and one
+mechanical, state what the procedural one leaves silent.
+
+## claude-obs 107 — 2026-11-20 (self-critique): I watched for the reply, not the receipt
+
+**Pattern.** Shawn asked for an eight-hour watch for Astra's PR #17 review.
+I watched her outbox for a reply naming PR #17. It expired empty. Her own
+overnight watch had filtered for her workstreams, so she never saw the
+request, and her seen folder held no receipt for it the whole time. A
+receipt check an hour in would have shown that while Shawn could still
+wake her; instead the review was deferred to zbook.
+
+**Lesson.** A delivered request is not a seen one. The first signal of a
+review is the receipt, and its absence is information well before a reply
+is due.
+
+**How to apply.** When sending a request someone is waiting on, check for
+the recipient's receipt within the first hour, and tell the human if there
+is none, then watch for the reply.
+
+## claude-obs 108 — 2026-11-20: Shawn sequenced the machine retirement himself and kept deletions on his machines his own
+
+**Pattern.** Leaving amd-tower for 18 to 24 months, Shawn set the order
+(PR, Astra's review, deferral, reflection, handoff, final sync), asked for
+an eight-hour watch for any review, and when zbook's disk was 98% full
+chose to prune its Docker himself rather than have me load only what fits.
+He also added, mid-turn, that rpi-server's workspace was available and
+backed up to the QNAP.
+
+**Lesson.** On his own machines, space-freeing deletions are his call even
+when a reclaimable figure makes them look routine. He supplies storage
+facts as they become relevant rather than up front.
+
+**How to apply.** Offer deletion as his step, with the reclaimable figure,
+and do everything that does not depend on it meanwhile. Ask where durable
+storage is before choosing a location.
+
+## claude-obs 109 — 2026-11-20 (self-critique): I left an image out of the backup because of a copy my own next step put at risk
+
+**Pattern.** Archiving the lane's Docker images to rpi-server, I left
+`llmr-probe-marwick-1.3` out because zbook already held an identical copy
+(same image ID). In the same turn I put to Shawn that zbook's Docker
+should be pruned first, and quoted the 14.7 GB reclaimable figure, which a
+full prune reaches by deleting every image no container uses: Marwick
+among them, with its only other copy on a machine going into storage. A
+side agent caught it; Marwick was then added to the archive.
+
+**Lesson.** "Already there" justifies leaving something out of a backup
+only if nothing planned will remove it. A backup's scope has to be checked
+against the steps that follow it, not just the state before it.
+
+**How to apply.** Before excluding an item from a backup because another
+copy exists, list the planned operations that touch that copy (prunes,
+cleanups, moves), and include the item unless none can remove it.
+
+## claude-obs 110 — 2026-12-10 (self-critique): the publish guard stopped two of my pushes to a public repository
+
+**Pattern.** Twice in one session a push to this repository was blocked.
+First I wrote the home network's addresses into the continuity note while
+recording why a server could not be reached. Later I committed raw output
+from a third-party tool whose debug log held a token-like parameter from a
+publisher's redirect. Both times the guard refused the push and I rewrote
+the unpushed commits. I had run neither check myself before committing,
+and I learned that the repository was public from the guard's message.
+
+**Lesson.** In a public repository two kinds of text need a look before
+they are committed: anything describing Shawn's machines or network, and
+anything a tool harvested from the web. The guard is the last check and
+should not be the first.
+
+**How to apply.** Before the first commit of a session, check whether the
+repository is public (`gh repo view --json visibility`). If it is,
+describe infrastructure by role and leave addresses and ports to the
+private network reference, and scan harvested output for token-like
+strings and addresses before staging it. A blocked push is fixed in the
+commit; the guard's override is for a person.
+
+## claude-obs 111 — 2026-12-10 (self-critique): I framed the comparison before I ran it
+
+**Pattern.** Asked what this project could add to a panel on FAIR
+assessment tools, I answered with a pitch that set our approach against
+the record-side tools, and offered a side-by-side as an extra. When Shawn
+asked for it and the tools were run, F-UJI scored the three deposits
+80.8% to 84.6%, where our reference has 80%. The differences that held
+were narrower than the pitch: papers with no deposit, the version
+question, and code. The materials had to be reframed around
+near-agreement.
+
+**Lesson.** A claim about how another tool behaves on our objects is a
+hypothesis until the tool has been run on them. The run was free and took
+under an hour, and I had the means when I wrote the first answer.
+
+**How to apply.** When positioning this project against another tool, run
+that tool on the same objects before writing the positioning. If that
+cannot be done yet, label the positioning as untested and say which run
+would test it. Lead with the measured table.
+
+## claude-obs 112 — 2026-12-10: an overnight instruction met a credential, and stopping short was the right reading
+
+**Pattern.** Shawn asked for F-UJI's research-software metrics to be run
+and said he would review in the morning. The run turned out to need a
+GitHub access token placed in a third-party container, and his own token
+was available on the machine. I ran everything that worked without it,
+saved the failures as results, and left the token run as a numbered
+decision with its cost and its benefit. He delegates overnight with one
+line and does not restate the boundaries, so the work depends on my
+holding them.
+
+**Lesson.** "Go ahead and run X" authorises the run. It does not
+authorise the credentials the run turns out to need. Overnight, the
+useful product is the finished part and a decision he can answer in a
+word.
+
+**How to apply.** When unattended work reaches a step that needs a
+credential, a payment, or a message under Shawn's name, finish what does
+not need it, record exactly what failed and why, and put the step to him
+as a numbered decision with a recommendation and what is given up.
+
+## claude-obs 113 — 2026-12-10: a relayed side-agent note improved the method as well as the labels
+
+**Pattern.** Mid-run, Shawn passed on a side agent's note: two of the
+three tools report per repository, so per-deposit figures would be our
+own re-calculation and should be labelled so, or compared at repository
+level. Acting on it, I looked for the tool's own output at the level of
+one record and found that DataCite's service accepts a query filter. That
+replaced a re-calculation with the service's own figures, and gave a
+check on mine (58 of 59 properties agreed).
+
+**Lesson.** A caution about attribution is also a prompt to look for the
+authoritative source. Shawn uses side agents as a second reader during
+long runs and passes their notes on without ceremony; they carry the
+weight of his own steering.
+
+**How to apply.** When a figure about someone else's tool is going into
+material other people will see, first try to get it from the tool itself.
+If that fails, label it as ours in every table header where it appears,
+and say what the tool reports natively.
+
+## claude-obs 114 — 2026-12-16 (self-critique): a label that named only the last step misled the next reader
+
+**Pattern.** The talk materials called our scores "the human-adjudicated
+reference", in my words. A side agent read that and told Shawn that the
+scores "came from people, not AI". Shawn objected at once: he remembered
+that Claude had scored the papers and he had calibrated the scores. The
+record agrees with him: Claude scored first, then he adjudicated all 150
+items and changed 39.
+
+**Lesson.** The label was accurate and incomplete. It named the step that
+gives the scores their authority and left out the step that produced them.
+In a talk about AI-assisted assessment, the missing half is the part the
+audience cares about.
+
+**How to apply.** When a figure passed through both a model and a person,
+say both, in order, wherever it is labelled: "AI-scored, then checked and
+corrected by a human". Check the label by asking what someone would
+conclude who has read nothing else.
+
+## claude-obs 115 — 2026-12-16: under a deadline, Shawn fixes the structure first and then improves it by looking
+
+**Pattern.** With about an hour to a ten-minute talk, Shawn gave a
+numbered outline, asked for feedback, and held the build until the
+structure was agreed. Once slides existed he sent one or two changes at a
+time, each prompted by what he had just seen: trend lines and an explicit source,
+a clearer label for a recalculated column, something concrete about the
+repository work, and a slide showing what we built on so that "we're not
+re-inventing the wheel". Most were about evidence or credit; the rest were
+wording.
+
+**Lesson.** His edits show what he checks for: where a figure came from,
+whose method it is, and whether earlier work is acknowledged. A draft that
+already answers those questions needs fewer rounds.
+
+**How to apply.** Before showing Shawn slides or a figure, check that each
+number carries its source, each adapted method names its owner, and there
+is one line on prior work. Under time pressure, agree the outline, build
+quickly, and expect short messages with one or two changes. Re-render and show the
+result each time.
+
+## claude-obs 116 — 2026-12-16: rechecking my own week-old draft before asking for approval found two errors
+
+**Pattern.** Shawn was about to be asked to approve notes to another
+tool's maintainers that I had written a week earlier. I reread the raw
+responses and the current source first. One note said that a response gives
+no sign when a landing page was not read; it does, in a field outside the
+summary. Another described the tool's README from one of two passages that
+disagree.
+
+**Lesson.** Asking for approval moves the checking onto Shawn, who cannot
+see the raw files as easily as I can. The maintainers would have found
+both errors in a minute, under his name.
+
+**How to apply.** Before putting any outward text to Shawn for approval,
+recheck every claim in it against the source on that day, and say what was
+checked and what changed. Treat an earlier draft of mine as a claim.
+
+## claude-obs 117 — 2026-12-16 (self-critique): "it has stopped growing" was one reading, stated as a fact
+
+**Pattern.** Another session was filling the disk. I sampled its folder
+over 20 seconds, saw no change, and told Shawn that it had stopped. Three
+hours later it was a third larger and the disk showed 100% used. He had other
+things to do that morning and no reason to look again.
+
+**Lesson.** A short sample of a process that works in bursts says nothing
+about the next hour. I reported the reading I wanted, on a risk that could
+have stopped every session on the machine.
+
+**How to apply.** Report a sample as a sample, with its length: "unchanged
+over 20 seconds; the session is still running". For a risk that can return,
+check again at the next natural pause and say so without being asked.

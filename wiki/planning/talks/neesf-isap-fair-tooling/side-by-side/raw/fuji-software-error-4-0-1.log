@@ -1,0 +1,18 @@
+F-UJI 4.0.1 (published image plus the headless browser; see Dockerfile), research-software metrics (metrics_v0.7_software).
+Request: the Zenodo deposit 10.5281/zenodo.10782943, 2026-12-09. Response: HTTP 500.
+Excerpt of the server log: lines from F-UJI's own code only; framework frames omitted.
+
+Traceback (most recent call last):
+  File "/usr/src/app/fuji_server/controllers/fair_object_controller.py", line 85, in assess_by_id
+    await ft.harvest_all_metadata()
+  File "/usr/src/app/fuji_server/controllers/fair_check.py", line 376, in harvest_all_metadata
+    await self.retrieve_metadata_embedded()
+  File "/usr/src/app/fuji_server/controllers/fair_check.py", line 432, in retrieve_metadata_embedded
+    await self.metadata_harvester.retrieve_metadata_embedded()
+  File "/usr/src/app/fuji_server/harvester/metadata_harvester.py", line 731, in retrieve_metadata_embedded
+    await self.download_and_init_content()
+  File "/usr/src/app/fuji_server/harvester/metadata_harvester.py", line 652, in download_and_init_content
+    self.logger.error(self.ch.get_metric("metadata_properties") + " : Resource inaccessible -: E:" + str(e))
+  File "/usr/src/app/fuji_server/helper/compatibility_helper.py", line 22, in get_metric
+    if self.metric_version >= 0.8:
+TypeError: '>=' not supported between instances of 'str' and 'float'

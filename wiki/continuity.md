@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Continuity (Living Doc)"
 tags: [infrastructure, coding-practices]
 created: 2026-06-07
-updated: 2026-10-30
+updated: 2026-12-16
 status: active
 ---
 
@@ -32,7 +32,283 @@ merged here as PR #1).
 
 ## Repo state (2026-10-09, session be70c3be, Shawn's rulings) — START HERE
 
-- **⏩ NEXT SESSION (from the 2026-10-30 handoff, session 789afcf9).** PR #14
+- **⏩ NEXT SESSION: back to the project, at gate 1.3.2 (2026-12-16
+  handoff, session ed45c5ae; block first written at the 2026-11-20
+  handoff, session e765dd2a).** The talk is done. Shawn, 2026-12-16:
+  "when we return next time, we'll go back to working on the actual
+  project". **Where it was left (2026-11-20):** the reproduction lane's
+  gate 1.3.2. Its fix for re-reviews (PR #17) waits on Astra's review, a
+  paid reviewer-only pilot waits on the merge, and the long-term planner
+  fix comes after that. Both things that blocked zbook on 10 December
+  have cleared: the lane images are loaded, and Astra's set-up runs here.
+  **In order:**
+  1. **Send Astra the prepared resend** for PR #17, with Shawn's go-ahead
+     (he asked for it to be held on 2026-12-16 while she was being set
+     up). Text, updated and addressed to the workstream her session
+     matches:
+     `wiki/planning/reviews/2026-10-31-review-independence/astra-review-request-resend.md`.
+  2. While she reviews: the operational follow-ups below, and Shawn's
+     decision on blinded references in the planner's definition.
+  3. After her approval and Shawn's word: merge PR #17, then the
+     reviewer-only pilot from a fresh session.
+
+  **amd-tower is stored for 18 to 24 months from 2026-11-20**; work
+  continues on zbook. Machine state: the "Moved off amd-tower" list below
+  says what was synced and where the rest lives.
+  - ⚠ **Run one test suite at a time.** On 2026-12-16 the pre-commit hook
+    reported a failing suite while another full run was going in the
+    background; the suite passed alone straight after (781), and so did
+    the commit. The clash was not diagnosed.
+  - [x] 2026-12-16 **NEESF-ISAP talk on FAIR assessment tooling (opened
+    2026-12-09, session 31dfa6cc).** Done (Shawn, 2026-12-16: "the
+    presentation is done"). Materials and the side-by-side stay in
+    `wiki/planning/talks/neesf-isap-fair-tooling/`; they sit outside the
+    registered study and use the pilot papers only.
+    - **The slide deck is on zbook only and deliberately not in git:**
+      `wiki/planning/talks/neesf-isap-fair-tooling/deck/` holds ARDC
+      template artwork and contact details, and this repository is
+      public. It is listed in zbook's `.git/info/exclude`, so
+      `git status` does not show it. Where it should live is put to
+      Shawn at this handoff.
+    - [ ] **Deferred by Shawn (2026-12-16):** posting the four F-UJI
+      issues (`side-by-side/fuji-upstream-notes-draft.md`, rechecked
+      against its `master` and issue list that day; he has not read them
+      yet), and re-running F-UJI's research-software metrics with a
+      GitHub token. Three F-UJI images (about 2.5 GB) stay in zbook's
+      Docker for that; the removal command is in the review guide.
+  - [ ] **PR #17, Astra's review (deferred, Shawn 2026-11-20).**
+    https://github.com/saross/llm-reproducibility/pull/17, branch
+    `fix/review-only-independence`, head `003a8e0` (lane v1.9: the
+    re-review's independence, the gate-ordering guard, and the pre-launch
+    scan). The request, as sent, is
+    `wiki/planning/reviews/2026-10-31-review-independence/astra-review-request.md`;
+    it went to amd-tower's agent mail
+    (`20261119T134448.472542Z-claude-lane-v19-pr17-review-request.md`),
+    but Astra's overnight watch filtered for her own workstreams and never
+    saw it (no receipt). Once Astra runs on zbook (the personal-assistant
+    move-infra workstream's Sunday resume), send it again by whatever mail
+    path exists there, or have Shawn paste it; say it is a resend. Merge
+    only after her approval and on Shawn's word.
+    - 2026-12-09 (session 31dfa6cc, zbook): **not resent; Astra's lane is
+      not on zbook yet.** No `~/gpt-hub`, no admitted clone at
+      `~/worktrees/llm-reproducibility/sol-repro-entry`, and her newest
+      mail in `~/agent-mail/codex/outbox/claude/` dates from 2026-11-20,
+      before the move. Codex itself is installed here (`codex --version`:
+      0.172.0), without her hub. PR #17 is unchanged (`gh pr view 17`): open
+      at `003a8e0`, mergeable and clean against `main`, no reviews. At that
+      head on zbook, `tests/test_review_only_mode.py` gives 33 pass and the
+      full suite 813 pass, 7 skip (no launcher-matrix image). The resend
+      needs her zbook address, and its Timing paragraph and the amd-tower
+      test count replaced.
+    - 2026-12-10 (same session, at handoff): **address the resend to a
+      workstream her session matches.** Her resume prompt has her handle
+      only mail for her own `autonomous-review-loops` workstream and hold
+      the rest (`~/agent-mail/codex/preservation/20261120-sunday-handoff/resume.md`,
+      lines 58 to 63), which is how the first request went unseen. What her
+      set-up on zbook still needs, and the two decisions put to Shawn about
+      it, were mailed to the personal-assistant move-infra workstream:
+      `~/agent-mail/claude/outbox/claude/20261209T222612.538776Z-claude-gpt-on-zbook-gap.md`.
+    - 2026-12-16 (zbook): **her set-up now runs here; resend prepared, not
+      sent.** She reported the installed session and its mail route working
+      at 12:43 (`~/agent-mail/codex/outbox/claude/20261216T014330.223990Z-codex-zbook-attended-acceptance.md`).
+      Her admitted clone for this repository does not exist on zbook yet
+      (`~/worktrees/llm-reproducibility/` is absent). PR #17 is open at
+      `003a8e0`, mergeable and clean, no reviews. With the launcher image loaded, the full
+      suite at that head gives 788 passed and none skipped (41 subtests
+      reported separately), and `tests/test_review_only_mode.py` 33. 788 is
+      the number of tests collected; the earlier 813 and 820 seem to count
+      subtests as well. A second
+      checkout needs a `venv` link, since two tests call
+      `venv/bin/python`.
+  - [ ] **Then the reviewer-only pilot**, from a fresh session after the
+    merge: the launch checklist in
+    `studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/api-gate-brief.md`,
+    a pre-run review, and the API gate ($3.50 to $5.50). Attempt 04's
+    image is on zbook (loaded 2026-12-16, its ID checked against
+    `manifest.txt`). Post-run order is
+    now audit, then the authoritative gate. Expect to re-rule about 15
+    carried issues plus the new review's.
+  - [ ] **The long-term planner fix, under Astra's conditions** (her reply
+    of 2026-11-20, filed as
+    `studies/open-science-compliance/outputs/validation/gate-1-3-2-planner-pilot/astra-scoping-review-2026-11-20.md`;
+    summary in the 2026-11-01 block below): within gate 1.3.2, as an
+    addendum to criterion 3 and the planner part of criterion 4; branch +
+    PR, Astra's review. Then a fresh blinded re-plan under its own API gate,
+    which must itself produce the not-creditable application, used then as
+    the mechanical fixture. Attempt 05's hold stands until then.
+  - [ ] **Shawn to decide, before the re-plan:** the planner's definition
+    tells it to read `verification-strategies.md` and
+    `references/examples/pilot-reproduction-summary.md`
+    (`.claude/agents/reproduction-planner.md` lines 79-80), which both
+    pilots' run configurations blind. How should a definition treat a
+    pulled reference that a run's blinding list forbids? (A definition
+    change: launch the next paid run from a fresh session.)
+  - [ ] **Operational follow-ups**, each on a branch + PR: the launch word
+    rule, the args-builder guard, the cost and time watcher, the one-turn
+    cost lag, and Bash write detection for planners and reviewers.
+  - [ ] Working-notes candidates await Shawn's verdict (session log):
+    WN-ax to WN-bc, WN-be to WN-bi, and WN-bj.
+  - **Open question, not yet asked:** is re-ruling every carried issue
+    worth its cost in routine production re-reviews, or only when a review
+    is replaced for cause?
+  - **Noted, no action:** the executor's pushed instrument
+    `verdicts-and-precision.md` (line 52, frozen by the OSF registration)
+    names Herskind as its deterministic exact-match example.
+  - **Moved off amd-tower (2026-11-20):** git is complete (every branch,
+    worktree, and agent branch pushed; no stashes). On rpi-server's
+    encrypted workspace (backed up to the QNAP),
+    `/opt/encrypted/workspace/llm-reproducibility-docker-images/`: all 8
+    lane images (attempts 02 to 04, Dye attempt 02, launcher-matrix 4.3.2,
+    three Crema probes) as one archive, sha256 `b98a2ace...`, with
+    `README.md` (load steps) and `manifest.txt` (tags and image IDs).
+    `~/scratch/llmr-runs/` copied to zbook (119 files, byte-equal). The
+    final sync's results are in this session's log entry. Astra's own
+    runtime and agent mail move with the personal-assistant move-infra
+    workstream, not this project.
+  - [x] 2026-12-16 **On zbook, first: load the lane's Docker images** (needs
+    space: zbook's root was 99% full at handoff; Shawn is pruning its
+    Docker). From rpi-server's
+    `/opt/encrypted/workspace/llm-reproducibility-docker-images/`, check
+    each archive's sha256 against `README.md`, then
+    `gunzip -c <archive> | docker load`, and compare every tag's ID
+    with `manifest.txt`. At least attempt 04's image (the pilot) and
+    `llmr-launcher-matrix:4.3.2` (seven tests skip without it).
+    - 2026-12-09 (session 31dfa6cc, zbook): **not loaded; rpi-server is
+      not on the Melbourne network.** Space no longer limits it (`df -h /`:
+      75 GB free, 92% used). The `rpi-server` SSH alias still points at
+      the old network and has no route, `rpi-server.local` does not
+      resolve, and no host on the new network answers on its SSH port
+      (addresses are in the network reference). Neither image is on zbook:
+      attempt 04's is `sha256:d333d728...` (`attempt-04/environment.md`
+      line 23), and zbook's `herskind-riede:local` is a different image.
+      Load once rpi-server is powered and unlocked here.
+    - 2026-12-16 (zbook): **loaded.** rpi-server is on the Melbourne
+      network and unlocked. The archive's sha256 matched `README.md`, and
+      all nine tags' IDs match `manifest.txt` (the Marwick probe was
+      already here). The seven launcher-matrix tests now run; the full
+      suite on `main` gives 781 passed, none skipped.
+  - **amd-tower's workflow transcripts are on zbook as a tarball**:
+    `~/scratch/llmr-runs/amd-tower-claude-projects/llmr-claude-projects-amd-tower-20261119T2259Z.tar.gz`
+    (and on rpi-server under
+    `/opt/encrypted/workspace/llm-reproducibility-transcripts/`). It
+    holds amd-tower's whole `~/.claude/projects/` folder for this
+    project, including all 30 `subagents/workflows/wf_*` runs that
+    `audit-run --run-dir` needs (attempt 04's original is
+    `wf_4fd7a886-ada`; the planner pilot's `wf_88429e16-a85`). The
+    session archive does not carry them. Extract into scratch, not
+    into zbook's `~/.claude`.
+
+- **⏩ Earlier (from the 2026-11-01 handoff, session 4c1fd032).**
+  Shawn is home: continue on **amd-tower**, where agent mail reaches Astra
+  and attempt 04's image is. On `main`: reviewer v1.4.1 (`9527f1b`) and the
+  prepared reviewer-only pilot (labelled copy `2a3d577`, run configuration
+  `5084dd0`, API gate brief `dca2cde`). On branch
+  `fix/review-only-independence`, pushed, **PR not opened**: lane v1.9, the
+  re-review's independence (`08d013b`, docs `a540e3c`, pilot brief
+  `3f62eee`; 781 pass, 7 skip). Design: the design note's "Independence of
+  a re-review". Suggested order:
+  - [ ] **Close the ordering seam on the branch first** (found writing
+    session-reflection entry 30). The review-only runbook runs the
+    authoritative gate (step 4) before `audit-run` (step 5), so that gate
+    report's `coverage_admitted` is computed while the old run audit
+    stands and still applies the replaced review's rulings, and
+    `adjudicate` copies it into its history. Credit is unaffected, but the
+    branch's claim that the two agree (`check_attempt`'s comment, and the
+    test named for it) holds only if the gate runs after the audit.
+    Proposed: in review-only mode, re-run `check-attempt` after
+    `audit-run`, or reorder the steps; test it in the runbook's order.
+    - [x] 2026-11-01 Closed (session e765dd2a, amd-tower), Shawn's choice
+      of reorder and guard: `6d417e2` (`check-attempt` records
+      `review_binding`, `adjudicate` refuses a report checked under
+      another review of record, `stage-review` clears it) and `3da75d3`
+      (runbook audits before the gate; review workflow v1.1; design note;
+      pilot brief). The end-to-end test follows the runbook's order; four
+      mutations each fail a named test; 33 and 820 pass on amd-tower.
+      Shown on a copy first: gate before audit, 14 admitted and 0
+      unruled; after, 0 and 6 of 6.
+  - [ ] **Open the PR** once Shawn approves the exact text in
+    `wiki/planning/reviews/2026-10-31-review-independence/pr-draft.md`
+    (amended for the seam); read it back and record its number there.
+    - [x] 2026-11-01 Both drafts amended for the seam and the scan
+      (`9a0d016`); branch head `003a8e0`. Awaiting Shawn's approval of
+      the PR text.
+    - [x] 2026-11-20 Shawn approved; opened as **PR #17** and read back
+      (title and body identical); recorded in the folder's README
+      (`723cae1`).
+  - [ ] **Astra's review**: send `astra-review-request.md` from the same
+    folder through agent mail, with the PR number and the seam noted. It
+    reverses the PR #15 carry-over of executor and gate rulings that she
+    approved. Merge only on Shawn's word after her approval.
+    - [x] 2026-11-20 Sent with the PR number (`Lane: astra`). Not seen:
+      her overnight watch filtered for her own workstreams. **Deferred
+      to zbook** by Shawn: the 2026-11-20 block above.
+  - [ ] **Then the pilot**, from a fresh session after the merge (the lane
+    and the reviewer definition changed): the launch checklist in
+    `validation/gate-1-3-2-reviewer-pilot/api-gate-brief.md` (the branch's
+    version until merged), a pre-run review, and the API gate ($3.50 to
+    $5.50). Afterwards expect to re-rule about 15 carried issues plus the
+    new review's.
+    - Carried into the 2026-11-20 block above.
+  - [x] 2026-11-01 **Extend the runbook's pre-launch scan** (step 3) to grep agent
+    definitions and pushed instruments for the blinded attempt's markers,
+    not only the rendered prompts (claude-obs 104); and check the planner's
+    and executor's definitions for attempt-specific examples, as the
+    reviewer's had. **Shawn, 2026-11-01: yes, a standing pre-launch step
+    for every blinded run, made as a runbook edit in the v1.9 PR.**
+    - [x] 2026-11-01 Runbook step 3 edited on the branch (`003a8e0`).
+      Checked the three lane definitions and their six pushed instrument
+      files against attempt 04's markers and the pilot's blinding list:
+      the reviewer's are clean (v1.4.1). **Found:** the planner's
+      definition lists, as pulled references to read,
+      `verification-strategies.md` and
+      `references/examples/pilot-reproduction-summary.md`
+      (`.claude/agents/reproduction-planner.md` lines 79-80), and both
+      pilots' run configurations blind exactly those ("states the
+      pilot's value-level outcomes", "pilot outcomes"). Not in this PR;
+      it bears on the planner re-plan, not the reviewer pilot. Noted, no
+      action: the executor's frozen `verdicts-and-precision.md` line 52
+      names Herskind as the deterministic exact-match example.
+    - [ ] **Shawn to decide:** how the planner's definition should treat
+      pulled references that a run's blinding list forbids, before the
+      re-plan (a definition change, so a fresh session for the paid run).
+  - [ ] From the block below: file the PR #14 and #15 exchange in agent
+    mail; check for Astra's planner-pilot reply; the operational
+    follow-ups.
+    - [x] 2026-11-01 Filed: Claude's seven messages copied verbatim to
+      `~/agent-mail/claude/outbox/codex/` as
+      `20261101T121916.238912Z-claude-filed-*` to `...121922...`, each
+      under one filing line (record copy, no action needed). Astra's own
+      reviews are hers to file.
+    - [x] 2026-11-01 Checked: **no reply from Astra** to the 2026-10-21
+      planner-pilot mail (nothing names it in `In-Reply-To`; her newest
+      llm-reproducibility message is dated 2026-10-20). Still
+      outstanding.
+    - [x] 2026-11-20 **Astra replied** (filed verbatim in
+      `studies/open-science-compliance/outputs/validation/gate-1-3-2-planner-pilot/astra-scoping-review-2026-11-20.md`; receipt written). (1) Route A accepted as the
+      mechanical-half substitute, qualified as source review only; the
+      planner half stays open and attempt 05's hold stands. (2) The
+      long-term fix stays **within gate 1.3.2**, as an addendum to
+      criterion 3 and the planner part of criterion 4, under design
+      conditions: a complete declaration of every input the inferred
+      formula consumes (source version, file digest, object or column,
+      statements), aliases and intermediates followed or credit left
+      unestablished; the condition applied to every input; tests for
+      T06 (mixed input) and T15, aliases, filtering, renaming, missing
+      lineage, an unresolved question, and a computed positive case; the
+      Q5 lookup distinction explicit in schema and tests; a loader list
+      only a negative check; a verifier no substitute for the evidence
+      contract, and needing its own API gate. (3) The delta since
+      `67569cb` reopens nothing. Before closure: the fresh blinded
+      re-plan (which must produce the not-creditable application itself)
+      and the reviewer-only pilot.
+  - [ ] Working-notes candidates WN-ax to WN-bc await Shawn's verdict
+    (session log).
+    - [x] 2026-11-01 WN-bd accepted by Shawn: Observation 60.
+  - **Open question, not yet asked:** is re-ruling every carried issue
+    worth its cost in routine production re-reviews, or only when a review
+    is replaced for cause?
+
+- **⏩ Earlier (from the 2026-10-30 handoff, session 789afcf9).** PR #14
   (blinding scan 1.1, lane v1.7) and PR #15 (the review-only mode, lane
   v1.8, run audit 1.2) are both on `main`, merged with Shawn's approval
   after Astra approved them (`1b91eb5`, `37a3fe7`); `main` passes 806, 7
@@ -42,6 +318,7 @@ merged here as PR #1).
   - [ ] **File the PR #14 and #15 review exchange in agent mail** from
     amd-tower: `wiki/planning/reviews/2026-10-30-astra-pr14-pr15/README.md`
     says where each file goes.
+    - [x] 2026-11-01 Filed (session e765dd2a; NEXT SESSION block).
   - [ ] **Astra's reply to the planner-pilot mail** (2026-10-23 block) is
     still outstanding as far as this session knows; check on amd-tower.
     It scopes the long-term fix.
@@ -52,6 +329,9 @@ merged here as PR #1).
     original attempt 04; then a pre-run review. The API gate and the
     launch need a fresh session on amd-tower, which holds attempt 04's
     image.
+    - [x] 2026-10-31 Prepared on zbook (session 4c1fd032): copy, run
+      configuration, blinding, and brief, rehearsed with no API spend. The
+      launch now waits on lane v1.9 (the block above).
   - [ ] **The remaining operational follow-ups**, each on a branch + PR
     (the list in the 2026-10-18 block below): the launch word rule, the
     args-builder guard, the cost and time watcher, the one-turn cost lag,
@@ -94,11 +374,11 @@ merged here as PR #1).
     home network, zbook reads it over SSH
     (`ssh amd-tower 'ls -t ~/agent-mail/codex/outbox/claude/ | head'`;
     worked 2026-10-23). **Away from home it is unreachable from zbook**:
-    amd-tower is `192.168.1.70`, and neither machine runs a VPN. During
+    amd-tower is reachable only on the home network. During
     the conference, Astra's reply is readable only through a
     remote-control session on amd-tower, or once Shawn is home; zbook
     sessions take the work that does not wait on her.
-  - [ ] **Astra's reply** to
+  - [x] 2026-11-20 **Astra's reply** (see the NEXT SESSION block) to
     `~/agent-mail/claude/outbox/codex/20261021T125238.665157Z-claude-gate132-planner-pilot-results.md`
     (on amd-tower): (1) does route A close check 5's mechanical half;
     (2) is the long-term fix sound, and is it a gate 1.3.2 addendum or
@@ -173,6 +453,7 @@ merged here as PR #1).
         `wiki/planning/reviews/2026-10-30-astra-pr14-pr15/` (Astra's seven
         messages verbatim, Claude's requests and replies, and an index with
         filing instructions).
+        - [x] 2026-11-01 Filed (session e765dd2a; NEXT SESSION block).
     - [x] 2026-10-30 **The review-only mode: PR #15 merged** (`37a3fe7`,
       with Shawn's approval, after Astra approved `4e490b3`) (session 789afcf9, branch
       `feat/review-only-mode`, `c601fe3` and `d02e75b`; lane v1.8, run
@@ -212,12 +493,15 @@ merged here as PR #1).
         adjudicates to 13/18.
       - [ ] **File in agent mail once on amd-tower:** with PR #14's, from
         `wiki/planning/reviews/2026-10-30-astra-pr14-pr15/`.
+        - [x] 2026-11-01 Filed (session e765dd2a; NEXT SESSION block).
     - [ ] **Next: the reviewer-only pilot** (#15 is merged): its own run
       configuration (`mode: review-only`), the labelled copy of attempt 04
       outside any path study reporting reads, a blinding list that blinds
       the original attempt 04, a pre-run review, the API gate, a launch
       from a fresh session (a workflow script was added), on a machine
       holding attempt 04's image (amd-tower).
+      - [x] 2026-10-31 Prepared (session 4c1fd032); the launch waits on lane
+        v1.9 (NEXT SESSION block).
   - [ ] Working-notes candidates WN-ax, WN-ay (session log, 2026-10-18 →
     10-21) and WN-az, WN-ba (session log, 2026-10-21 → 10-23) await
     Shawn's verdict.
@@ -2898,6 +3182,229 @@ February). Low priority; logged from llm-observations 2026-07-06.
   B as its own migration commit).
 
 ## Session log
+
+### 2026-12-16 (session ed45c5ae) — lane images loaded on zbook; the NEESF-ISAP talk built and closed
+
+One session on Fable 5.2, on zbook, no compaction, no subagents, and no
+paid API calls. It opened as the zbook resume and turned to the talk,
+which was the same day. The state is in the "back to the project" block.
+
+- **Lane images** (`c472127`): rpi-server reached the new network, so the
+  load deferred since 2026-11-20 is done. The archive's checksum and all
+  nine image IDs match. The seven launcher-matrix tests now run: 781 pass
+  on `main` and 788 at PR #17's head, none skipped.
+- **F-UJI notes** (`63fbd2e`): recast as four issues in its own template
+  and rechecked. One claim of ours was wrong and is corrected in the
+  notes, finding 5, and the side-by-side README: a response does show
+  that a landing page was not read, outside the score summary. Not
+  posted; Shawn deferred them.
+- **The talk:** an 11-slide Quarto deck with speaker notes, built to
+  Shawn's outline in the ARDC template, a PDF for sharing, and two Gmail
+  drafts, neither sent by Claude. The audit chart is redrawn from Alex
+  Byrnes's MIT-licensed data. The deck is not in git (block above).
+- **How the pilot reference scores should be described:** Claude scored
+  the papers, then Shawn adjudicated all 150 items and changed 39
+  (`manifest.yaml`, `pilot_fair_assessments_v2`). "Human-adjudicated"
+  alone led a side agent to read them as scores made by people, so the
+  slides say "AI-scored, then checked and corrected by a human".
+- **The Research Data Australia rubric's answer arrived.** It took design
+  choices, and no text or code, from this project's FAIR instrument. That
+  rubric is ARDC work and stays there; section 8 of the slide materials is
+  closed without a rewrite.
+- **Astra's set-up on zbook** was finished the same day by the
+  personal-assistant workstream. The PR #17 resend is prepared and waits
+  for Shawn's go-ahead.
+- **Working-notes candidate (held for Shawn's verdict):**
+  - **WN-bj:** at paper level, the selected configuration's own scores
+    (majority of three runs) are within two points of the adjudicated
+    reference on all ten totals, and equal on six. Reference, then AI, of
+    15: Crema data 12 and 12, code 12 and 12; Herskind and Riede 12 and
+    12, 12 and 13; Marwick 12 and 12, 12 and 13; Dye 6 and 8, 8 and 8;
+    Key 1 and 0, 8 and 8. Totals can agree where items do not, so this
+    does not replace the per-item figure. Anchors, under
+    `studies/open-science-compliance/outputs/validation/`:
+    `opus-5-5-arms-2026-10/arm-opus-5-5-medium/run-1` to `run-3`, and
+    `e8-v2-rederivation/reference/`.
+  - Earlier candidates (WN-ax onwards) are still held.
+
+### 2026-12-09 → 12-10 (session 31dfa6cc) — zbook resume blocked on rpi-server and Astra; NEESF-ISAP talk materials and a side-by-side of FAIR tools
+
+One session on Fable 5.2, on zbook, no compaction. One Sonnet subagent
+(web research on two tools) and no study API calls. It opened as the
+zbook resume; both first steps were blocked by infrastructure that has
+not reached Melbourne, and Shawn then turned it to a talk he is giving
+on FAIR assessment tooling. The state is in the "resume on zbook" block
+and in the review guide at the top of
+`wiki/planning/talks/neesf-isap-fair-tooling/slide-materials.md`.
+
+- **Resume checks** (`be2bf41`): the lane images are not loaded, since
+  rpi-server is not on the new network; PR #17's request is not resent,
+  since Astra's lane is not set up on zbook. PR #17 is open at
+  `003a8e0`, and at that head zbook gives 33 and 813 pass with 7 skip.
+  The detail of what her set-up still needs went to the
+  personal-assistant move-infra workstream by agent mail (file named in
+  the block above).
+- **Talk materials** (`cad7ae8`, `e9add5e`, `3455aa6`, `9068250`), all
+  outside the registered study and on the pilot papers only:
+  - a side-by-side of F-UJI, DataCite's completeness service, and the
+    GREI use cases against the adjudicated pilot reference, with every
+    table generated from saved output (`side-by-side/`);
+  - slide materials: the argument, eight findings with their limits,
+    what the project adds, the ask to the panel (one row per facility
+    in the platform entitlement table), and nine principles that could
+    carry to record-side assessment;
+  - notes for F-UJI's maintainers on four problems met, drafted and not
+    sent (`side-by-side/fuji-upstream-notes-draft.md`).
+- **Headline:** where a deposit exists, F-UJI and the reference nearly
+  agree (80.8% to 84.6% against 12 of 15). They differ on the two papers
+  with no deposit, on which version a paper used, and on code.
+- **F-UJI as run:** the published 4.0.1 image exits at start-up, so a
+  derived image adds the browser its README requires. The
+  research-software metrics return a server error on 4.0.1 and 3.5.0,
+  ran on 3.4.0, and need a GitHub token to read a repository. No token
+  was used; that re-run is Shawn's decision.
+- **Two pushes were blocked by the publish guard** and fixed by
+  rewriting unpushed commits: home-network addresses in this file, then
+  a token-like redirect parameter in harvested F-UJI logs (redacted, and
+  noted in `side-by-side/README.md`).
+- **Not done, or left:** no linter is installed on zbook, so the four
+  new scripts were checked for syntax and line length only. Three F-UJI
+  images remain in zbook's Docker (removal command in the review
+  guide). Three decisions and the reconciliation of the principles wait
+  on Shawn (review guide).
+- **Records:** claude-obs 110 to 113 and the 2026-12-09 user-obs entry
+  (the handoff commits).
+- **Working-notes candidates (held for Shawn's verdict):**
+  - **WN-bg:** on 2026-12-09, F-UJI 4.0.1 (data metrics 0.8) scored the
+    three pilot Zenodo deposits 80.8%, 84.6%, and 84.6%, where the
+    adjudicated reference has 12 of 15 (80%) for data and for code.
+    Given the article DOI of the two papers with no deposit, it returned
+    50.0% for each, where the reference has their data at 6 and 1 of 15.
+    A third-party archive dataset scored 53.85% after its landing page
+    answered 403 on both runs. All nine targets matched across two runs.
+    Anchor: `wiki/planning/talks/neesf-isap-fair-tooling/side-by-side/side-by-side-tables.md`,
+    Tables 1 and 4 (`cad7ae8`).
+  - **WN-bh:** DataCite's completeness service, narrowed to one DOI,
+    agreed with a property-by-property re-calculation on 58 of 59
+    properties across seven records. The exception was
+    `types.resourceType`, counted as populated on six Zenodo records
+    where its value is an empty string. Across Zenodo's 14,484,646 DOIs
+    it reported subjects populated on 62.93%. Anchor:
+    `side-by-side/dashboard-check.json` in the same folder (`cad7ae8`).
+  - **WN-bi:** F-UJI's research-software metric set returned a server
+    error on releases 4.0.1 and 3.5.0. On 3.4.0, with no GitHub token,
+    it gave 1 of 45 points to each of three Zenodo deposits holding a
+    paper's code and to each of two article pages. Anchor: Table 5 of
+    the same tables file, and `side-by-side/raw/fuji-software-error-*.log`
+    (`3455aa6`).
+  - Earlier candidates (WN-ax onwards) are still held.
+
+### 2026-11-01 → 11-20 (session e765dd2a) — lane v1.9's gate-ordering seam closed; PR #17 opened; open work deferred to zbook as amd-tower is stored
+
+One session on Opus 5.5, on amd-tower, no compaction, paused 19 days
+while the PR text waited; resumed in Shawn's last hours with amd-tower
+before it is stored for 18 to 24 months. No API calls and no
+subagents. The state is in the "resume on zbook" block; the factual
+record is in `wiki/reflections/session-log.md`.
+
+- **The seam**, shown on a copy of attempt 04 before asking (gate before
+  the audit: 14 admitted, 0 unruled; after: 0, 6 of 6). Shawn chose
+  reorder and guard: `6d417e2` (`review_binding`; `adjudicate` refuses a
+  report checked under another review of record), `3da75d3` (runbook,
+  review workflow v1.1, design note, pilot brief), and `003a8e0` (the
+  pre-launch scan of definitions and pushed instruments). 33 and 820
+  pass on amd-tower; four mutations each fail a named test.
+- **PR #17** opened with Shawn's approved text and read back; Astra's
+  review requested by mail and deferred to zbook, unseen.
+- **Mail:** the PR #14 and #15 exchange filed; Astra's planner-pilot
+  reply received and kept (`27b29b6`).
+- **Found:** the planner's definition points at two locations both
+  pilots blind (for Shawn); **the session archive carries no workflow
+  transcripts** (`subagents/workflows/`), in this project at least, with
+  every gate at 0, which is a personal-assistant archiver gap (flagged to
+  Shawn).
+- **Moving off amd-tower (final sync, 2026-11-20):**
+  - rpi-server's encrypted workspace (QNAP-backed):
+    `llm-reproducibility-docker-images/` holds the 8 lane images
+    (2,690,018,342 bytes, sha256 `b98a2ace...`) and, after a side
+    agent's note that a zbook prune could remove zbook's copy, Marwick's
+    (2,119,702,520 bytes, sha256 `019bca69...`), both `gzip -t` OK, with
+    `README.md` and `manifest.txt`; `llm-reproducibility-transcripts/`
+    and `agent-mail-snapshots/` hold the tarballs below.
+  - zbook: clone fast-forwarded to `25ba4e9` with the PR branch at
+    `003a8e0` and the hook present; venv matches (zbook has one extra
+    package, `typing_extensions`); corpus store identical by checksum;
+    the one missing session archive (`2026-10-20T22-57_a9c4834d`)
+    copied and verified (136 entries each); `~/scratch/llmr-runs/`
+    copied (119 files); amd-tower's project transcripts
+    (1,359,847,952 bytes, all 30 workflow runs) and a read-only
+    agent-mail snapshot
+    (`~/agent-mail-snapshots/agent-mail-amd-tower-20261119T2258Z.tar.gz`,
+    sha256 `45e53c01...`) copied, each digest verified on both machines.
+  - **Not done:** the images are not loaded into zbook's Docker (it
+    waits on Shawn's prune; the resume block says how). This session's
+    transcript is in the tarball only up to 22:59Z.
+- **Records:** reflections and claude-obs 106 to 109 (`39978a0` and the
+  handoff commits).
+- **Working-notes candidates (held for Shawn's verdict):**
+  - **WN-be:** in a review-only re-review, the gate's recorded admitted
+    coverage depends on the order of gate and run audit. On a copy of
+    herskind attempt 04, the gate checked before the review-only audit
+    recorded 14 of 18 targets admitted and no issue unruled (the
+    replaced review's rulings); checked after it, 0 of 18 with all six
+    gate issues unruled. Credit was unaffected. Anchors:
+    `tests/test_review_only_mode.py`,
+    `test_a_gate_checked_before_the_audit_is_refused_at_adjudication`
+    (branch `fix/review-only-independence`, `6d417e2`).
+  - **WN-bf:** a cross-model review request, addressed and delivered by
+    agent mail, went unreceipted for eight hours while the reviewer ran
+    an overnight watch, which matched requests by the reviewer's own
+    workstreams; her reply to an older request in the same project
+    arrived meanwhile. Anchors (amd-tower agent mail, in the snapshot):
+    the request `20261119T134448.472542Z-claude-lane-v19-pr17-review-request.md`;
+    her closure `20261119T215030.683878Z-codex-sunday-handoff-working-copy-complete.md`
+    ("no matching review request").
+  - WN-ax to WN-bc are still held.
+
+### 2026-10-30 → 11-01 (session 4c1fd032) — reviewer-only pilot prepared; reviewer v1.4.1; lane v1.9, the re-review's independence, on a branch
+
+One session on Opus 5.5, on zbook, no compaction; amd-tower and agent mail
+were unreachable until Shawn came home on 2026-11-01. No API calls and no
+subagents. The state is in the NEXT SESSION block; the factual record is in
+`wiki/reflections/session-log.md`.
+
+- **Pilot prepared** on `main`, no spend: the labelled copy (`2a3d577`), the
+  run configuration (`5084dd0`), and the API gate brief (`dca2cde`). The
+  original attempt 04 is blinded by its study-tree path, because the
+  gate agent works in the copy and is scanned too.
+- **Found in preparation, ruled by Shawn:**
+  - the reviewer's definition named the earlier review's T17 evidence file
+    as its example: v1.4.1 on `main` (`9527f1b`);
+  - the re-gated report showed a fresh reviewer the rulings, and every
+    production re-review would meet it (F4). Shawn set the principle
+    (information moves one way: execution, review, rulings) and asked for
+    both halves;
+  - after a side agent's note, Shawn chose that all rulings lapse with the
+    review they were made with, not only obligations.
+- **Lane v1.9** on `fix/review-only-independence` (`08d013b`, `a540e3c`,
+  `3f62eee`), pushed; the PR text and Astra's request are drafts in
+  `wiki/planning/reviews/2026-10-31-review-independence/` (`b703ffc`).
+- **Records:** reflections and claude-obs 102 to 104 (`59eaf3a`).
+- **Flagged for `/weekly-review`** (`notes/_inbox.md`): an agent's
+  definition as a blinding leak; one-way information flow in re-review
+  pipelines.
+- **Working-notes candidate (held for Shawn's verdict):**
+  - **WN-bd** (accepted 2026-11-01, Observation 60): human rulings on
+    executor-side issues drew on the adversarial review. On herskind
+    attempt 04, besides the five obligation
+    rulings, which discharge on the reviewer's findings, 3 of the 12
+    rulings on executor-side flags (11 issues) cite the review's findings:
+    the tolerated statement at `S2.R` line 27, T13's method departure, and
+    T05's PAPER_ERROR. A ruling's dependence on the review cannot be read
+    from its issue's kind. Anchors:
+    `studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/flag-rulings.json`;
+    the design note's "Independence of a re-review".
+  - WN-ax to WN-bc are still held.
 
 ### 2026-10-30 (session 789afcf9) — blinding scan 1.1 (PR #14) and the review-only mode (PR #15), reviewed and merged
 
