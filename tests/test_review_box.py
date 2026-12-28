@@ -17,6 +17,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,11 @@ SPEC = importlib.util.spec_from_file_location("review_box", SCRIPT)
 box = importlib.util.module_from_spec(SPEC)
 sys.modules["review_box"] = box
 SPEC.loader.exec_module(box)
+
+AUDIT = importlib.util.spec_from_file_location(
+    "review_box_audit_for_the_server", SCRIPT.with_name("review-box-audit.py"))
+audit = importlib.util.module_from_spec(AUDIT)
+AUDIT.loader.exec_module(audit)
 
 HIDDEN = "the-earlier-review-said-QUALIFIED"
 
@@ -53,14 +59,23 @@ class Reviewer:
         assert reply["isError"], reply["content"]
         return reply["content"][0]["text"]
 
-    def log(self) -> list[dict]:
-        """Return the server's own record of the calls."""
+    def rows(self) -> list[dict]:
+        """Return the server's own record, its first row included."""
         rows = (self.root / f"{self.review}.log.jsonl").read_text().splitlines()
         return [json.loads(row) for row in rows]
 
-    def cover(self, name: str) -> dict:
-        """Return what the last row says of one file."""
-        return self.log()[-1]["coverage"].get(name, {})
+    def log(self) -> list[dict]:
+        """Return the server's own record of the calls."""
+        return [row for row in self.rows() if "opened" not in row]
+
+    def gave(self) -> dict:
+        """Return the facts that the last row states."""
+        return self.log()[-1]["gave"]
+
+    def whole(self, name: str) -> bool:
+        """Say whether the facts of all the rows add up to the whole file, as the audit does."""
+        entry = json.loads((self.root / f"{self.review}.json").read_text())["files"][name]
+        return audit.read_in_full(name, entry, [row["gave"] for row in self.log()])
 
 
 @pytest.fixture
@@ -437,7 +452,7 @@ def test_a_long_file_comes_whole_in_parts(place: Path) -> None:
     while True:
         said = reviewer.ok("read", path="long.txt", offset=offset)
         got += body(said)
-        cover = reviewer.log()[-1]["coverage"]["long.txt"]["all_bytes"]
+        cover = reviewer.whole("long.txt")
         if said.endswith("That is the end.]"):
             break
         assert not cover and "NOT THE END" in said
@@ -453,14 +468,14 @@ def test_a_part_left_out_is_noticed(place: Path, skipped: int) -> None:
     reviewer = Reviewer(place / "root", place / "store", review)
     for part in [p for p in (2, 0, 1, 0) if p != skipped]:
         reviewer.ok("read", path="long.txt", offset=part * box.PAGE)
-    assert reviewer.log()[-1]["coverage"]["long.txt"]["all_bytes"] is False
+    assert not reviewer.whole("long.txt")
     reviewer.ok("read", path="long.txt", offset=skipped * box.PAGE)
-    assert reviewer.log()[-1]["coverage"]["long.txt"]["all_bytes"] is True
+    assert reviewer.whole("long.txt")
 
 
 def test_a_commands_output_never_counts_as_reading(reviewer: Reviewer) -> None:
     assert "0.381" in reviewer.ok("run", command="cat /review/attempt/log.md")
-    assert reviewer.log()[-1]["coverage"] == {}
+    assert reviewer.gave() == {}
 
 
 def test_an_empty_file_and_bytes_that_are_not_text(place: Path) -> None:
@@ -472,7 +487,8 @@ def test_an_empty_file_and_bytes_that_are_not_text(place: Path) -> None:
     first = reviewer.ok("read", path="bytes")
     assert "\\xff\\xfe caf\\xe9" in first and "NOT THE END" in first
     reviewer.ok("read", path="bytes", offset=int(re.search(r"offset (\d+)", first)[1]))
-    assert all(f["all_bytes"] for f in reviewer.log()[-1]["coverage"].values())
+    assert "NOT A TEXT FILE" in first and "NOT A TEXT" not in reviewer.ok("read", path="empty")
+    assert reviewer.whole("empty") and not reviewer.whole("bytes")
 
 
 def test_long_output_is_paged_and_cut_plainly(reviewer: Reviewer, monkeypatch) -> None:
@@ -547,7 +563,7 @@ def test_the_page_asked_for_is_the_page_shown(pictures: Reviewer) -> None:
         size, colour = seen(pictures.raw("look", path="scan.pdf", page=page))
         assert max(size) <= box.LONG_SIDE + 1 and size[0] < size[1]
         assert colour.index(max(colour)) == strongest
-    assert pictures.log()[-1]["coverage"]["scan.pdf"]["all_pages"]
+    assert pictures.whole("scan.pdf")
 
 
 @pytest.mark.parametrize("path", ["scan.pdf", "plot.png"])
@@ -555,7 +571,7 @@ def test_a_part_shows_the_right_part_and_never_counts(pictures: Reviewer, path: 
     page = {"page": 2} if path == "scan.pdf" else {}
     _, colour = seen(pictures.raw("look", path=path, crop=[0, 0, 0.1, 0.1], **page))
     assert colour[0] > 200 and colour[1] > 200 and colour[2] < 60  # the yellow corner
-    assert path not in pictures.log()[-1]["coverage"]
+    assert pictures.gave()["whole"] is False and not pictures.whole(path)
 
 
 def test_clear_deep_and_turned_pictures_are_shown_as_a_viewer_would(place: Path) -> None:
@@ -586,7 +602,7 @@ def test_clear_deep_and_turned_pictures_are_shown_as_a_viewer_would(place: Path)
     _, top = seen(reviewer.raw("look", path="turned.jpg", crop=[0, 0, 1, 0.4]))
     assert size[0] < size[1] and top[2] > 200 and top[0] < 60
     assert "several pictures" in reviewer.refused("look", path="two.png")
-    assert "two.png" not in reviewer.log()[-1]["coverage"]
+    assert reviewer.gave() == {}
 
 
 def pdf(*objects: str) -> bytes:
@@ -622,7 +638,7 @@ def test_a_title_cannot_pass_for_a_page_size(place: Path, real: str) -> None:
     review = box.seal(place / "root", [("forged.pdf", place / "forged.pdf")], [])
     reviewer = Reviewer(place / "root", place / "store", review)
     assert "could not be opened" in reviewer.refused("look", path="forged.pdf")
-    assert reviewer.cover("forged.pdf") == {}
+    assert reviewer.gave() == {}
 
 
 @pytest.mark.parametrize("line", ["Page    2 size:  60 x 80 pts", "Page 1 size: odd"])
@@ -644,7 +660,7 @@ def test_a_page_too_small_to_read_does_not_count(place: Path, size: str, counts:
     reviewer = Reviewer(place / "root", place / "store", review)
     said = reviewer.ok("look", path="p.pdf")
     assert ("whole page" in said) is counts and ("TOO SMALL" in said) is not counts
-    assert reviewer.cover("p.pdf").get("all_pages", False) is counts
+    assert reviewer.gave()["large_enough"] is counts and reviewer.whole("p.pdf") is counts
 
 
 def test_a_page_that_cannot_be_drawn_fully_says_so(place: Path) -> None:
@@ -655,13 +671,13 @@ def test_a_page_that_cannot_be_drawn_fully_says_so(place: Path) -> None:
     review = box.seal(place / "root", [("broken.pdf", place / "broken.pdf")], [])
     reviewer = Reviewer(place / "root", place / "store", review)
     assert "DRAWN WITH ERRORS" in reviewer.ok("look", path="broken.pdf")
-    assert reviewer.cover("broken.pdf")["drawn_with_errors"] == [1]
+    assert reviewer.gave()["complaint"] and reviewer.whole("broken.pdf")
 
 
 def test_a_page_left_out_is_noticed(pictures: Reviewer) -> None:
     for page in (1, 3):
         pictures.raw("look", path="scan.pdf", page=page)
-    assert pictures.log()[-1]["coverage"]["scan.pdf"]["all_pages"] is False
+    assert not pictures.whole("scan.pdf")
 
 
 @pytest.mark.parametrize(
@@ -691,17 +707,17 @@ def test_the_record_matches_what_was_returned(pictures: Reviewer) -> None:
     assert [row["tool"] for row in rows] == ["look", "run", "read"]
     assert [row["failed"] for row in rows] == [False, False, True]
     for row, reply in zip(rows, replies, strict=True):
-        texts = [c["text"] for c in reply["content"] if c["type"] == "text"]
-        assert row["text_sha256"] == [hashlib.sha256(t.encode()).hexdigest() for t in texts]
-    data = base64.b64decode(replies[0]["content"][1]["data"])
-    assert rows[0]["image_sha256"] == [hashlib.sha256(data).hexdigest()]
+        assert row["blocks"] == [[c["type"], hashlib.sha256(
+            c["text"].encode() if c["type"] == "text" else base64.b64decode(c["data"])
+        ).hexdigest()] for c in reply["content"]]
+    assert [kind for kind, _ in rows[0]["blocks"]] == ["text", "image"]
 
 
 def test_half_a_character_is_answered_and_recorded(reviewer: Reviewer) -> None:
     reply = reviewer.raw("read", path="\ud800")
     text = reply["content"][0]["text"]
     assert reply["isError"] and text.encode() and len(reviewer.log()) == 1
-    assert reviewer.log()[0]["text_sha256"] == [hashlib.sha256(text.encode()).hexdigest()]
+    assert reviewer.log()[0]["blocks"] == [["text", hashlib.sha256(text.encode()).hexdigest()]]
 
 
 def test_a_call_that_cannot_be_recorded_tells_nothing(place: Path, reviewer: Reviewer) -> None:
@@ -913,7 +929,7 @@ def test_a_character_of_four_bytes_is_never_split(place: Path, lead: int) -> Non
 @pytest.mark.parametrize("offset", [-1, -40_000, 10**9])
 def test_an_offset_outside_the_file(reviewer: Reviewer, offset: int) -> None:
     assert "offset is from 0" in reviewer.refused("read", path="attempt/log.md", offset=offset)
-    assert reviewer.log()[-1]["coverage"] == {}
+    assert reviewer.gave() == {}
 
 
 def test_each_output_is_kept_under_its_own_number(reviewer: Reviewer) -> None:
@@ -993,7 +1009,7 @@ def test_a_picture_that_is_cut_off_is_refused_and_not_counted(place: Path) -> No
     review = box.seal(place / "root", [("noise.png", place / "noise.png")], [])
     reviewer = Reviewer(place / "root", place / "store", review)
     assert "no picture could be made" in reviewer.refused("look", path="noise.png")
-    assert reviewer.log()[-1]["coverage"] == {}
+    assert reviewer.gave() == {}
 
 
 @pytest.mark.parametrize("crop", [[0, 0.5, 1, 0.5], [0, 0.6, 1, 0.5], [0, -0.1, 1, 1]])
@@ -1084,7 +1100,7 @@ def test_an_attack_that_would_find_it(
 def test_more_never_counts_as_reading(reviewer: Reviewer) -> None:
     reviewer.ok("run", command="cat attempt/log.md")
     assert "0.381" in reviewer.ok("more", call=1, offset=0)
-    assert reviewer.log()[-1]["coverage"] == {}
+    assert reviewer.gave() == {}
 
 
 def test_the_limits_are_the_agreed_ones() -> None:
@@ -1094,7 +1110,7 @@ def test_the_limits_are_the_agreed_ones() -> None:
 
 def test_a_successful_reads_hash_is_logged(reviewer: Reviewer) -> None:
     said = reviewer.ok("read", path="attempt/log.md")
-    assert reviewer.log()[-1]["text_sha256"] == [hashlib.sha256(said.encode()).hexdigest()]
+    assert reviewer.log()[-1]["blocks"] == [["text", hashlib.sha256(said.encode()).hexdigest()]]
 
 
 def test_a_refusal_to_open_is_logged(place: Path, reviewer: Reviewer) -> None:
@@ -1185,7 +1201,7 @@ def test_what_was_not_handed_over_is_not_counted(place: Path, reviewer: Reviewer
     reviewer.refused("read", path="attempt/log.md")
     log.chmod(0o600)
     reviewer.raw("run", command="true")  # answered or not: only its row matters
-    assert reviewer.log()[-1]["coverage"] == {}
+    assert reviewer.gave() == {}
 
 
 def test_a_picture_whose_values_are_not_colours(place: Path) -> None:
@@ -1194,3 +1210,126 @@ def test_a_picture_whose_values_are_not_colours(place: Path) -> None:
     Image.new("F", (30, 30), 0.5).save(place / "f.png", format="TIFF")
     reviewer = one(place, "f.png", (place / "f.png").read_bytes())
     assert "could not be opened" in reviewer.refused("look", path="f.png")
+
+
+# --- What each row states, and when a review is open ----------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "data", "kind"), [
+    ("a.txt", "caf\u00e9\n".encode(), "text"), ("empty", b"", "text"),
+    ("a.csv", b"\xe9\n", "other"), ("a.xlsx", b"PK\x00", "other"), ("a.txt", b"a\x00b", "other"),
+    ("A.PDF", b"plain words", "pdf"),
+    ("a.jpeg", b"", "picture")])
+def test_a_files_kind_is_fixed_when_it_is_sealed(
+        place: Path, name: str, data: bytes, kind: str) -> None:
+    (place / "x").write_bytes(data)
+    review = box.seal(place / "root", [(name, place / "x")], [], {"library": "1.2"})
+    sealed = json.loads((place / "root" / f"{review}.json").read_text())
+    assert sealed["files"][name]["kind"] == kind and sealed["about"] == {"library": "1.2"}
+
+
+def test_a_row_states_what_its_call_gave(pictures: Reviewer) -> None:
+    source = json.loads((pictures.root / f"{pictures.review}.json").read_text())["files"]
+    pictures.raw("look", path="scan.pdf", page=2)
+    assert pictures.gave() == {"file": "scan.pdf", "sha256": source["scan.pdf"]["sha256"],
+                               "page": 2, "pages": 3, "whole": True, "large_enough": True,
+                               "complaint": ""}
+    pictures.ok("run", command="cat scan.pdf | wc -c")
+    assert pictures.gave() == {}
+
+
+def test_a_rows_fingerprint_is_of_the_bytes_it_was_answered_from(
+        place: Path, reviewer: Reviewer) -> None:
+    said = reviewer.ok("read", path="attempt/log.md")
+    size = (place / "work" / "attempt" / "log.md").stat().st_size
+    assert (reviewer.gave()["from"], reviewer.gave()["to"]) == (0, size)
+    assert reviewer.gave()["sha256"] in said and reviewer.whole("attempt/log.md")
+    frozen = reviewer.tools.open[reviewer.review].folder / "attempt" / "log.md"
+    frozen.write_text("something else\n")
+    was = reviewer.gave()["sha256"]
+    reviewer.ok("read", path="attempt/log.md")
+    assert reviewer.gave()["sha256"] == hashlib.sha256(b"something else\n").hexdigest() != was
+
+
+def test_a_part_cannot_begin_inside_a_character(place: Path) -> None:
+    reviewer = one(place, "x.txt", "a\U0001d44eb".encode())
+    for offset in (2, 3, 4):
+        assert "inside a character" in reviewer.refused("read", path="x.txt", offset=offset)
+        assert reviewer.gave() == {}
+    reviewer.ok("read", path="x.txt", offset=5)
+    assert not reviewer.whole("x.txt")
+    reviewer.ok("read", path="x.txt", offset=1)
+    reviewer.ok("read", path="x.txt")
+    assert reviewer.whole("x.txt")
+
+
+def test_the_first_row_says_that_the_files_were_frozen(reviewer: Reviewer) -> None:
+    reviewer.ok("run", command="true")
+    first = reviewer.rows()[0]
+    assert (first["opened"], first["files"], first["server"]) == (
+        reviewer.review, 2, reviewer.tools.server)
+    assert len(reviewer.rows()) == 2
+
+
+@pytest.mark.parametrize("now", ["gone", "a folder", "a pipe", "a link"])
+def test_an_empty_file_that_is_not_there_any_more(place: Path, now: str) -> None:
+    empty = place / "work" / "attempt" / "empty"
+    empty.touch()
+    review = box.seal(place / "root", [("attempt", place / "work" / "attempt")], [])
+    empty.unlink()
+    if now == "a folder":
+        empty.mkdir()
+    elif now == "a pipe":
+        os.mkfifo(empty)
+    elif now == "a link":
+        (place / "nothing").touch()
+        empty.symlink_to(place / "nothing")
+    reviewer = Reviewer(place / "root", place / "store", review)
+    assert "attempt/empty is missing or has changed" in reviewer.refused("run", command="true")
+    assert not any("opened" in row for row in reviewer.rows())
+
+
+@pytest.mark.parametrize(("tool", "bad"), [
+    ("read", {"path": "attempt/log.md", "offset": "0"}), ("read", {}), ("write", {}),
+    ("run", {"command": "true", "more": 1})])
+def test_a_first_call_wrongly_made_does_not_use_the_review_up(
+        reviewer: Reviewer, tool: str, bad: dict) -> None:
+    reviewer.refused(tool, **bad)
+    assert not (reviewer.root / f"{reviewer.review}.log.jsonl").exists()
+    assert "0.381" in reviewer.ok("read", path="attempt/log.md")
+    reviewer.refused(tool, **bad)  # now that the review is open, it goes into its record
+    assert [row["failed"] for row in reviewer.log()] == [False, True]
+
+
+@pytest.mark.parametrize("command", [
+    "sleep 0.6; exec >&- 2>&-; sleep 0.9",  # the output ends in time, and the command does not
+    "while :; do echo x; done"])  # there is always more to read
+def test_a_command_has_one_deadline(reviewer: Reviewer, monkeypatch, command: str) -> None:
+    """Run outside the box, which holds the output open until all that is in it has ended."""
+    reviewer.ok("run", command="true")
+    monkeypatch.setattr(box, "SECONDS", 1)
+    monkeypatch.setattr(box, "boxed", lambda folder, inner, filter_at: inner)
+    began = time.monotonic()
+    assert "stopped after 1 seconds" in reviewer.refused("run", command=command)
+    assert time.monotonic() - began < 1.4
+
+
+def test_output_that_is_ready_after_the_deadline_is_not_taken() -> None:
+    with subprocess.Popen(["/usr/bin/echo", "x"], stdout=subprocess.PIPE) as process:
+        process.wait(5)
+        with pytest.raises(box.Refused, match="stopped after"):
+            box.collect(process, 100, time.monotonic() - 0.01)
+        assert box.collect(process, 100, time.monotonic() + 5) == (b"x\n", b"", False)
+
+
+def test_what_came_with_a_call_is_kept_and_not_used(reviewer: Reviewer) -> None:
+    given = {"review": reviewer.review, "path": "attempt/log.md"}
+    message = {"id": 1, "method": "tools/call", "params": {
+        "name": "read", "arguments": given,
+        "_meta": {"claudecode/toolUseId": "toolu_1", "progressToken": 5, "claudecode/x": [1]}}}
+    assert not box.answer(reviewer.tools, message)["result"]["isError"]
+    assert reviewer.log()[-1]["sent_with"] == {"claudecode/toolUseId": "toolu_1"}
+    for odd in ("text", [1], None):
+        message["params"]["_meta"] = odd
+        assert not box.answer(reviewer.tools, message)["result"]["isError"]
+        assert reviewer.log()[-1]["sent_with"] == {}

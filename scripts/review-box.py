@@ -25,9 +25,10 @@ How the boundary holds:
   of that cannot be set up the call fails. There is no other way to run it.
 - **Nothing in a command's output is ever used as a path.** Longer output is kept by the server,
   under the number of the call that made it, for that review alone.
-- **Each call is logged** outside the box, before it is answered, with the sha256 of the text that
-  is returned, so that an audit can match the log to the transcript. A call that cannot be logged
-  is refused. Only ``read`` and ``look`` count towards having read a file: a command's output never
+- **Each call is logged** outside the box, before it is answered: the sha256 of each block that is
+  returned, so that an audit can match the log to the transcript, and what the call gave, as plain
+  facts, so that the audit need not read any text. A call that cannot be logged is refused.
+  Only ``read`` and ``look`` count towards having read a file: a command's output never
   does. The server cannot tell two agents apart that use one identity, so an audit counts only the
   rows that match one agent's transcript.
 - **A review is opened once.** After the server has stopped, or has refused a review, that identity
@@ -62,7 +63,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 #: Characters of text in one answer. Claude Code saves a longer result to a file unless the tool
 #: declares more; the tools below declare ``DECLARED``.
@@ -119,8 +120,22 @@ def plain_files(name: str, source: Path) -> list[tuple[str, Path]]:
     return found
 
 
-def seal(root: Path, added: list[tuple[str, Path]], withheld: list[Path]) -> str:
+def kind_of(name: str, data: bytes) -> str:
+    """Say how a file can be read: a PDF or a picture by its pages, text by its bytes, or not."""
+    suffix = PurePosixPath(name).suffix.lower()
+    if suffix == ".pdf" or suffix in PICTURES:
+        return "pdf" if suffix == ".pdf" else "picture"
+    try:
+        return "other" if "\0" in data.decode("utf-8") else "text"
+    except UnicodeDecodeError:
+        return "other"
+
+
+def seal(root: Path, added: list[tuple[str, Path]], withheld: list[Path],
+         about: dict[str, str] | None = None) -> str:
     """Write one review's manifest and return its identity.
+
+    ``about`` is kept in the manifest as it is, such as the versions of the library.
 
     A file is refused if it has the same content as a withheld one, unless both are empty. That
     also covers the withheld file itself, and a hard link to it.
@@ -137,7 +152,7 @@ def seal(root: Path, added: list[tuple[str, Path]], withheld: list[Path]) -> str
         if digest(data) in barred:
             raise Refused(f"{name} is a withheld file, or a copy of one")
         files[name] = {"source": str(path), "bytes": len(data), "sha256": digest(data),
-                       "modified": int(path.stat().st_mtime)}
+                       "kind": kind_of(name, data), "modified": int(path.stat().st_mtime)}
     if not files:
         raise Refused("the list is empty")
     for name in files:
@@ -145,8 +160,8 @@ def seal(root: Path, added: list[tuple[str, Path]], withheld: list[Path]) -> str
             if str(parent) in files:
                 raise Refused(f"{parent} is listed as a file and as a folder")
     body = json.dumps(
-        {"box": VERSION, "nonce": secrets.token_hex(16), "files": files}, indent=1, sort_keys=True
-    ).encode()
+        {"box": VERSION, "nonce": secrets.token_hex(16), "about": about or {}, "files": files},
+        indent=1, sort_keys=True).encode()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     review = digest(body)
     with (root / f"{review}.json").open("xb") as stream:
@@ -159,17 +174,13 @@ def seal(root: Path, added: list[tuple[str, Path]], withheld: list[Path]) -> str
 
 @dataclass
 class Review:
-    """One reviewer's frozen files, and what it has been given."""
+    """One reviewer's frozen files, and the outputs that it can ask more of."""
 
     review: str
     files: dict[str, dict]
     folder: Path
-    calls: int = 0
     outputs: dict[int, bytes] = field(default_factory=dict)
-    given: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
-    seen: dict[str, set[int]] = field(default_factory=dict)
     pages: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
-    warned: dict[str, set[int]] = field(default_factory=dict)
 
 
 def freeze(root: Path, review: str, folder: Path) -> Review:
@@ -188,10 +199,10 @@ def freeze(root: Path, review: str, folder: Path) -> Review:
             descriptor = os.open(entry["source"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(descriptor, "rb") as stream:
                 regular = stat.S_ISREG(os.fstat(stream.fileno()).st_mode)
-                data = stream.read(entry["bytes"] + 1) if regular else b""
+                data = stream.read(entry["bytes"] + 1) if regular else None
         except OSError:
-            data = b""
-        if len(data) != entry["bytes"] or digest(data) != entry["sha256"]:
+            data = None  # not b"", which is what an empty file should hold
+        if data is None or len(data) != entry["bytes"] or digest(data) != entry["sha256"]:
             raise Refused(f"{name} is missing or has changed. Nothing can be read. Escalate")
         target = folder / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -289,19 +300,20 @@ def boxed(folder: Path, command: list[str], filter_at: int) -> list[str]:
     return limited([*walls, "--remount-ro", "/", "--chdir", "/review", "--", *command])
 
 
-def collect(process: subprocess.Popen, most: int) -> tuple[bytes, bytes, bool]:
+def collect(process: subprocess.Popen, most: int, until: float) -> tuple[bytes, bytes, bool]:
     """Read a command's output and errors until both end, or ``most`` bytes, or the time is up.
 
     Pipes, and not files: a command that opens /dev/stdout again would empty a file, or write over
     what is already there. Returns the output, the first errors, and whether the output was cut.
     """
-    out, err, until = bytearray(), bytearray(), time.monotonic() + SECONDS
+    out, err = bytearray(), bytearray()
     with selectors.DefaultSelector() as waiting:
         waiting.register(process.stdout, selectors.EVENT_READ, out)
         if process.stderr is not None:
             waiting.register(process.stderr, selectors.EVENT_READ, err)
         while waiting.get_map():
-            ready = waiting.select(max(until - time.monotonic(), 0))
+            left = until - time.monotonic()  # looked at even when there is always more to read
+            ready = waiting.select(left) if left > 0 else []
             if not ready:
                 raise Refused(f"stopped after {SECONDS} seconds")
             for key, _ in ready:
@@ -346,8 +358,9 @@ def in_the_box(
             raise Refused(f"the box could not be started ({error.strerror})") from None
         with process:
             try:
-                out, wrong, cut = collect(process, KEPT_OUTPUT + len(word))
-                status = None if cut else process.wait(SECONDS)
+                until = time.monotonic() + SECONDS  # one deadline, for the output and the end
+                out, wrong, cut = collect(process, KEPT_OUTPUT + len(word), until)
+                status = None if cut else process.wait(max(until - time.monotonic(), 0))
             except subprocess.TimeoutExpired:
                 raise Refused(f"stopped after {SECONDS} seconds") from None
             finally:
@@ -448,28 +461,42 @@ class Tools:
     def __init__(self, root: Path, store: Path) -> None:
         self.root, self.store, self.server = root, store, secrets.token_hex(8)
         self.calls = 0
+        self.gave: dict[str, Any] = {}  # what the call being answered gives, as plain facts
         self.open: dict[str, Review] = {}
         self.refused: dict[str, str] = {}
 
     def record_of(self, review: Any) -> Path:
-        """Return the log for a review's calls, or the server's own for a call that names none."""
-        known = isinstance(review, str) and re.fullmatch(r"[0-9a-f]{64}", review)
-        if known and (self.root / f"{review}.json").is_file():
+        """Return the log for a review's calls, or the server's own for any other call.
+
+        A review has a log once it has been opened, or refused. So a first call that is wrongly
+        made does not use the review up.
+        """
+        if isinstance(review, str) and (review in self.open or review in self.refused):
             return self.root / f"{review}.log.jsonl"
         return self.root / f"server-{self.server}.log.jsonl"
+
+    def _open(self, review: str, folder: Path) -> None:
+        """Freeze a review's files, and write that it was done as the first row of its log.
+
+        The log is made first, and only once, so that no second server can open the review.
+        """
+        with (self.root / f"{review}.log.jsonl").open("x", encoding="utf-8") as log:
+            found = freeze(self.root, review, folder)
+            log.write(json.dumps({"server": self.server, "opened": review,
+                                  "files": len(found.files), "at": round(time.time(), 3)}) + "\n")
+        self.open[review] = found
 
     def _review(self, review: str) -> Review:
         """Return an open review. The first call opens it: once only, whatever comes of it."""
         if review in self.refused:
             raise Refused(self.refused[review])
         if review not in self.open:
-            log = self.record_of(review)
-            if log.name.startswith("server-"):
+            known = re.fullmatch(r"[0-9a-f]{64}", review)
+            if not known or not (self.root / f"{review}.json").is_file():
                 raise Refused("there is no such review")
             folder = Path(tempfile.mkdtemp(dir=self.store))
             try:
-                log.open("xb").close()
-                self.open[review] = freeze(self.root, review, folder)
+                self._open(review, folder)
             except FileExistsError:
                 self.refused[review] = "this review has been opened before. Escalate"
             except Refused as refusal:
@@ -511,14 +538,20 @@ class Tools:
         return self._part(f"[call {call}, continued]", out, offset, f"`more` with call {call}")
 
     def read(self, review: str, path: str, offset: int = 0) -> Content:
-        """Return a listed file's text from ``offset`` on, and count it as given."""
+        """Return a listed file's text from ``offset`` on."""
         found = self._review(review)
         name, entry = self._entry(found, path)
         data = (found.folder / name).read_bytes()
-        head = f"[/review/{name}: {len(data)} bytes, sha256 {entry['sha256']}]"
+        text = entry["kind"] == "text"
+        if text and 0 < offset < len(data) and data[offset] & 0xC0 == 0x80:
+            raise Refused(f"offset {offset} is inside a character. Use the offset that the last "
+                          f"answer named")
+        head = f"[/review/{name}: {len(data)} bytes, sha256 {digest(data)}]"
+        if not text:
+            head = head[:-1] + ". NOT A TEXT FILE, so this does not count as having read it]"
         part = self._part(head, data, offset, f"`read` /review/{name}")
-        _, end = page_of(data, offset)
-        found.given.setdefault(name, []).append((offset, end))
+        self.gave = {"file": name, "sha256": digest(data), "from": offset,
+                     "to": page_of(data, offset)[1]}
         return part
 
     @staticmethod
@@ -536,7 +569,7 @@ class Tools:
     ) -> Content:
         """Return a picture of one page of a PDF, or of a picture file."""
         found = self._review(review)
-        name, entry = self._entry(found, path)
+        name, _ = self._entry(found, path)
         kind = PurePosixPath(name).suffix.lower()
         if kind != ".pdf" and kind not in PICTURES:
             raise Refused(f"{path} is not a PDF or a picture. Use `read`")
@@ -550,18 +583,18 @@ class Tools:
         whole = (left, top, right, bottom) == (0, 0, 1, 1)
         size = max(sizes[page - 1])
         small = kind == ".pdf" and (max(pixels) / size * 72 < LEAST_DPI or min(pixels) < 50)
-        if whole and not small:
-            found.seen.setdefault(name, set()).add(page)
+        seen = digest((found.folder / name).read_bytes())
+        self.gave = {"file": name, "sha256": seen, "page": page, "pages": len(sizes),
+                     "whole": whole, "large_enough": not small, "complaint": wrong}
         shown = "whole page" if whole else f"part {[left, top, right, bottom]}"
         if whole and small:
             shown = "the page, TOO SMALL TO READ, so it does not count as seen"
         said = (
-            f"[/review/{name}, sha256 {entry['sha256']}, page {page} of {len(sizes)}, "
+            f"[/review/{name}, sha256 {seen}, page {page} of {len(sizes)}, "
             f"{shown}, "
             f"{pixels[0]} by {pixels[1]} pixels. For small print, ask for a smaller part]"
         )
         if wrong:
-            found.warned.setdefault(name, set()).add(page)
             said += f"\n[DRAWN WITH ERRORS, so something on the page may be missing: {wrong}]"
         picture = {"type": "image", "data": base64.b64encode(data).decode(),
                    "mimeType": "image/png"}  # fmt: skip
@@ -651,25 +684,6 @@ part.resize(size, Image.LANCZOS).save(sys.stdout.buffer, "PNG")
 """
 
 
-def coverage(found: Review) -> dict[str, dict]:
-    """Say of each file how much was given: whether every byte, and which pages were seen whole."""
-    said = {}
-    for name in sorted(found.given.keys() | found.seen.keys()):
-        reached = 0
-        for start, end in sorted(found.given.get(name, [])):
-            if start > reached:
-                break
-            reached = max(reached, end)
-        size, pages = found.files[name]["bytes"], found.pages.get(name)
-        said[name] = {
-            "sha256": found.files[name]["sha256"],
-            "all_bytes": name in found.given and reached == size,
-            "all_pages": bool(pages) and found.seen.get(name, set()) == {*range(1, len(pages) + 1)},
-            "drawn_with_errors": sorted(found.warned.get(name, set())),
-        }
-    return said
-
-
 # --- The protocol --------------------------------------------------------------------------------
 
 
@@ -726,10 +740,15 @@ KINDS: dict[str, Callable[[Any], bool]] = {
 }
 
 
-def call(tools: Tools, name: Any, given: Any) -> dict:
-    """Log and answer one call. Every failure is an answer, never a crash."""
+def call(tools: Tools, name: Any, given: Any, meta: Any = None) -> dict:
+    """Log and answer one call. Every failure is an answer, never a crash.
+
+    ``meta`` is what came with the request. Claude Code may name the call and the agent in it. That
+    is not documented, so it is kept to explain a difference, and nothing rests on it.
+    """
     started, content, failed = time.time(), [], False
     tools.calls += 1
+    tools.gave = {}
     review = given.get("review") if isinstance(given, dict) else None
     try:
         if not isinstance(name, str) or name not in DESCRIBED:
@@ -755,11 +774,12 @@ def call(tools: Tools, name: Any, given: Any) -> dict:
     found = tools.open.get(review) if isinstance(review, str) else None
     row = {"server": tools.server, "call": tools.calls, "tool": name, "given": given,
            "failed": failed,
-           "text_sha256": [digest(c["text"].encode()) for c in content if c["type"] == "text"],
-           "image_sha256": [digest(base64.b64decode(c["data"])) for c in content
-                            if c["type"] == "image"],
+           "blocks": [[c["type"], digest(c["text"].encode() if c["type"] == "text"
+                                         else base64.b64decode(c["data"]))] for c in content],
+           "gave": {} if failed else tools.gave,
            "at": round(started, 3), "seconds": round(time.time() - started, 3),
-           "coverage": coverage(found) if found else {}}  # fmt: skip
+           "sent_with": {k: v for k, v in meta.items() if k.startswith("claudecode/")
+                         and isinstance(v, str)} if isinstance(meta, dict) else {}}  # fmt: skip
     try:
         with tools.record_of(review).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(row) + "\n")
@@ -790,7 +810,8 @@ def answer(tools: Tools, message: dict) -> dict | None:
     elif method == "tools/list":
         reply["result"] = {"tools": tool_list()}
     elif method == "tools/call":
-        reply["result"] = call(tools, params.get("name"), params.get("arguments") or {})
+        reply["result"] = call(tools, params.get("name"), params.get("arguments") or {},
+                               params.get("_meta"))
     else:
         reply["error"] = {"code": -32601, "message": "not known"}
     return reply

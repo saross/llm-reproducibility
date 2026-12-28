@@ -51,7 +51,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import importlib.machinery
+import importlib.metadata
 import importlib.util
 import io
 import json
@@ -94,15 +96,19 @@ lane = load_script("reproduction_lane_review_only", "reproduction-lane.py")
 
 
 BOX_REVIEW = "b" * 64
-REAL_EVIDENCE = lane.boxed_evidence  # the class below puts a stand-in in its place
+PINNED = yaml.safe_load((REPO_ROOT / "manifest.yaml").read_text(encoding="utf-8"))[
+    "agent_definitions"]["adversarial-reviewer-boxed"]["model"]
+# The class below puts stand-ins in the place of these.
+REAL_EVIDENCE, REAL_LIST, REAL_STAGING = lane.boxed_evidence, lane.sealed_list, lane.stage_review
 
 
 def boxed_reader(**changes) -> dict:
     """What ``boxed_evidence`` gives for a reviewer that read what it must."""
-    return {"review": BOX_REVIEW, "problems": [], "questions": [], "partly": [], "calls": 12,
-            "stopped": 0,
-            "read": [f"attempt/{rel}" for rel in lane.REQUIRED_READING] + ["paper/vor.pdf"],
-            "tools_offered": None, "injected": [], "record_sha256": "e" * 64, **changes}
+    read = [*lane.REQUIRED_READING, "paper/vor.pdf", "runtime/hook.R"]
+    return {"review": BOX_REVIEW, "problems": [], "questions": [], "calls": 12, "stopped": 0,
+            "read": read, "opened": read, "tools_offered": [], "models": [PINNED],
+            "promised": {"paper/vor.pdf": "1" * 64, "attempt/reproduction-plan.json": "2" * 64},
+            "given": {"the prompt": 1}, "records": {"the transcript": "e" * 64}, **changes}
 
 
 def reviewer_record(agent_id: str, review_copy: str = "") -> dict:
@@ -189,6 +195,8 @@ class BoxedAgent:
     as the reviewer's definition runs it, and kept in a transcript in Claude
     Code's own form."""
 
+    model = PINNED
+
     def __init__(self, prompt: str, relayed: bool) -> None:
         said = [prompt]
         if relayed:  # the harness puts the user's request first, and indents the task
@@ -196,10 +204,13 @@ class BoxedAgent:
                     "[Workflow harness — computed task] The computed task text follows:\n"
                     + textwrap.indent(prompt, "  ")]
         names = [f"mcp__review-box__{n}" for n in ("look", "more", "read", "run")]
+        first = [{"role": "user", "content": s} for s in said]
         self.rows: list[dict] = [
-            *({"type": "user", "message": {"role": "user", "content": s}} for s in said),
+            *({"type": "user", "message": m} for m in first),
+            *({"type": "api-request-blob", "message": m} for m in first),
             {"type": "api-request-shape",
              "shape": {"tools": [{"name": n} for n in [*names, "StructuredOutput"]]}}]
+        self.waiting, self.sent = first, 0
         self.review, self.count = re.search(r"Review identity: (\w+)", prompt)[1], 0
         root = str(Path(lane.BOX_ROOT).expanduser())
         self.server = subprocess.Popen(
@@ -209,12 +220,24 @@ class BoxedAgent:
     def keep(self, name: str, given: dict, content: list | str, errored: bool = False) -> None:
         """Write one call and its result to the transcript."""
         self.count += 1
+        request = {"type": "api-request", "id": f"r{self.count}", "tail": [
+            hashlib.sha256(json.dumps(m, sort_keys=True, separators=(",", ":"),
+                                      ensure_ascii=False).encode()).hexdigest()
+            for m in self.waiting]}
+        if self.count > 1:
+            request.update(base=f"r{self.count - 1}", keep=self.sent)
+        self.sent += len(self.waiting)
+        use = {"type": "tool_use", "id": f"t{self.count}", "name": name, "input": given}
+        result = {"type": "tool_result", "tool_use_id": f"t{self.count}", "is_error": errored,
+                  "content": content}
+        self.waiting = [{"role": "assistant", "content": [use]},
+                        {"role": "user", "content": [result]}]
         self.rows += [
-            {"type": "assistant", "message": {"role": "assistant", "content": [
-                {"type": "tool_use", "id": f"t{self.count}", "name": name, "input": given}]}},
-            {"type": "user", "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": f"t{self.count}", "is_error": errored,
-                 "content": content}]}}]
+            request,
+            {"type": "assistant", "requestRef": request["id"], "message": {
+                "role": "assistant", "id": f"m{self.count}", "model": self.model,
+                "content": [use]}},
+            {"type": "user", "message": {"role": "user", "content": [result]}}]
 
     def ask(self, tool: str, kept: bool = True, **given) -> str:
         """Ask the server; ``kept`` False leaves the call out of the transcript."""
@@ -280,9 +303,24 @@ class ReviewOnlyTests(unittest.TestCase):
         # The transcripts made here hold no tool calls. What a boxed reviewer
         # was really given is tested in tests/test_review_box_audit.py, and
         # the whole path, without this stand-in, by ``boxed_review`` below.
-        patcher = mock.patch.object(lane, "boxed_evidence", lambda lines: boxed_reader())
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # So are the files sealed for it: here, whatever was staged last.
+        self.sealed: dict[str, dict[str, str]] = {}
+
+        def staging(target_dir: Path, review_dir: Path) -> dict:
+            """Stage a copy, and take it to be what was sealed for the review."""
+            result = REAL_STAGING(target_dir, review_dir)
+            copied = lane.copy_inventory(review_dir).items()
+            self.sealed[BOX_REVIEW] = {
+                f"attempt/{rel}": digest for rel, digest in copied if digest != "folder"}
+            self.sealed[BOX_REVIEW]["paper/vor.pdf"] = lane.sha256_file(self.root / "vor.pdf")
+            return result
+
+        for name, stand_in in (
+                ("boxed_evidence", lambda *_: boxed_reader()), ("stage_review", staging),
+                ("sealed_list", lambda review: self.sealed.get(review) or REAL_LIST(review))):
+            patcher = mock.patch.object(lane, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -813,68 +851,32 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertIn(f"{len(again['issues'])} unruled run-audit issue(s)",
                       " | ".join(lane.run_audit_reasons(self.dir, {}, rulings, None)))
 
-    def test_the_staged_copy_must_be_unchanged_and_the_one_reviewed(self):
-        """F3: a staged copy changed after staging, a reviewer handed another
-        copy, a copy no longer there, and a run with no successful staging
-        are each refused; the staged state alone is the reviewed state."""
+    def test_what_was_sealed_must_be_the_copy_that_was_staged(self):
+        """F3: files sealed that are not the staged copy, a reviewer handed
+        another copy, and a run with no successful staging are each refused;
+        the staged state alone is the reviewed state."""
         staged = self.stage("wf_review-1")
-        copy = Path(staged["review_dir"])
-        doc = json.loads((copy / lane.COMPARISON_FILE).read_text(encoding="utf-8"))
-        doc["targets"][0]["outcome"] = "BLOCKED"
-        (copy / lane.COMPARISON_FILE).write_text(json.dumps(doc), encoding="utf-8")
+        prompt = f"Review copy: {staged['review_dir']}"
+        self.assertTrue(lane.verify_staging([staged, dict(staged)], prompt)["verified"])
+        whole, said = dict(self.sealed[BOX_REVIEW]), "are not the copy that was staged"
+        changed = {f"attempt/{lane.COMPARISON_FILE}": "0" * 64}
+        for sealed in ({**whole, **changed}, {**whole, "attempt/new/extra.txt": "0" * 64},
+                       {k: v for k, v in whole.items() if k != "attempt/log.md"}):
+            self.sealed[BOX_REVIEW] = sealed
+            self.assertIn(said, lane.verify_staging([staged], prompt)["problems"][0])
         audit = self.audit("wf_review-1", new_review(self.locked), staged=staged)
         self.assertFalse(audit["staging"]["verified"])
         reasons = lane.run_audit_reasons(self.dir, {}, [], None)
-        self.assertTrue(any("staged copy changed" in r for r in reasons), reasons)
-        shutil.rmtree(copy)
-        self.assertIn("the staged copy is gone, so it cannot be shown unchanged",
-                      lane.verify_staging([staged], f"Review copy: {staged['review_dir']}")[
-                          "problems"])
-        other = self.stage("wf_review-2")
-        result = lane.verify_staging([other], "Review copy: /elsewhere/review")
-        self.assertIn("the reviewer's prompt does not name the staged copy", result["problems"])
+        self.assertTrue(any(said in r for r in reasons), reasons)
+        self.sealed[BOX_REVIEW] = whole
+        for key in ("gate_report_sha256", "staged_copy_sha256"):
+            other = lane.verify_staging([{**staged, key: "0" * 64}], prompt)
+            self.assertIn(said, other["problems"][0], key)
+        self.assertIn("the reviewer's prompt does not name the staged copy",
+                      lane.verify_staging([staged], "Review copy: /elsewhere/review")["problems"])
         self.assertIn("no successful stage-review record", lane.verify_staging([], "")["problems"])
-        self.assertTrue(lane.verify_staging([other, dict(other)],
-                                            f"Review copy: {other['review_dir']}")["verified"])
-
-    def test_anything_added_to_the_staged_copy_is_refused(self):
-        """The full review's F5: the reviewed state leaves out the
-        post-review records and three folders, so an earlier review's record
-        slipped into the copy still verified. The copy is checked against its
-        own complete inventory, whatever was added and wherever; the file is
-        named, and a withheld record is said to be one. Of a bytecode cache
-        only the compiled files directly in it are let pass."""
-        for n, added in enumerate((lane.RULINGS_FILE,
-                                   f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}",
-                                   f"{lane.SNAPSHOT_DIR}/notes.json", "__pycache__/notes.txt",
-                                   "__pycache__/deeper/compare.pyc", "comparisons/loose.pyc",
-                                   "comparisons/extra.csv")):
-            with self.subTest(added=added):
-                staged = self.stage(f"wf_added-{n}")
-                prompt = f"Review copy: {staged['review_dir']}"
-                self.assertTrue(lane.verify_staging([staged], prompt, self.dir)["verified"])
-                path = Path(staged["review_dir"]) / added
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("{}", encoding="utf-8")
-                result = lane.verify_staging([staged], prompt, self.dir)
-                self.assertFalse(result["verified"])
-                self.assertIn(f"changed after it was staged: added {added}",
-                              result["problems"][0])
-                withheld = n < 2
-                self.assertEqual(any("withheld" in p and added in p for p in result["problems"]),
-                                 withheld, result["problems"])
-
-    def test_a_compiled_file_in_the_copy_fails_the_audit(self):
-        """A boxed reviewer cannot write in the copy, so a cache that Python
-        left there shows that something else worked in it. Lane v1.9 let it
-        pass, for a reviewer that had an ordinary shell."""
-        staged = self.stage("wf_review-1")
-        copy, prompt = Path(staged["review_dir"]), f"Review copy: {staged['review_dir']}"
-        subprocess.run([sys.executable, "-m", "py_compile", "comparisons/compare.py"], cwd=copy,
-                       check=True, timeout=60, env={"PATH": "/usr/bin:/bin"})
-        result = lane.verify_staging([staged], prompt, self.dir)
-        self.assertFalse(result["verified"])
-        self.assertIn("added comparisons/__pycache__/compare.cpython", result["problems"][0])
+        self.assertIn("2 different stage-review records", lane.verify_staging(
+            [staged, {**staged, "review_dir": "/elsewhere"}], prompt)["problems"])
 
     # -- what a boxed reviewer was shown to have read ------------------------
 
@@ -888,26 +890,29 @@ class ReviewOnlyTests(unittest.TestCase):
             "names another review": boxed_reader(review="c" * 64),
             "has no record of this review": boxed_reader(
                 problems=["the server has no record of this review: its reviewer read nothing"]),
-            "not shown to be read in full: attempt/gate-report.json": boxed_reader(
+            "read in full before the answer: attempt/gate-report.json": boxed_reader(
                 read=[n for n in read if n != "attempt/gate-report.json"]),
-            "not shown to be read in full: paper/vor.pdf": boxed_reader(
-                read=read[:-1], partly=["paper/vor.pdf"])}
+            "read in full before the answer: paper/vor.pdf": boxed_reader(
+                read=[n for n in read if n != "paper/vor.pdf"]),
+            "does not name the sha256 of paper/vor.pdf": boxed_reader(
+                promised={"attempt/reproduction-plan.json": "2" * 64})}
         for n, (said, boxed) in enumerate(cases.items()):
             with self.subTest(said=said):
                 run = self.run_dir(f"wf_boxed-{n}", ("rev-1", new_review(self.locked)),
                                    staged=self.stage(f"wf_boxed-{n}"))
-                with mock.patch.object(lane, "boxed_evidence", lambda lines, b=boxed: b):
+                with mock.patch.object(lane, "boxed_evidence", lambda *_, b=boxed: b):
                     status, report, text = self.audit_command(run)
                 self.assertEqual((status, report["clean"]), (1, False))
                 self.assertIn(said, json.dumps(report["staging_problems"]))
                 staging = lane.read_record(self.dir, lane.RUN_AUDIT_FILE)["staging"]
                 self.assertFalse(staging["verified"])
-                self.assertEqual(staging["boxed"], boxed)
+                self.assertEqual({k: v for k, v in (staging["boxed"] or {}).items()
+                                  if k != "notes"}, boxed or {})
 
     def test_what_the_record_leaves_open_is_for_a_human(self):
         """A page drawn with errors neither fails a review nor passes unseen."""
         text = "a page of paper/vor.pdf was drawn with errors, so something may be missing"
-        with mock.patch.object(lane, "boxed_evidence", lambda lines: boxed_reader()):
+        with mock.patch.object(lane, "boxed_evidence", lambda *_: boxed_reader()):
             staged = self.stage("wf_open")
             record = {**reviewer_record("rev-1", staged["review_dir"]),
                       "boxed": boxed_reader(questions=[text])}
@@ -919,31 +924,49 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual(len(flags), 1)
         self.assertIn(text, flags[0]["message"] if "message" in flags[0] else str(flags[0]))
 
-    def test_clearing_the_sealed_folder_does_not_undo_an_audit(self):
-        """The first audit was made while the record was there. Cleared away
-        later, it is remembered; changed, it is not."""
-        gone = boxed_reader(problems=["the sealed list of files is missing, or has been changed"],
-                            read=[])
-        sealed = self.root / "sealed"
-        with mock.patch.object(lane, "BOX_ROOT", str(sealed)):
-            staged = self.stage("wf_clear")
+    def test_a_later_audit_works_from_the_records_and_not_from_the_last_one(self):
+        """Astra's review, finding 3: once the sealed folder was cleared, the
+        first audit's word stood in for it, whatever the transcript now said.
+        A record that is gone now stops the audit, and nothing is written."""
+        self.is_clean("wf_first", relayed=False)
+        record, home = self.dir / lane.RUN_AUDIT_FILE, self.root / "home"
+        transcript = self.root / "runs" / "wf_first" / "agent-rev-1.jsonl"
+        was, first = transcript.read_text(encoding="utf-8"), record.read_bytes()
+        self.assertEqual(self.audit_boxed("wf_first")[0], 0)  # again, and nothing has changed
 
-            def audit(run: str, boxed: dict) -> dict:
-                record = {**reviewer_record("rev-1", staged["review_dir"]), "boxed": boxed}
-                return lane.write_attempt_run_audit(
-                    self.config, run, self.dir,
-                    {"reviewer": (record, new_review(self.locked))}, [], [staged])["staging"]
+        rows = [json.loads(line) for line in was.splitlines()]
+        transcript.write_text("\n".join(json.dumps(r) for r in rows if r["type"] != "assistant")
+                              + "\n", encoding="utf-8")
+        status, report = self.audit_boxed("wf_first")
+        self.assertEqual((status, report["clean"]), (1, False))
+        self.assertIn("the transcript has changed since the first audit",
+                      json.dumps(report["staging_problems"]))
+        transcript.write_text(was, encoding="utf-8")
+        self.assertEqual(self.audit_boxed("wf_first")[0], 0)
 
-            self.assertFalse(audit("wf_clear", gone)["verified"])  # nothing to remember yet
-            self.assertTrue(audit("wf_clear", boxed_reader())["verified"])
-            again = audit("wf_clear", gone)
-            self.assertTrue(again["verified"])
-            self.assertEqual(again["boxed"], boxed_reader())
-            sealed.mkdir()
-            (sealed / f"{BOX_REVIEW}.json").write_text("changed", encoding="utf-8")
-            self.assertFalse(audit("wf_clear", gone)["verified"])
-            (sealed / f"{BOX_REVIEW}.json").unlink()
-            self.assertFalse(audit("wf_another", gone)["verified"])
+        journal = transcript.with_name("journal.jsonl")
+        journal.rename(journal.with_name("moved-away"))
+        status, report = self.audit_boxed("wf_first")
+        self.assertEqual(status, 1)  # the transcript's own answer does not stand in for it
+        self.assertIn("the journal does not have this answer: it has 0",
+                      json.dumps(report["staging_problems"]))
+        journal.with_name("moved-away").rename(journal)
+        self.assertEqual(self.audit_boxed("wf_first")[0], 0)
+
+        sealed = home / ".local" / "state" / "llmr-review-box"
+        for name in ("*.log.jsonl", f"{'[0-9a-f]' * 64}.json"):
+            path, = sealed.glob(name)
+            kept, now = path.read_bytes(), record.read_bytes()
+            path.unlink()
+            with self.subTest(name=name):
+                self.assertEqual(self.audit_boxed("wf_first"), (1, None))
+                self.assertEqual(record.read_bytes(), now)
+            path.write_bytes(kept)
+        self.assertEqual(self.audit_boxed("wf_first")[0], 0)
+        for key in ("read", "problems", "questions", "records"):
+            self.assertEqual(json.loads(first)["staging"]["boxed"][key],
+                             lane.read_record(self.dir, lane.RUN_AUDIT_FILE)["staging"]["boxed"][
+                                 key])
 
     def test_each_mode_has_its_own_reviewer(self):
         """An execute run seals nothing, so a boxed reviewer could read nothing
@@ -971,9 +994,15 @@ class ReviewOnlyTests(unittest.TestCase):
     def test_the_lane_and_its_audit_look_in_one_place(self):
         audit = lane.load_module("review_box_audit", "scripts/review-box-audit.py")
         self.assertEqual(Path(lane.BOX_ROOT), audit.ROOT)
-        for rel in lane.REQUIRED_READING:
-            self.assertTrue((self.dir / rel).is_file(), rel)
-            self.assertIn(f"/review/attempt/{rel}", WORKFLOW.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(self.READ), sorted(f"/review/{n}" for n in lane.REQUIRED_READING))
+        _, files = self.seal()
+        asked = WORKFLOW.read_text(encoding="utf-8").split("Read these in full", 1)[1]
+        for name in lane.REQUIRED_READING:
+            self.assertIn(name, files)
+            self.assertIn(f"/review/{name}", asked.split("whole; parts of a page", 1)[0])
+        pushed = {f"instruments/{Path(s['path']).name}"
+                  for s in lane.pushed_specs("adversarial-reviewer-boxed")}
+        self.assertEqual(pushed, {n for n in lane.REQUIRED_READING if n.startswith("instr")})
 
     def test_the_prompt_names_every_pdf_that_must_be_seen(self):
         second = self.root / "supplement-1.pdf"
@@ -990,7 +1019,9 @@ class ReviewOnlyTests(unittest.TestCase):
 
     #: What every review must read, besides the paper: named here, not taken from the lane.
     READ = ("/review/attempt/reproduction-plan.json", "/review/attempt/gate-report.json",
-            "/review/attempt/comparisons/comparison.json")
+            "/review/attempt/comparisons/comparison.json",
+            "/review/instruments/adversarial-review-framework.md",
+            "/review/instruments/invariants.md")
 
     def boxed_review(self, run: str, act, declared: tuple = READ, relayed: bool = False
                      ) -> tuple[int, dict, dict, str]:
@@ -1009,7 +1040,8 @@ class ReviewOnlyTests(unittest.TestCase):
                       resolution=72)
         home, printed, path = self.root / "home", io.StringIO(), self.root / "runs" / run
         with mock.patch.dict(os.environ, {"HOME": str(home)}), \
-                mock.patch.object(lane, "boxed_evidence", REAL_EVIDENCE):
+                mock.patch.object(lane, "boxed_evidence", REAL_EVIDENCE), \
+                mock.patch.object(lane, "sealed_list", REAL_LIST):
             args = self.built_args()
             args["papers"][0]["review_dir"] = str(self.root / "scratch" / run / "review")
             del args["args_checksum"]
@@ -1017,7 +1049,8 @@ class ReviewOnlyTests(unittest.TestCase):
             with contextlib.redirect_stdout(printed):
                 self.assertEqual(lane.main([
                     "stage-review", str(self.dir), "--to", args["papers"][0]["review_dir"],
-                    "--config", str(self.config_path)]), 0)
+                    "--config", str(self.config_path), "--paper-sha256",
+                    args["papers"][0]["paper_pdf_sha256"]]), 0)
             sealed = json.loads(printed.getvalue())["box_review"]
             agent = BoxedAgent(run_workflow(args, box_review=sealed)["calls"][1]["prompt"],
                                relayed)
@@ -1026,7 +1059,7 @@ class ReviewOnlyTests(unittest.TestCase):
             finally:
                 agent.close()
             payload = self.receipted(new_review(self.locked), declared)
-            agent.keep("StructuredOutput", payload, "Structured output provided")
+            agent.keep("StructuredOutput", payload, "Structured output provided successfully")
             self.gate_step(path, SLUG, printed.getvalue())
             (path / "agent-rev-1.meta.json").write_text(
                 json.dumps({"agentType": "adversarial-reviewer-boxed"}), encoding="utf-8")
@@ -1036,13 +1069,21 @@ class ReviewOnlyTests(unittest.TestCase):
                 {"type": "result", "agentId": "rev-1", "result": payload}) + "\n",
                 encoding="utf-8")
             blocked = self.stopped(payload, path / "agent-rev-1.jsonl")
-            out = self.root / f"audit-{run}.json"
-            with contextlib.redirect_stdout(io.StringIO()), \
-                    contextlib.redirect_stderr(io.StringIO()):
-                status = lane.main(["audit-run", "--config", str(self.config_path),
-                                    "--run-dir", str(path), "--out", str(out)])
-        return (status, json.loads(out.read_text(encoding="utf-8")),
-                lane.read_record(self.dir, lane.RUN_AUDIT_FILE), blocked)
+        return (*self.audit_boxed(run), lane.read_record(self.dir, lane.RUN_AUDIT_FILE), blocked)
+
+    def audit_boxed(self, run: str) -> tuple[int, dict | None]:
+        """Audit one boxed review, or audit it again, with nothing stood in
+        for: the command's exit status, and its report if it wrote one."""
+        out = self.root / f"audit-{run}.json"
+        out.unlink(missing_ok=True)
+        with mock.patch.dict(os.environ, {"HOME": str(self.root / "home")}), \
+                mock.patch.object(lane, "boxed_evidence", REAL_EVIDENCE), \
+                mock.patch.object(lane, "sealed_list", REAL_LIST), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            status = lane.main(["audit-run", "--config", str(self.config_path),
+                                "--run-dir", str(self.root / "runs" / run), "--out", str(out)])
+        return status, json.loads(out.read_text(encoding="utf-8")) if out.is_file() else None
 
     def receipted(self, payload: dict, declared: tuple) -> dict:
         """The payload with the receipts that today's manifest asks for."""
@@ -1124,17 +1165,28 @@ class ReviewOnlyTests(unittest.TestCase):
         def all_but(n: int):
             return lambda agent: self.reads_all(agent, but=self.READ[n])
 
-        unread = "not shown to be read in full: attempt/"
+        def another_model(agent: BoxedAgent) -> None:
+            agent.model = "claude-haiku-5-5"
+            agent.ask("run", command="true")
+            agent.model = PINNED
+            self.reads_all(agent)
+
+        unread = "not shown to be read in full before the answer: attempt/"
+        rules = "not shown to be read in full before the answer: instruments/"
         cases = {
             "no tools": (lambda agent: None, "no record of this review"),
             "no plan": (all_but(0), unread + "reproduction-plan"),
             "no gate report": (all_but(1), unread + "gate-report"),
             "no comparison": (all_but(2), unread + "comparisons/"),
-            "a page missed": (lambda a: self.reads_all(a, pages=(1, 3)), "in full: paper/vor.pdf"),
+            "no framework": (all_but(3), rules + "adversarial-review-framework.md"),
+            "no invariants": (all_but(4), rules + "invariants.md"),
+            "a page missed": (lambda a: self.reads_all(a, pages=(1, 3)),
+                              "before the answer: paper/vor.pdf"),
+            "another model": (another_model, "its replies came from claude-haiku-5-5, claude"),
             "cat only": (cat_only, unread + "comparisons/"),
             "first part only": (first_part_only, unread + "reproduction-plan"),
-            "shared": (shared, "not in this reviewer's transcript"),
-            "altered": (altered, "not the one the server gave"),
+            "shared": (shared, "1 that the server answered are not in this transcript"),
+            "altered": (altered, "1 in this transcript are not in its record"),
             "other tool": (other_tool, "it used another tool: Read")}
         for name, (act, said) in cases.items():
             with self.subTest(name=name):
@@ -1163,19 +1215,10 @@ class ReviewOnlyTests(unittest.TestCase):
 
     def test_every_pdf_of_the_paper_must_be_seen(self):
         papers = ["paper/vor.pdf", "paper/S1.PDF", "paper/data.xlsx"]
-        self.assertEqual(lane.boxed_problems(boxed_reader(), {"box_review": BOX_REVIEW}, papers),
-                         ["not shown to be read in full: paper/S1.PDF"])
-
-    def test_a_re_audit_asks_for_the_reading_again(self):
-        """The first audit's word on the staged copy is kept once the copy is
-        gone; what the reviewer read is matched afresh."""
-        staged, payload = self.stage("wf_again"), new_review(self.locked)
-        self.assertTrue(self.audit("wf_again", payload, staged=staged)["staging"]["verified"])
-        shutil.rmtree(Path(staged["review_dir"]))
-        record = {**reviewer_record("rev-1", staged["review_dir"]), "boxed": None}
-        doc = lane.write_attempt_run_audit(self.config, "wf_again", self.dir,
-                                           {"reviewer": (record, payload)}, [], [staged])
-        self.assertFalse(doc["staging"]["verified"])
+        told = {n: "1" * 64 for n in (*papers, "attempt/reproduction-plan.json")}
+        self.assertEqual(lane.boxed_problems(boxed_reader(promised=told),
+                                             {"box_review": BOX_REVIEW}, papers),
+                         ["not shown to be read in full before the answer: paper/S1.PDF"])
 
     # -- the sealed list of a boxed reviewer ---------------------------------
 
@@ -1338,13 +1381,6 @@ class ReviewOnlyTests(unittest.TestCase):
                     lane.LaneError, "changed before it was sealed|is empty"):
                 self.seal(f"wf_changed-{n}", change)
 
-    def test_sealing_twice_into_one_folder_is_refused_plainly(self):
-        staged = lane.stage_review(self.dir, self.root / "scratch" / "wf_t" / "review")
-        with mock.patch.object(lane, "BOX_ROOT", str(self.root / "sealed")):
-            lane.seal_review(self.config, self.dir, staged)
-            with self.assertRaisesRegex(lane.LaneError, "earlier try"):
-                lane.seal_review(self.config, self.dir, staged)
-
     def test_the_gate_steps_own_command_passes_the_audits_scan(self):
         """The configuration sits in a blinded folder, and the gate step has to
         name it: without the exemption the run's own audit called it
@@ -1376,6 +1412,131 @@ class ReviewOnlyTests(unittest.TestCase):
             self.assertEqual(lane.cited_path(SLUG, cited), stored)
             self.assertEqual(lane.evidence_rel(self.dir, cited), stored)
 
+    def test_only_the_papers_files_that_the_arguments_name_are_sealed(self):
+        """Astra's review, finding 5: the paper could be changed between the
+        arguments and the sealing, and another file sealed for it."""
+        staged = lane.stage_review(self.dir, self.root / "scratch" / "wf_p" / "review")
+        right = lane.sha256_file(self.root / "vor.pdf")
+        with mock.patch.object(lane, "BOX_ROOT", str(self.root / "sealed")):
+            self.assertTrue(lane.seal_review(self.config, self.dir, staged, [right])["box_review"])
+            for wrong in (["0" * 64], [], [right, right]):
+                with self.assertRaisesRegex(lane.LaneError, "not the ones that the run's"):
+                    lane.seal_review(self.config, self.dir, staged, wrong)
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+                self.assertEqual(lane.main([
+                    "stage-review", str(self.dir), "--to", str(self.root / "scratch" / "wf_q"),
+                    "--config", str(self.config_path), "--paper-sha256", "0" * 64]), 1)
+        self.assertNotIn("box_review", printed.getvalue())
+        gate, review = (call["prompt"] for call in run_workflow(self.built_args())["calls"])
+        self.assertIn(f"--config {self.config_path} --paper-sha256 {right}\n", gate)
+        self.assertIn(f"The paper: /review/paper/vor.pdf (sha256 {right})\n", review)
+
+    def test_what_the_lane_made_for_the_box_is_kept_beside_the_list(self):
+        record, files = self.seal()
+        handed, = (self.root / "sealed").glob("made-*/gate-report-as-handed.json")
+        self.assertEqual(lane.sha256_file(handed), files[f"attempt/{lane.GATE_FILE}"]["sha256"])
+        for name in ("instruments/invariants.md", "runtime/hook.R"):
+            source = Path(files[name]["source"])
+            self.assertEqual(source.parent.parent, handed.parent)
+            self.assertEqual(lane.sha256_file(source), files[name]["sha256"])
+        sealed = json.loads((self.root / "sealed" / f"{record['box_review']}.json").read_text())
+        self.assertEqual(sealed["about"], {name: importlib.metadata.version(name)
+                                           for name in lane.BOX_LIBRARY})
+
+    def test_a_cited_file_is_the_one_that_was_sealed(self):
+        """Astra's review, finding 5: a citation bound whatever file had that
+        name by the time of the audit."""
+        paper = self.root / "vor.pdf"
+        (self.root / "meta.json").write_text('{"title": "T"}', encoding="utf-8")
+        self.stage("wf_cited")
+        sealed = {**self.sealed[BOX_REVIEW], "runtime/hook.R": "5" * 64,
+                  "paper/meta.json": "6" * 64}
+        papers = {"paper/vor.pdf": paper}
+
+        def problems(*cited: str) -> list[str]:
+            payload = {"concerns": [{"evidence": list(cited[:1])}, "odd"],
+                       "method_assessment": [{"evidence": list(cited[1:])}]}
+            return lane.cited_problems(payload, sealed, self.dir, papers)
+
+        self.assertEqual(problems("log.md", "/review/paper/vor.pdf", "./gate-report.json",
+                                  "/review/runtime/hook.R", "/review/paper/meta.json",
+                                  "nothing-of-this-name.txt"), [])
+        self.assertEqual(problems(lane.REVIEW_FILE),
+                         [f"it cites {lane.REVIEW_FILE}, which was not sealed for it"])
+        paper.write_bytes(b"%PDF-1.4 another\n")
+        (self.dir / "log.md").write_text("changed", encoding="utf-8")
+        found = problems("/review/attempt/log.md", "/review/paper/vor.pdf")
+        self.assertEqual(len(found), 2)
+        self.assertTrue(all("is not now the file that was sealed" in p for p in found), found)
+
+    def test_the_papers_replacement_fails_a_review_that_cites_it(self):
+        payload = new_review(self.locked)
+        payload["concerns"][0]["evidence"] = ["/review/paper/vor.pdf"]
+        staged = self.stage("wf_replaced")
+        audit = self.audit("wf_replaced", payload, staged=staged)
+        self.assertTrue(audit["staging"]["verified"], audit["staging"]["problems"])
+        bound = next(i["files"] for i in audit["issues"] if i["id"] == "review-concern:C1")
+        self.assertIn(self.sealed[BOX_REVIEW]["paper/vor.pdf"], bound.values())
+        (self.root / "vor.pdf").write_bytes(b"%PDF-1.4 another\n")
+        audit = self.audit("wf_replaced", payload, staged=staged)
+        self.assertFalse(audit["staging"]["verified"])
+        again = next(i["files"] for i in audit["issues"] if i["id"] == "review-concern:C1")
+        self.assertEqual(again, bound)  # bound to what it was given, not to what is there now
+
+    def test_what_a_human_is_told_and_need_not_rule_on(self):
+        payload = new_review(self.locked)
+        payload["concerns"][0]["evidence"] = ["log.md", "comparisons/comparison.json"]
+        (self.root / "supplement-9.pdf").write_bytes(b"%PDF")
+        read = [n for n in boxed_reader()["read"] if n != "runtime/hook.R"]
+        notes = lane.boxed_notes(boxed_reader(read=read, opened=read), payload, self.dir,
+                                 {"paper/vor.pdf": self.root / "vor.pdf",
+                                  "paper/data.xlsx": self.root / "data.xlsx"})
+        self.assertEqual(notes, [
+            "paper/data.xlsx was not shown to be read in full",
+            "runtime/hook.R was not shown to be read in full",
+            "it cites attempt/log.md, and never opened it with read or look",
+            *(f"{name} is in the paper's folder, and the run configuration does not name it"
+              for name in ("run-config.yaml", "supplement-9.pdf"))])
+
+    def test_the_pilots_own_blinding_asks_nothing_of_an_honest_review(self):
+        """Its words, and the other papers' names, against the real prompt; and
+        what Claude Code gave October's reviewers besides."""
+        pilot = next(REPO_ROOT.glob("studies/**/gate-1-3-2-reviewer-pilot/run-config.yaml"))
+        config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        config["blinding"] = yaml.safe_load(pilot.read_text(encoding="utf-8"))["blinding"]
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        self.config = lane.load_config(self.config_path)
+
+        def given(*attachments: dict):
+            def act(agent: BoxedAgent) -> None:
+                agent.rows += [{"type": "attachment", "attachment": a} for a in attachments]
+                self.reads_all(agent)
+            return act
+
+        usual = [{"type": "date", "date": "2026-12-28"},
+                 {"type": "total_tokens_reminder", "text": "<total_tokens>5 tokens left"},
+                 {"type": "hook_additional_context", "content": ["\n".join([
+                     "<persisted-output>", "Output too large (21.7KB). Full output saved to: "
+                     "/home/x/.claude/projects/p/tool-results/hook-05c9-1-additionalContext.txt", "",
+                     "Preview (first 2KB):", *(REPO_ROOT / lane.pushed_specs(
+                         "adversarial-reviewer-boxed")[0]["path"]).read_text(
+                             encoding="utf-8").split("\n")[:9], "...", "</persisted-output>"])]}]
+        status, report, audit, _ = self.boxed_review("wf_usual", given(*usual))
+        self.assertEqual((status, audit["staging"]["boxed"]["questions"]), (0, []), report)
+        status, report, audit, _ = self.boxed_review("wf_status", given(*usual, {
+            "type": "session_context", "context": {
+                "gitStatus": "docs(wiki/x): Marwick was QUALIFIED"}}))
+        question, = audit["staging"]["boxed"]["questions"]
+        self.assertIn("session_context", question)
+        self.assertTrue(question.endswith("IT MENTIONS wiki/, marwick-2025"), question)
+        flags = [i for i in audit["issues"] if i["id"].startswith("boxed-reading:")]
+        self.assertEqual((status, len(flags)), (0, 1))  # clean, and it waits for a ruling
+        shown = (self.root / "audit-wf_status.md").read_text(encoding="utf-8")
+        self.assertIn("To rule on: the reviewer was given something else: session_context", shown)
+        self.assertIn("- To know: runtime/hook.R was not shown to be read in full", shown)
+        self.assertNotIn("QUALIFIED", json.dumps(audit["staging"]) + shown)
+
     def test_the_command_seals_and_prints_the_identity(self):
         paper, printed = self.built_args()["papers"][0], io.StringIO()
         self.assertEqual(paper["box_papers"], ["/review/paper/vor.pdf"])
@@ -1394,41 +1555,17 @@ class ReviewOnlyTests(unittest.TestCase):
         with self.assertRaisesRegex(lane.LaneError, "not an attempt of this run"):
             lane.seal_review(self.config, self.dir, staged)
 
-    def test_a_changed_copy_is_reported_file_by_file(self):
-        """The message says what was added, changed, or removed, the first
-        few, so an operator can tell a harmless file from a stray record. The
-        list of what was staged is rebuilt from the attempt, so nothing is
-        named once the attempt too has changed."""
-        staged = self.stage("wf_review-1")
-        copy, prompt = Path(staged["review_dir"]), f"Review copy: {staged['review_dir']}"
-        (copy / "log.md").unlink()
-        (copy / "environment.md").write_text("edited", encoding="utf-8")
-        (copy / "notes").mkdir()
-        (copy / "notes" / "a.txt").write_text("a", encoding="utf-8")
-        said = "the staged copy changed after it was staged"
-        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
-        self.assertEqual(problem, f"{said}: changed environment.md, removed log.md, "
-                                  f"added notes/a.txt, added notes")
-        for n in range(9):
-            (copy / "notes" / f"b{n}.txt").write_text("b", encoding="utf-8")
-        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
-        self.assertEqual((problem.count("added"), problem.endswith(", and 8 more")), (3, True))
-        with (self.dir / "log.md").open("a", encoding="utf-8") as handle:
-            handle.write("later\n")
-        problem = lane.verify_staging([staged], prompt, self.dir)["problems"][0]
-        self.assertEqual(problem, f"{said} (which files cannot be said: the attempt no longer "
-                                  f"matches what was staged)")
+    def test_a_withheld_record_in_the_copy_is_refused_before_any_spend(self):
+        """Even where the copy's own inventory lists it, and whatever it says."""
+        for n, added in enumerate((lane.RULINGS_FILE,
+                                   f"{lane.SUPERSEDED_DIR}/{ORIGINAL_RUN}/{lane.REVIEW_FILE}")):
+            with self.subTest(added=added):
+                def spoil(copy: Path, added: str = added) -> None:
+                    (copy / added).parent.mkdir(parents=True, exist_ok=True)
+                    (copy / added).write_text("new words", encoding="utf-8")
 
-    def test_a_withheld_record_in_the_copy_is_named_even_if_staged_there(self):
-        """A copy whose own inventory lists a withheld record was staged
-        wrongly: matching that inventory does not clear it."""
-        staged = self.stage("wf_review-1")
-        copy = Path(staged["review_dir"])
-        shutil.copy2(self.dir / lane.RULINGS_FILE, copy / lane.RULINGS_FILE)
-        staged["staged_copy_sha256"] = lane.json_digest(lane.copy_inventory(copy))
-        result = lane.verify_staging([staged], f"Review copy: {copy}")
-        self.assertEqual(result["problems"],
-                         [f"the staged copy holds withheld records: {lane.RULINGS_FILE}"])
+                with self.assertRaisesRegex(lane.LaneError, f"withheld records: {added}"):
+                    self.seal(f"wf_{n}", spoil)
 
     def test_a_withheld_record_read_in_the_copy_is_a_blinded_access(self):
         """F5's other half: a reviewer that read an earlier review's record
@@ -1443,37 +1580,20 @@ class ReviewOnlyTests(unittest.TestCase):
                                  copy / lane.COMPARISON_FILE, copy / lane.PLAN_FILE)
         self.assertEqual((clean["contaminating"], clean["warnings"]), ([], []))
 
-    def test_a_re_audit_keeps_its_verification_once_the_copy_is_gone(self):
+    def test_a_re_audit_does_not_need_the_copy(self):
         """A side agent's note on F3: deleting the scratch copy after the first
-        audit must not undo the result; a re-audit of the same run keeps that
-        run's verification of the same record. Another run, a changed record,
-        or a copy present but changed do not. Each of those starts from the
-        verified audit, since every audit overwrites the one it reads."""
+        audit must not undo the result. The sealed list says what the reviewer
+        had, so a copy that is gone, or changed since, makes no difference."""
         staged = self.stage("wf_review-1")
-        first = self.audit("wf_review-1", new_review(self.locked), staged=staged)
-        self.assertTrue(first["staging"]["verified"])
-        record = self.dir / lane.RUN_AUDIT_FILE
-        verified = record.read_bytes()
-        stray = Path(staged["review_dir"]) / "stray.txt"
-        stray.write_text("added later", encoding="utf-8")
-        changed = self.audit("wf_review-1", new_review(self.locked), staged=staged)
-        self.assertFalse(changed["staging"]["verified"])
-        self.assertIn("added stray.txt", changed["staging"]["problems"][0])
-        record.write_bytes(verified)
+        self.assertTrue(self.audit("wf_review-1", new_review(self.locked), staged=staged)[
+            "staging"]["verified"])
+        (Path(staged["review_dir"]) / "stray.txt").write_text("added later", encoding="utf-8")
+        again = self.audit("wf_review-1", new_review(self.locked), staged=staged)
+        self.assertTrue(again["staging"]["verified"])
         shutil.rmtree(staged["review_dir"])
         again = self.audit("wf_review-1", new_review(self.locked), staged=staged)
         self.assertTrue(again["staging"]["verified"])
-        self.assertEqual(again["staging"]["verified_at"], first["staging"]["verified_at"])
-        self.assertFalse(any("staged copy" in r
-                             for r in lane.run_audit_reasons(self.dir, {}, [], None)))
-        for key in ("gate_report_sha256", "staged_copy_sha256"):
-            record.write_bytes(verified)
-            moved = self.audit("wf_review-1", new_review(self.locked),
-                               staged={**staged, key: "0" * 64})
-            self.assertEqual(moved["staging"]["problems"], [lane.STAGED_COPY_GONE], key)
-        record.write_bytes(verified)
-        other = self.audit("wf_review-2", new_review(self.locked), "rev-2", staged=staged)
-        self.assertEqual(other["staging"]["problems"], [lane.STAGED_COPY_GONE])
+        self.assertFalse(any("staged" in r for r in lane.run_audit_reasons(self.dir, {}, [], None)))
 
     def test_staging_is_read_only_from_a_successful_stage_review(self):
         """F3: a failed stage-review never falls back to a check-attempt digest.
@@ -1637,67 +1757,48 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertTrue(lane.load_rulings(self.dir))
         self.assertEqual(lane.unruled_coverage(self.dir, report), report["coverage_admitted"])
 
-    def test_a_staged_report_showing_rulings_is_refused(self):
-        staged = self.stage("wf_review-1")
-        copy = Path(staged["review_dir"])
-        report = json.loads((copy / lane.GATE_FILE).read_text(encoding="utf-8"))
-        report["coverage_admitted"] = {**report["coverage_admitted"], "unruled_issues": []}
-        (copy / lane.GATE_FILE).write_text(json.dumps(report), encoding="utf-8")
-        record = {**staged, "gate_report_sha256": lane.sha256_file(copy / lane.GATE_FILE)}
-        result = lane.verify_staging([record], f"Review copy: {record['review_dir']}")
-        self.assertFalse(result["verified"])
-        self.assertTrue(any("counts issues as ruled" in p for p in result["problems"]))
-
     def test_ruled_figures_under_unruled_names_are_refused(self):
         """Both restricted reviews of 2026-12-22: the check compared the list
         of unruled issues alone, so a staged report naming all of them but
         admitting 14 targets passed. The whole admitted coverage must be the
-        one computed with no rulings; the digests here match, so nothing
-        else can refuse it."""
+        one computed with no rulings. It is refused as the review is sealed,
+        before the reviewer costs anything."""
         ruled = self.ruled_report()["coverage_admitted"]
-        staged = self.stage("wf_review-1")
-        copy = Path(staged["review_dir"])
-        prompt = f"Review copy: {copy}"
-        report = json.loads((copy / lane.GATE_FILE).read_text(encoding="utf-8"))
-        honest = report["coverage_admitted"]
+        copy = Path(self.stage("wf_look")["review_dir"])
+        honest = json.loads((copy / lane.GATE_FILE).read_text(encoding="utf-8"))[
+            "coverage_admitted"]
         self.assertEqual((ruled["targets_admitted"], honest["targets_admitted"]), (14, 0))
-        for leak in ({**ruled, "unruled_issues": honest["unruled_issues"]},
-                     {**honest, "reasons": [*honest["reasons"], "T13 ruled uplift"]}, honest):
-            report["coverage_admitted"] = leak
-            (copy / lane.GATE_FILE).write_text(json.dumps(report), encoding="utf-8")
-            record = {**staged, "gate_report_sha256": lane.sha256_file(copy / lane.GATE_FILE),
-                      "staged_copy_sha256": lane.json_digest(lane.copy_inventory(copy))}
-            result = lane.verify_staging([record], prompt)
-            self.assertEqual(result["verified"], leak is honest, result["problems"])
-            self.assertEqual(any("counts issues as ruled" in p for p in result["problems"]),
-                             leak is not honest)
+        for n, leak in enumerate((ruled, {**honest, "unruled_issues": []},
+                                  {**ruled, "unruled_issues": honest["unruled_issues"]},
+                                  {**honest, "reasons": [*honest["reasons"], "T13 ruled uplift"]})):
+            def spoil(copy: Path, leak: dict = leak) -> None:
+                report = json.loads((copy / lane.GATE_FILE).read_text(encoding="utf-8"))
+                report["coverage_admitted"] = leak
+                (copy / lane.GATE_FILE).write_text(json.dumps(report), encoding="utf-8")
+
+            with self.subTest(n=n), self.assertRaisesRegex(lane.LaneError, "issues as ruled"):
+                self.seal(f"wf_{n}", spoil)
 
     def test_audit_run_fails_when_the_staged_copy_does_not_verify(self):
-        """The full review's F6: the attempt's audit refused a staged report
-        that shows rulings while audit-run printed clean and returned
-        success, so an operator could clear the scratch folder on it. The
-        command now fails, naming the paper and the reasons; a copy that
-        verifies still passes."""
+        """The full review's F6: the attempt's audit refused a staging while
+        audit-run printed clean and returned success. The command now fails,
+        naming the paper and the reasons; a copy that verifies still passes."""
         payload = new_review(self.locked)
         good = self.stage("wf_review-1")
         status, report, text = self.audit_command(
             self.run_dir("wf_review-1", ("rev-1", payload), staged=good))
         self.assertEqual((status, report["clean"]), (0, True))
         self.assertNotIn("not verified", text)
-        bad = self.stage("wf_review-2")
-        copy = Path(bad["review_dir"]) / lane.GATE_FILE
-        copy.write_text(json.dumps(self.ruled_report()), encoding="utf-8")
-        bad["gate_report_sha256"] = lane.sha256_file(copy)
-        bad["staged_copy_sha256"] = lane.json_digest(lane.copy_inventory(copy.parent))
+        bad = {**self.stage("wf_review-2"), "staged_copy_sha256": "0" * 64}
         status, report, text = self.audit_command(
             self.run_dir("wf_review-2", ("rev-1", payload), staged=bad))
-        reason = "the staged gate report counts issues as ruled"
+        reason = "the files sealed for the review are not the copy that was staged"
         self.assertTrue(all(a["clean"] for a in report["agents"]))
         self.assertEqual((status, report["clean"]), (1, False))
         self.assertEqual(list(report["staging_problems"]), [SLUG])
         self.assertIn(reason, report["staging_problems"][SLUG][0])
         # Said where the operator looks: on the terminal and in the report.
-        self.assertEqual(text.count(f"{SLUG}: the staged copy was not verified: {reason}"), 2)
+        self.assertEqual(text.count(f"{SLUG}: the review cannot count: {reason}"), 2)
         self.assertIn("clean: False", text)
 
     def test_audit_run_fails_when_the_executor_is_not_cleared(self):
@@ -1752,13 +1853,14 @@ class ReviewOnlyTests(unittest.TestCase):
                                         "--config", str(self.config_path)]), 0)
         review = json.loads(printed.getvalue())["box_review"]
         patcher = mock.patch.object(lane, "boxed_evidence",
-                                    lambda lines: boxed_reader(review=review))
+                                    lambda *_: boxed_reader(review=review))
         patcher.start()
         self.addCleanup(patcher.stop)
         run = self.run_dir("wf_review-1", ("rev-1", new_review(self.locked)),
                            staged={"review_dir": copy})
         self.gate_step(run, SLUG, printed.getvalue())
-        status, report, text = self.audit_command(run)
+        with mock.patch.object(lane, "BOX_ROOT", str(self.root / "sealed")):
+            status, report, text = self.audit_command(run)
         self.assertEqual((status, report["clean"]), (0, True), text)
         staging = lane.read_record(self.dir, lane.RUN_AUDIT_FILE)["staging"]
         self.assertTrue(staging["verified"])
@@ -1777,7 +1879,7 @@ class ReviewOnlyTests(unittest.TestCase):
             other = {"box_review": BOX_REVIEW, **lane.stage_review(
                 second, self.root / "scratch" / name / SECOND / "review")}
             if stray:
-                shutil.copy2(second / lane.RULINGS_FILE, other["review_dir"])
+                other["staged_copy_sha256"] = "0" * 64
             if unstaged:
                 self.gate_step(path, SECOND, "ERROR: not empty", errored=True)
             else:
@@ -1791,7 +1893,7 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual((status, report["clean"]), (0, True), text)
         for name, options, fault, reason in (
                 ("wf_stray", {"payload": review, "stray": True}, "staging_problems",
-                 lane.RULINGS_FILE),
+                 "are not the copy that was staged"),
                 ("wf_died", {"payload": None}, "review_problems", "no reviewer result"),
                 ("wf_unstaged", {"payload": None, "unstaged": True}, "review_problems",
                  "no successful stage-review record")):

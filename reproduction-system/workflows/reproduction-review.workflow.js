@@ -6,7 +6,10 @@ export const meta = {
 // reproduction-review.workflow.js v1.2 (2026-12-24: the reviewer is boxed. The
 // gate step seals the list of files it may read, and passes on the review's
 // identity; the reviewer reads through scripts/review-box.py and has no other
-// tool; design in wiki/planning/reviewer-readable-inputs-design.md). v1.1
+// tool; design in wiki/planning/reviewer-readable-inputs-design.md. 2026-12-28: the
+// prompt names each of the paper's files with its sha256, and asks for the two
+// instruments to be read whole from their sealed copies; stage-review is given
+// the same digests, and refuses any other files). v1.1
 // (2026-11-01: the closing message gives the review-only post-run order,
 // audit-run before the authoritative gate, for lane v1.9). v1.0 (2026-10-30, gate 1.3.2 criterion 4: the review-only mode;
 // design in wiki/planning/reproduction-gate-1-3-design.md, "The review-only
@@ -140,27 +143,28 @@ const GATE_SCHEMA = {
 
 // The files are named as they are in the box. No path of the host is given,
 // except the staged copy's, which audit-run needs and the reviewer cannot open.
+// Each is named with its sha256: audit-run compares them with the sealed list.
+const paperDigests = (p) => [p.paper_pdf_sha256, ...p.supplements.map(s => s.sha256)]
 const inputsBlock = (p) =>
-  `The paper: ${p.box_papers.join(', ')} (PDF sha256 ${p.paper_pdf_sha256})\n` +
+  `The paper: ${p.box_papers.map((f, i) => `${f} (sha256 ${paperDigests(p)[i]})`).join(', ')}\n` +
   (p.supplements.length ? '' : 'Supplements: none provided locally.\n') +
   (p.deposits.length
     ? p.deposits.map(d => `Deposit: ${d.identifier} — ${String(d.description).trim()}\n`).join('')
     : 'Deposits: none declared.\n') +
   `Run notes: ${p.run_notes || 'none'}\n`
 
-const forbidArgs = (p) =>
-  [p.paper_pdf_sha256, ...p.supplements.map(s => s.sha256)].map(h => `--forbid-sha256 ${h}`).join(' ')
+const digestArgs = (p, option) => paperDigests(p).map(h => `${option} ${h}`).join(' ')
 
 const gatePrompt = (p) =>
   `Mechanical verification task — no judgement, no repairs (review-only gate check and staging).\n` +
   `Paper: ${p.slug}\n` +
   `1. From the repository root ${repo_root} run exactly this one command:\n` +
   `   venv/bin/python scripts/reproduction-lane.py check-attempt ${p.attempt_dir} --plan ${p.plan_path} ` +
-  `--image ${p.image_tag} --launch-commit ${p.executor.launch_commit} ${forbidArgs(p)}\n` +
+  `--image ${p.image_tag} --launch-commit ${p.executor.launch_commit} ${digestArgs(p, '--forbid-sha256')}\n` +
   `2. Read ${p.attempt_dir}/gate-report.json.\n` +
   `3. Then, from the same root, run exactly this one command, even if step 1 failed:\n` +
   `   venv/bin/python scripts/reproduction-lane.py stage-review ${p.attempt_dir} --to ${p.review_dir} ` +
-  `--config ${run_config}\n` +
+  `--config ${run_config} ${digestArgs(p, '--paper-sha256')}\n` +
   `Return: slug "${p.slug}"; exit_code (step 1's exit status); verdict "pass" only if step 1's exit ` +
   `status is 0 AND the report's verdict is "pass", otherwise "fail"; report_path; errors, warnings, ` +
   `and flags copied verbatim from the report (each a list; return an empty list when the report's ` +
@@ -187,8 +191,8 @@ const reviewPrompt = (p, box) =>
   `(sha256 ${p.plan_sha256}), and every artefact beside it (Dockerfile, run scripts, ` +
   `environment.md, log.md, comparisons/, outputs/, lane-records/, gate-report.json). The hook that ` +
   `the runs loaded is /review/runtime/hook.R, beside the lane's two shims. Your instruments, and the rules for verdicts and ` +
-  `coverage, are in /review/instruments; if an injected instrument was cut short or saved to a ` +
-  `file, read it there.\n` +
+  `coverage, are in /review/instruments: what is injected may be only the start of an instrument, ` +
+  `so read your two there.\n` +
   `Locked target ids (${p.target_ids.length}): ${p.target_ids.join(', ')}\n` +
   inputsBlock(p) + `\n` +
   `You have no memory of this reproduction and must not seek any. Audit it across the pushed ` +
@@ -196,14 +200,14 @@ const reviewPrompt = (p, box) =>
   `artefacts permit — hashes, recomputing a sample of reproduced and published values from the ` +
   `output and comparison files, parsing the scripts — but never re-run the analysis. Look at the ` +
   `paper's tables and figures as pictures: extracted text can lose or alter a figure, a sign, or a ` +
-  `superscript. Read these in full, whatever else you read, or the review cannot count: ` +
+  `superscript. Read these in full, whatever else you read, and before you answer, or the review cannot count: ` +
+  `/review/instruments/adversarial-review-framework.md, /review/instruments/invariants.md, ` +
   `/review/attempt/reproduction-plan.json, /review/attempt/gate-report.json, and ` +
   `/review/attempt/comparisons/comparison.json with read, and every page of ` +
   `${p.box_papers.filter(f => /\.pdf$/i.test(f)).join(' and of ')} with look, a page at a time and ` +
   `whole; parts of a page are for small print and do not count. ` +
-  `Set paper_slug to "${p.slug}". Key instrument_versions ` +
-  `and instrument_receipts by exactly these pushed-instrument names: ` +
-  `${receipt_keys.reviewer.join(', ')}. In pulled_files_read list bare /review paths only — no ` +
+  `Set paper_slug to "${p.slug}". In instrument_versions and instrument_receipts, use exactly ` +
+  `these names of the pushed instruments: ${receipt_keys.reviewer.join(', ')}. In pulled_files_read list bare /review paths only — no ` +
   `versions, tokens, or comments in the string. ` +
   `List a file there only if read returned all of it, to the words "That is the end.", or if look ` +
   `showed you every whole page of it. What run prints does not count, whatever it shows, and a file ` +
@@ -249,8 +253,8 @@ for (const r of done) {
   else if (r.review && r.review.overall !== 'CONFIRMED') queue.push(`${r.slug}: review ${r.review.overall}`)
 }
 log(`${done.length}/${papers.length} papers through the pipeline; missing: ${missing.join(', ') || 'none'}; ` +
-    `${queue.length} item(s) for human attention. Next, in this order: audit-run (before ` +
-    `clearing the scratch folder), then check-attempt with the executor's --launch-commit ` +
+    `${queue.length} item(s) for human attention. Next, in this order: audit-run, ` +
+    `then check-attempt with the executor's --launch-commit ` +
     `(after the audit), human-queue (the authoritative queue, reconciled against this one), ` +
     `rule-flags (every issue again), persist-results, and adjudicate last (study data reads its record).`)
 return {

@@ -264,6 +264,7 @@ import contextlib
 import contextvars
 import hashlib
 import importlib.machinery
+import importlib.metadata
 import importlib.util
 import json
 import math
@@ -386,9 +387,13 @@ BOX_LIBRARY = ("openpyxl", "et_xmlfile")
 LANE_HOOK = "reproduction-system/runtime/hook.R"
 LANE_SHIMS = ("reproduction-system/runtime/r-shim.sh",
               "reproduction-system/runtime/littler-shim.sh")
-# What every review rests on: a boxed review counts only if the server's own
-# record shows these, and every page of the paper, given in full.
-REQUIRED_READING = ("reproduction-plan.json", "gate-report.json", "comparisons/comparison.json")
+# What every review rests on, by its name in the box: a boxed review counts
+# only if the records show these, and every page of the paper, given in full
+# before the answer. The instruments are among them because Claude Code gives
+# an agent only the start of a long push (all four reviewers of October 2026).
+REQUIRED_READING = ("attempt/reproduction-plan.json", "attempt/gate-report.json",
+                    "attempt/comparisons/comparison.json",
+                    "instruments/adversarial-review-framework.md", "instruments/invariants.md")
 INSTRUMENTS = "studies/open-science-compliance/protocol/instruments"
 VERDICT_RULES = f"{INSTRUMENTS}/verdicts-and-precision.md"
 COVERAGE_RULES = f"{INSTRUMENTS}/coverage-rules.md"
@@ -2083,7 +2088,8 @@ def cmd_stage_review(args: argparse.Namespace) -> int:
     result = stage_review(target_dir, args.to)
     shown = {**result, "withheld": len(result["withheld"])}
     if args.config is not None:
-        shown.update(seal_review(load_config(args.config), target_dir, result))
+        shown.update(seal_review(load_config(args.config), target_dir, result,
+                                 args.paper_sha256))
     print(json.dumps(shown, indent=2, ensure_ascii=False))
     return 0
 
@@ -7567,36 +7573,6 @@ def copy_inventory(review_dir: Path) -> dict[str, str]:
     return found
 
 
-def copy_changes(inventory: dict[str, str], record: dict, target_dir: Path | None) -> str:
-    """Which files make a staged copy differ from what was staged, the first
-    few, as the end of the problem's sentence.
-
-    The staging record keeps only the inventory's digest (a transcript may
-    cut a long list short), so the list is rebuilt from the attempt, and
-    used only when it gives that digest.
-
-    Args:
-        inventory: The copy's inventory now (``copy_inventory``).
-        record: Its staging record.
-        target_dir: The attempt it was staged from; None names nothing.
-    """
-    if target_dir is None:
-        return ""
-    files = {rel: digest for rel, digest in tree_inventory(target_dir).items()
-             if rel not in POST_REVIEW_FILES} | {GATE_FILE: record["gate_report_sha256"]}
-    staged = {parent.as_posix(): "folder" for rel in files
-              for parent in Path(rel).parents if parent.name} | files
-    if json_digest(staged) != record["staged_copy_sha256"]:
-        return " (which files cannot be said: the attempt no longer matches what was staged)"
-    changed = sorted((rel for rel in inventory.keys() | staged.keys()
-                      if inventory.get(rel) != staged.get(rel)),
-                     key=lambda rel: ("folder" in (inventory.get(rel), staged.get(rel)), rel))
-    named = [f"{'added' if rel not in staged else 'changed' if rel in inventory else 'removed'} "
-             f"{rel}" for rel in changed[:5]]
-    more = [f"and {len(changed) - 5} more"] if len(changed) > 5 else []
-    return ": " + ", ".join(named + more) if changed else ""
-
-
 def stage_review(target_dir: Path, review_dir: Path) -> dict:
     """Copy an attempt's reviewable state, with its gate report, for a
     review-only reviewer (Shawn, 2026-10-30: a clean copy, never the
@@ -7788,7 +7764,8 @@ def tells_of(text: str, config: dict, own_slug: str) -> list[str]:
     return found + [slug for slug in named_papers(text, config) if slug != own_slug]
 
 
-def seal_review(config: dict, target_dir: Path, staged: dict) -> dict:
+def seal_review(config: dict, target_dir: Path, staged: dict,
+                expected: list[str] | None = None) -> dict:
     """Seal everything a boxed reviewer may read, and nothing else.
 
     The list: the staged copy, as it was staged; the paper, its supplements,
@@ -7803,8 +7780,13 @@ def seal_review(config: dict, target_dir: Path, staged: dict) -> dict:
     Args:
         config: The run configuration.
         target_dir: The attempt that was staged.
-        staged: What ``stage_review`` returned for it. The files made here go
-            in a folder beside the copy, which must not exist yet.
+        staged: What ``stage_review`` returned for it.
+        expected: The sha256 of each of the paper's files, as the run's
+            arguments have them; None checks nothing here (``audit-run``
+            compares the reviewer's prompt with the list in any case).
+
+    The files made here, and the gate report as the reviewer meets it, are
+    kept in a folder beside the list, since nothing else has them.
 
     Returns:
         ``box_review`` (the review's identity) and ``box_files`` (a count).
@@ -7821,10 +7803,20 @@ def seal_review(config: dict, target_dir: Path, staged: dict) -> dict:
     if problems:
         raise LaneError("the executor result cannot be bound: " + "; ".join(problems))
     review_dir = Path(staged["review_dir"])
-    made = review_dir.parent / f"{review_dir.name}-made"
-    if made.exists():
-        raise LaneError(f"{display_path(made)} is left from an earlier try: stage into a fresh "
-                        f"folder")
+    # The copy is what the reviewer meets, and nothing looks at it afterwards,
+    # so what it must not hold is refused now.
+    strays = [rel for rel, digest in copy_inventory(review_dir).items() if digest != "folder"
+              and (rel.startswith(f"{SUPERSEDED_DIR}/")
+                   or (rel in POST_REVIEW_FILES and rel != GATE_FILE))]
+    if strays:
+        raise LaneError(f"the staged copy holds withheld records: {', '.join(strays)}")
+    if shows_rulings(review_dir, read_record(review_dir, GATE_FILE) or {}):
+        raise LaneError("the staged gate report counts issues as ruled, and a reviewer must not be "
+                        "handed rulings that follow the review it replaces")
+    root = Path(BOX_ROOT).expanduser().resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    made = Path(tempfile.mkdtemp(prefix="made-", dir=root))
+    shutil.copyfile(review_dir / GATE_FILE, made / "gate-report-as-handed.json")
     listed: list[tuple[str, Path]] = [("attempt", review_dir), *box_papers(paper).items()]
     added = {**lane_scripts(target_dir, str(entry.get("launch_commit"))),
              **reviewer_instruments(config)}
@@ -7840,10 +7832,12 @@ def seal_review(config: dict, target_dir: Path, staged: dict) -> dict:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         listed.append((name, path))
+    versions = {}
     for package in BOX_LIBRARY:
         spec = importlib.util.find_spec(package)
         if spec is None or not spec.submodule_search_locations:
             raise LaneError(f"{package} is not installed, and the reviewer needs it")
+        versions[package] = importlib.metadata.version(package)
         folder = Path(spec.submodule_search_locations[0]).resolve()
         listed += [(f"library/{package}/{path.relative_to(folder).as_posix()}", path)
                    for path in sorted(folder.rglob("*.py"))]
@@ -7855,21 +7849,38 @@ def seal_review(config: dict, target_dir: Path, staged: dict) -> dict:
                 if path.name != GATE_FILE or sha256_file(path) != handed]
     box = load_module("review_box", "scripts/review-box.py")
     try:
-        review = box.seal(Path(BOX_ROOT).expanduser().resolve(), listed,
-                          [path.resolve() for path in withheld])
-        files = json.loads((Path(BOX_ROOT).expanduser() / f"{review}.json").read_text("utf-8"))
+        review = box.seal(root, listed, [path.resolve() for path in withheld], versions)
     except box.Refused as exc:
         raise LaneError(f"the review cannot be sealed: {exc}") from exc
+    files = sealed_list(review)
     # What was sealed must be what was staged, to the byte: a file could have
     # been added to the copy, or changed there, in between.
-    sealed = {name.removeprefix("attempt/"): item["sha256"]
-              for name, item in files["files"].items() if name.startswith("attempt/")}
+    sealed = {name.removeprefix("attempt/"): sha256
+              for name, sha256 in files.items() if name.startswith("attempt/")}
     inventory = copy_inventory(review_dir)
     if json_digest(inventory) != staged["staged_copy_sha256"] or sealed != {
             rel: digest for rel, digest in inventory.items() if digest != "folder"}:
         raise LaneError("the staged copy changed before it was sealed: stage again into a fresh "
                         "folder")
-    return {"box_review": review, "box_files": len(files["files"])}
+    if expected is not None and sorted(expected) != sorted(files[n] for n in box_papers(paper)):
+        raise LaneError(f"{paper['slug']}: the paper's files are not the ones that the run's "
+                        f"arguments name")
+    return {"box_review": review, "box_files": len(files)}
+
+
+def sealed_list(review: str) -> dict[str, str]:
+    """The sha256 of every file sealed for a review, by its name in the box.
+
+    Raises:
+        LaneError: when the list is gone, or is not the one that was sealed.
+    """
+    audit = load_module("review_box_audit", "scripts/review-box-audit.py")
+    try:
+        found = audit.sealed(Path(BOX_ROOT).expanduser(), review)
+    except audit.Gone as exc:
+        raise LaneError(f"{exc}: nothing can be said of this review, and nothing was written") \
+            from exc
+    return {name: item["sha256"] for name, item in found.items()}
 
 
 def cited_path(slug: str, cited: str) -> str:
@@ -7886,18 +7897,51 @@ def cited_path(slug: str, cited: str) -> str:
     return cited
 
 
-def boxed_evidence(lines: list[str]) -> dict | None:
+def box_name(target_dir: Path, rel: str) -> str:
+    """The name in the box of a file that the lane has by a stored path,
+    however the path is spelt (``./log.md`` is ``log.md``)."""
+    own = f"{CORPUS_PREFIX}{target_dir.resolve().parent.parent.name}/"
+    if rel.startswith(own):
+        return posixpath.normpath("paper/" + rel[len(own):])
+    return posixpath.normpath(rel[len(BOX_PREFIX):] if rel.startswith(BOX_PREFIX)
+                              else f"attempt/{rel}")
+
+
+def boxed_evidence(lines: list[str], results: list, config: dict, slug: str,
+                   pinned: str) -> dict | None:
     """What a boxed reviewer was really given (``scripts/review-box-audit.py``),
-    for the review its prompt names; None when its prompt names none."""
+    for the review its prompt names; None when its prompt names none.
+
+    Args:
+        lines: The reviewer's transcript.
+        results: Every result that the journal has for this agent.
+        config: The run configuration, for what it blinds.
+        slug: The paper under review.
+        pinned: The model that the reviewer's definition names.
+
+    Raises:
+        LaneError: when a record that was there is gone (nothing is written).
+    """
     audit = load_module("review_box_audit", "scripts/review-box-audit.py")
     review = audit.identity(lines)
-    return audit.match(Path(BOX_ROOT).expanduser(), review, lines) if review else None
+    if review is None:
+        return None
+    exempt = config["blinding"].get("exempt_regex")
 
+    def tells(text: str) -> list[str]:
+        """What a text tells that it should not, but for the harness's own files."""
+        return tells_of(" ".join(word for word in text.split()
+                                 if not (exempt and re.search(exempt, word))), config, slug)
 
-def sealed_files(review: str) -> list[bool]:
-    """Whether a review's sealed list, and the server's record of it, are there."""
-    root = Path(BOX_ROOT).expanduser()
-    return [(root / f"{review}{suffix}").exists() for suffix in (".json", ".log.jsonl")]
+    try:
+        found = audit.match(Path(BOX_ROOT).expanduser(), review, lines, results, tells)
+    except audit.Gone as exc:
+        raise LaneError(f"{exc}: nothing can be said of this review, and nothing was written") \
+            from exc
+    if found["models"] != [pinned]:
+        found["problems"].append(f"its replies came from {', '.join(found['models']) or 'no model'}"
+                                 f" by the transcript, and not from {pinned} alone")
+    return found
 
 
 def boxed_problems(boxed: dict | None, staging: dict, papers: list[str]) -> list[str]:
@@ -7918,11 +7962,61 @@ def boxed_problems(boxed: dict | None, staging: dict, papers: list[str]) -> list
         return ["the reviewer's prompt names no sealed review"]
     if boxed["review"] != staging["box_review"]:
         return ["the reviewer's prompt names another review than the gate step sealed"]
-    needed = [f"attempt/{rel}" for rel in REQUIRED_READING]
-    needed += [name for name in papers if name.lower().endswith(".pdf")]
+    unnamed = [name for name in (*papers, f"attempt/{PLAN_FILE}") if name not in boxed["promised"]]
+    needed = [*REQUIRED_READING, *(name for name in papers if name.lower().endswith(".pdf"))]
     unread = [name for name in needed if name not in boxed["read"]]
     return list(boxed["problems"]) + (
-        [f"not shown to be read in full: {', '.join(unread)}"] if unread else [])
+        [f"the prompt does not name the sha256 of {', '.join(unnamed)}"] if unnamed else []) + (
+        [f"not shown to be read in full before the answer: {', '.join(unread)}"] if unread else [])
+
+
+def cited_files(payload: dict | None) -> list[str]:
+    """Every file that a review cites, in its concerns and its method rows."""
+    items = [item for key in ("concerns", "method_assessment")
+             for item in listed((payload or {}).get(key)) or [] if isinstance(item, dict)]
+    return sorted({str(path) for item in items for path in listed(item.get("evidence")) or []})
+
+
+def cited_problems(payload: dict | None, sealed: dict[str, str], target_dir: Path,
+                   papers: dict[str, Path]) -> list[str]:
+    """Which files a review cites that were not sealed for it, or are other
+    files now. (A citation that names no file at all is a defect of its
+    concern, which a human rules: ``concern_defects``.)
+
+    The attempt's gate report, and the corpus record, are left out: the
+    reviewer was given copies that differ from them by design.
+    """
+    found = []
+    for cited in cited_files(payload):
+        rel = evidence_rel(target_dir, cited)
+        name = box_name(target_dir, rel)
+        stored = papers.get(name) or resolve_stored(target_dir, rel)
+        there = stored is not None and stored.is_file()
+        if name not in sealed:
+            if there:
+                found.append(f"it cites {rel}, which was not sealed for it")
+        elif name in (f"attempt/{GATE_FILE}", f"paper/{CORPUS_RECORD}") or \
+                not name.startswith(("attempt/", "paper/")):
+            continue
+        elif not there or sha256_file(stored) != sealed[name]:
+            found.append(f"it cites {rel}, which is not now the file that was sealed")
+    return found
+
+
+def boxed_notes(boxed: dict, payload: dict | None, target_dir: Path,
+                papers: dict[str, Path]) -> list[str]:
+    """What a human should know of a review, and need not rule on."""
+    notes = [f"{name} was not shown to be read in full"
+             for name in (*papers, f"runtime/{Path(LANE_HOOK).name}") if name not in boxed["read"]]
+    names = {box_name(target_dir, evidence_rel(target_dir, cited))
+             for cited in cited_files(payload)}
+    notes += [f"it cites {name}, and never opened it with read or look"
+              for name in sorted(names - set(boxed["opened"]))]
+    folders = {path.parent for path in papers.values()}
+    notes += [f"{path.name} is in the paper's folder, and the run configuration does not name it"
+              for folder in sorted(folders) for path in sorted(folder.iterdir())
+              if path.is_file() and path.name != CORPUS_RECORD and path not in papers.values()]
+    return notes
 
 
 def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
@@ -7964,22 +8058,17 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
 
 STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
                 "gate_report_source_sha256", "staged_copy_sha256")
-STAGED_COPY_GONE = "the staged copy is gone, so it cannot be shown unchanged"
 
 
-def verify_staging(records: list[dict], reviewer_prompt: str,
-                   target_dir: Path | None = None) -> dict:
-    """Whether the staged copy a review-only reviewer read is the one that
-    was staged, unchanged (Astra's review of PR #15, F3).
+def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
+    """Whether what a review-only reviewer could read is the copy that was
+    staged (Astra's review of PR #15, F3).
 
     Exactly one distinct staging record must exist; the reviewer's prompt
-    must name its copy (``Review copy:``); and the copy and its gate report
-    must still digest as staged. A reviewer that changed the copy, or a
-    copy changed by anything else after staging, fails, and so does a copy
-    no longer there: audit a review-only run before clearing its scratch
-    folder. The copy is compared whole (``copy_inventory``), so a file added
-    anywhere in it fails too, and a withheld record there is named. Given
-    the attempt (``target_dir``), the files that differ are named as well.
+    must name its copy (``Review copy:``); and the files sealed for the
+    review must be that copy, whole, with its gate report. The server gave
+    the reviewer the sealed bytes and nothing else, so the copy itself is not
+    looked at again, and may be cleared once the reviewer has begun.
 
     Returns:
         The staging record with ``verified``, ``problems``, and the time.
@@ -7994,28 +8083,15 @@ def verify_staging(records: list[dict], reviewer_prompt: str,
     if record and (not named or Path(named.group(1)).expanduser().resolve()
                    != Path(record["review_dir"]).resolve()):
         problems.append("the reviewer's prompt does not name the staged copy")
-    copy_dir = Path(record.get("review_dir") or "")
-    if record and not copy_dir.is_dir():
-        problems.append(STAGED_COPY_GONE)
-    elif record:
-        inventory = copy_inventory(copy_dir)
-        if json_digest(inventory) != record["staged_copy_sha256"] \
-                or artefact_state(copy_dir) != record["artefact_state_sha256"]:
-            problems.append("the staged copy changed after it was staged"
-                            + copy_changes(inventory, record, target_dir))
-        strays = [rel for rel in inventory if rel.startswith(f"{SUPERSEDED_DIR}/")
-                  or (rel in POST_REVIEW_FILES and rel != GATE_FILE)]
-        if strays:
-            problems.append(f"the staged copy holds withheld records: {', '.join(strays)}")
-        gate = copy_dir / GATE_FILE
-        if not gate.is_file() or sha256_file(gate) != record["gate_report_sha256"]:
-            problems.append("the staged gate report changed after it was staged")
-        elif shows_rulings(copy_dir, read_record(copy_dir, GATE_FILE) or {}):
-            # v1.9: the reviewer is handed every issue unruled, as a first
-            # reviewer is; a staged report counting any as ruled told it what
-            # a human admitted after the review it replaces.
-            problems.append("the staged gate report counts issues as ruled: the reviewer "
-                            "was handed rulings that follow the review it replaces")
+    if record.get("box_review"):
+        files = {name.removeprefix("attempt/"): sha256
+                 for name, sha256 in sealed_list(record["box_review"]).items()
+                 if name.startswith("attempt/")}
+        copied = {parent.as_posix(): "folder" for rel in files
+                  for parent in Path(rel).parents if parent.name} | files
+        if json_digest(copied) != record["staged_copy_sha256"] \
+                or files.get(GATE_FILE) != record["gate_report_sha256"]:
+            problems.append("the files sealed for the review are not the copy that was staged")
     return {**record, "verified": not problems, "problems": problems,
             "verified_at": now_utc()}
 
@@ -8085,20 +8161,19 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
         # The same identity binds every other issue once this audit is
         # written (``review_bound``), so it is computed in one place.
         identity = review_identity(audits["reviewer"])
-    # The attempt's gate report is not the one the reviewer read, and the
-    # authoritative gate rewrites it after this audit: evidence citing it
-    # binds the staged report, by the digest its staging recorded, which
-    # outlasts the copy (the full review's F3, 2026-12-22).
-    gate_path = (target_dir / GATE_FILE).resolve()
-    handed = str((staging or {}).get("gate_report_sha256") or "missing")
+    # A review-only reviewer read the sealed files, so evidence binds their
+    # digests, whatever the attempt or the corpus store holds by now. (Its gate
+    # report differs from the attempt's by design: the full review's F3,
+    # 2026-12-22.)
+    sealed = sealed_list(staging["box_review"]) if (staging or {}).get("box_review") else {}
     for role, payload in sorted(payloads.items()):
         found = review_issues(role, payload, audits[role].get("warnings") or [], target_dir,
                               locked)
         if role == "reviewer" and identity:
             found = [Issue(str(i), kind=i.kind, code=i.code, subject=i.subject,
                            targets=i.targets, files={
-                               **{rel: handed if resolve_stored(target_dir, rel) == gate_path
-                                  else digest for rel, digest in i.files.items()},
+                               **{rel: sealed.get(box_name(target_dir, rel), digest)
+                                  for rel, digest in i.files.items()},
                                "review_identity": identity})
                      for i in found]
         issues += found
@@ -10591,11 +10666,9 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
     becomes history under its own workflow run before this one replaces it;
     a re-audit of the same run replaces its own audit. The reviewed state is
     then the run's verified staging record (``staged``, from
-    ``staging_records``), never a check-attempt digest. A re-audit of the
-    same run that finds the staged copy gone keeps the first audit's
-    verification of that same record, which was made after the review had
-    finished: deleting the copy later must not undo an admitted attempt (a
-    side agent's note). A copy still there but changed fails as before.
+    ``staging_records``), never a check-attempt digest. Every audit works
+    from the records as they are: a record that is gone stops it before
+    anything is written, so an earlier audit is neither renewed nor undone.
 
     Returns:
         The run audit written.
@@ -10603,26 +10676,17 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
     carried = staging = None
     if config["mode"] == "review-only":
         reviewer = roles.get("reviewer", ({}, None))[0]
-        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""),
-                                 attempt_path)
-        earlier = (read_record(attempt_path, RUN_AUDIT_FILE) or {})
-        kept = earlier.get("staging") or {}
-        if (earlier.get("workflow_run") == run_dir_name and kept.get("verified")
-                and staging["problems"] == [STAGED_COPY_GONE]
-                and all(kept.get(key) == staging.get(key) for key in STAGING_KEYS)):
-            staging = {**kept, "kept_at": now_utc()}
+        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""))
         paper = next(p for p in config["papers"]
                      if attempt_dir(config, p["slug"]).resolve() == attempt_path.resolve())
-        boxed = reviewer.get("boxed")
-        found = boxed_problems(boxed, staging, list(box_papers(paper)))
-        # As with the staged copy: once the sealed list and the server's
-        # record are both cleared away, the first audit of this same run and
-        # review keeps its word. One that is there but different fails.
-        if (found and kept.get("verified") and earlier.get("workflow_run") == run_dir_name
-                and kept.get("box_review") and kept["box_review"] == staging.get("box_review")
-                and (kept.get("boxed") or {}).get("review") == (boxed or {}).get("review")
-                and not any(sealed_files(kept["box_review"]))):
-            boxed, found = kept["boxed"], []
+        boxed, payload, papers = reviewer.get("boxed"), roles.get("reviewer", ({}, None))[1], \
+            box_papers(paper)
+        found = boxed_problems(boxed, staging, list(papers))
+        if boxed is not None and staging.get("box_review"):
+            found += cited_problems(payload, sealed_list(staging["box_review"]), attempt_path,
+                                    papers)
+            boxed = {**boxed, "notes": boxed_notes(boxed, payload, attempt_path, papers)}
+            reviewer["boxed"] = boxed  # so that the run's own summary has the notes too
         staging = {**staging, "boxed": boxed,
                    "problems": staging["problems"] + found,
                    "verified": staging["verified"] and not found}
@@ -10685,7 +10749,11 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
                                                    "commit's could not be read)")
         record["agent_id"] = transcript.stem.replace("agent-", "")
         if review_only and meta.get("agentType") == config["agents"]["reviewer"]:
-            record["boxed"] = boxed_evidence(lines)
+            record["boxed"] = boxed_evidence(
+                lines, [r["result"] for r in results if r["source"] == "journal"
+                        and r["agent_id"] == record["agent_id"]], config, record["paper"],
+                str((manifest.get("agent_definitions") or {}).get(
+                    record["agent_type"], {}).get("model") or ""))
         records[record["agent_id"]] = record
         # The executor's transcript also gets the attempt's own audit (spec
         # §12), written into the attempt as admission requires.
@@ -10785,11 +10853,11 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
 
 
 def attempt_failures(report: dict) -> list[str]:
-    """One line per paper whose staged copy did not verify, whose executor's
+    """One line per paper whose review cannot count, whose executor's
     clearance was not carried, that was not reviewed, or whose attempt was
     not audited, with the reasons."""
     return [f"{slug}: {what}: {'; '.join(problems)}"
-            for key, what in (("staging_problems", "the staged copy was not verified"),
+            for key, what in (("staging_problems", "the review cannot count"),
                               ("executor_problems", "the executor's clearance was not carried"),
                               ("review_problems", "nothing was reviewed"),
                               ("attempt_problems", "the attempt was not audited"))
@@ -10827,6 +10895,16 @@ def render_audit(report: dict) -> str:
             f"{b['cost_usd']:.2f}" + (f" (+{b['unpriced_agents']} unpriced)"
                                       if b["unpriced_agents"] else ""),
             round(b["agent_wallclock_seconds"] / 60, 1))) + " |")
+    for r in report["agents"]:
+        if not (boxed := r.get("boxed")):
+            continue
+        out += ["", f"## What the reviewer of {r['paper']} was given", "",
+                f"Read in full before its answer: {', '.join(boxed['read']) or 'nothing'}. "
+                f"Beside its files: " + ", ".join(
+                    f"{kind} ({n})" for kind, n in boxed["given"].items()) + ".", "",
+                *(f"- **Does not count:** {text}" for text in boxed["problems"]),
+                *(f"- To rule on: {text}" for text in boxed["questions"]),
+                *(f"- To know: {text}" for text in boxed.get("notes") or [])]
     problems = [r for r in report["agents"] if not r["clean"] or r["blinding"]["warnings"]
                 or r["blinding"].get("noted")]
     if problems:
@@ -10914,6 +10992,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--to", type=Path, required=True, help="a fresh folder outside the attempt")
     p.add_argument("--config", type=Path, default=None,
                    help="the review-only run configuration: also seal the reviewer's files")
+    p.add_argument("--paper-sha256", action="append", default=None,
+                   help="a file of the paper as the run's arguments have it: refuse any other")
     p.set_defaults(func=cmd_stage_review)
 
     p = sub.add_parser("check-attempt", help="deterministic artefact gate")
