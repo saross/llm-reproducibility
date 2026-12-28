@@ -7963,7 +7963,10 @@ def boxed_problems(boxed: dict | None, staging: dict, papers: list[str]) -> list
     if boxed["review"] != staging["box_review"]:
         return ["the reviewer's prompt names another review than the gate step sealed"]
     unnamed = [name for name in (*papers, f"attempt/{PLAN_FILE}") if name not in boxed["promised"]]
-    needed = [*REQUIRED_READING, *(name for name in papers if name.lower().endswith(".pdf"))]
+    # Every PDF that the prompt named, too: the configuration may have been
+    # edited since the launch (Astra's second look, 2026-12-28, finding 1).
+    needed = [*REQUIRED_READING, *(name for name in dict.fromkeys((*papers, *boxed["promised"]))
+                                   if name.lower().endswith(".pdf"))]
     unread = [name for name in needed if name not in boxed["read"]]
     return list(boxed["problems"]) + (
         [f"the prompt does not name the sha256 of {', '.join(unnamed)}"] if unnamed else []) + (

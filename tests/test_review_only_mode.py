@@ -1050,7 +1050,9 @@ class ReviewOnlyTests(unittest.TestCase):
                 self.assertEqual(lane.main([
                     "stage-review", str(self.dir), "--to", args["papers"][0]["review_dir"],
                     "--config", str(self.config_path), "--paper-sha256",
-                    args["papers"][0]["paper_pdf_sha256"]]), 0)
+                    args["papers"][0]["paper_pdf_sha256"], *(
+                        f"--paper-sha256={s['sha256']}" for s in args["papers"][0]["supplements"])
+                ]), 0)
             sealed = json.loads(printed.getvalue())["box_review"]
             agent = BoxedAgent(run_workflow(args, box_review=sealed)["calls"][1]["prompt"],
                                relayed)
@@ -1196,6 +1198,32 @@ class ReviewOnlyTests(unittest.TestCase):
                                  (1, False, False))
                 self.assertIn(said, "; ".join(report["staging_problems"][SLUG]))
                 self.assertEqual(report["staging_problems"][SLUG], audit["staging"]["problems"])
+
+    def test_a_supplement_dropped_from_the_configuration_must_still_be_read(self):
+        """Astra's second look, finding 1: the pages that must be read were
+        taken from the configuration as it is at the audit, so one edited
+        after the launch let an unread supplement pass."""
+        from PIL import Image
+
+        appendix = self.root / "appendix.pdf"
+        Image.new("RGB", (400, 600), "yellow").save(appendix, resolution=72)
+        without = self.config_path.read_text(encoding="utf-8")
+        config = json.loads(without)
+        config["papers"][0]["supplements"] = [str(appendix)]
+        for run, seen, status in (("wf_unread", False, 1), ("wf_read", True, 0)):
+            with self.subTest(run=run):
+                self.config_path.write_text(json.dumps(config), encoding="utf-8")
+
+                def act(agent: BoxedAgent, seen: bool = seen) -> None:
+                    self.reads_all(agent)
+                    if seen:
+                        agent.look("/review/paper/appendix.pdf", 1)
+                    self.config_path.write_text(without, encoding="utf-8")  # before the audit
+
+                got, report, _, _ = self.boxed_review(run, act)
+                self.assertEqual((got, report["clean"]), (status, status == 0), report)
+                self.assertEqual(report["staging_problems"], {} if seen else {SLUG: [
+                    "not shown to be read in full before the answer: paper/appendix.pdf"]})
 
     def test_a_file_declared_and_not_read_fails_the_receipts(self):
         """By the live gate and by audit-run alike; a read of a path that
