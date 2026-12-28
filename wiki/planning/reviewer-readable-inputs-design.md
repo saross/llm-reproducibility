@@ -2,7 +2,9 @@
 
 Design, draft 3, 2026-12-24. Claude (Opus 5.6), after Astra's review of draft 2 (mail `20261223T065221.813579Z`) and a working
 prototype. Shawn approved designing this on 23 December 2026, and building it once two risky parts had been tested. **Both have been: the
-design stands, with additions.** Waves 1 to 3 are built and audited (24 December). **The mode cannot be used until wave 4.**
+design stands, with additions.** Waves 1 to 3 are built and audited (24 December). Astra then reviewed the whole and asked for changes (26 December).
+**What counts as read was written again as a rule, attacked in words, and rebuilt (28 December): `what-counts-as-read.md`.** The mode cannot be used until
+wave 4 is done.
 
 ## Why
 
@@ -43,8 +45,10 @@ names make the audit simpler: it can see from the name alone which calls may cou
 | --- | --- | --- |
 | `run` | One shell command in the box | Never |
 | `more` | A later part of a long output, by the number of the call that made it | Never |
-| `read` | A listed file, exactly, in parts that say whether the end has been reached | Yes, when every byte has been given |
+| `read` | A listed file, exactly, in parts that say whether the end has been reached | Yes, for a text file, when every byte has been given |
 | `look` | A page of a PDF, or a picture file, as a picture. A smaller part comes enlarged | Yes, when every whole page has been shown |
+
+In each case only what was in front of the reviewer when it answered counts.
 
 **Pictures are the evidence for tables, figures, superscripts, and scans.** Text extraction helps to find things, but it can lose or
 alter them: it can turn 10² into 102. There is no rotation yet. One can be added if a paper needs it.
@@ -53,7 +57,7 @@ alter them: it can turn 10² into 102. There is no rotation yet. One can be adde
 
 1. **It fails closed for reading, but not for answering.** The server tests its own box before it answers anything, and stops if the box is
    not sound. With a missing, a broken, or a late server the agent still starts, with no tool that can read, and can still return an answer.
-   **So a review counts only if the server's record shows that the required files were read** (item 4 below).
+   **So a review counts only if the records show that the required files were read** (item 4 below).
 2. **The list is fixed before launch.** `stage-review` writes each file's name, size, and sha256 into one manifest. The manifest's own
    sha256 is the review's identity, given in the prompt. A random number in it keeps two reviews of the same files apart.
 3. **The bytes are frozen.** On the first call every file is copied to a private folder and checked as it is copied. One difference refuses
@@ -62,12 +66,12 @@ alter them: it can turn 10² into 102. There is no rotation yet. One can be adde
 5. **Each command runs in `bwrap`:** files read-only, an empty `/tmp`, no network, no home folder, and limits on memory, processes, time, and
    output. No setting makes it run any other way.
 6. **A path in a command's output gives nothing.** Long output is fetched by call number, and only by the review that made it.
-7. **The server keeps its own record** outside the box: each call, a sha256 of what was returned, and how much of each file has been given.
-   The audit matches it to the transcript. In the model run every text and picture arrived unchanged.
+7. **The server keeps its own record** outside the box: that the files were frozen, then each call, the sha256 of each block that was returned, and
+   what the call gave, as plain facts. The audit matches it to the transcript, call for call, and parses no text. In the model run every text and
+   picture arrived unchanged.
 
-**One rule of Astra's needs changing.** She would escalate if a picture result gave a saved path. Claude Code's documentation says that it
-always gives one (since 2.1.283), so the rule would always fire. The path is of no use to an agent with no other tool. The rule should be
-to escalate if the picture itself is missing.
+**A saved path beside a picture is let pass,** in its exact form, since Claude Code always gives one (since 2.1.283) and it is of no use to an agent
+with no other tool. Astra agreed on 26 December. A picture that is missing or changed gives nothing.
 
 ## What has been shown so far
 
@@ -78,8 +82,8 @@ Records: pa-data `reports/review-box-readability-2026-12/` and `reports/review-b
 - **A real review's commands work.** 35 of 43 calls gave the same result. The other eight are explained in the records.
 - **The box holds.** Two fresh auditors attacked the server and its tests, in two rounds. The first said "not yet", with two serious faults;
   the second said yes for the walls. Twelve of Claude's first tests could not have failed, and were replaced.
-- **What counts as read** was audited once. Nothing forged, cut, or shared got past the matching. Eleven details, and one fault that would
-  have refused every honest review, are fixed. One end-to-end test now covers the path from sealing to a clean run audit.
+- **What counts as read** was audited once, and called sound. Astra then showed that it was not: a page given after the verdict counted, and so
+  could a text beside the server's own. The rule that replaced it is in `what-counts-as-read.md`, with what real transcripts say of each part.
 - **A workflow's agent gets the boxed tools, and no other that can read.** It read a label that exists only in a picture, a table cell, and
   the end of a long file. It was also offered `advisor`, a second model that sees only the agent's own conversation, and did not use it.
 - **No model has tested the walls.** Auto mode's own check stopped the one attempt before it reached the server.
@@ -92,9 +96,10 @@ Draft 2 and Astra's review named the first five. The sixth was found while writi
 2. **The workflow** passes that identity, and names the new tools where it now asks for Read or a plain `cat`.
 3. **The reviewer's definition** gets the server and its four tools, and no others. That is a new version, so it is Shawn's decision, with
    its entry in `manifest.yaml`.
-4. **`audit-run`** matches the server's record to the transcript. It refuses a review with no such record, or with a required file not read
-   in full, or with any other tool used. It takes the tools offered from Claude Code's own request record, not from the agent.
-5. **`reconcile-run.py`** credits reading from the server's record.
+4. **`audit-run`** matches the server's record, the transcript, and the journal. It refuses a review with no such record, or with a required file
+   not in front of the reviewer, whole, when it answered, or with any other tool used. It takes the tools offered from Claude Code's own request
+   record, not from the agent.
+5. **`reconcile-run.py`** credits reading by the same rule.
 6. **The receipt gate** (`.claude/hooks/subagent-receipt-gate.py`) accepts only Read, or a full `cat`, as proof that a declared file was read.
    Unchanged, it would turn an honest boxed reviewer away.
 7. **Cited evidence** keeps its present form, relative to the attempt or under `$CORPUS_ROOT`. The lane translates from `/review`.
@@ -117,9 +122,10 @@ to actual bytes, or left out.
 1. [x] 2026-12-24 **The server,** `scripts/review-box.py`, and its audits.
 2. [x] 2026-12-24 **Sealing and the workflow** (items 1, 2, 7, and 8), and its audits.
 3. [x] 2026-12-24 **The audit, the reconciler, and the receipt gate** (items 4 to 6), through one module, `scripts/review-box-audit.py`, and
-   its first audit.
-4. [ ] **The definition** (item 3), Astra's review of the whole, and a rehearsal with no paper at stake. The rehearsal should read about six
-   long files in one turn, meet one refusal, and run in the pilot's own permission mode.
+   its first audit. Built again on 28 December, from the rule.
+4. [ ] **The definition** (item 3; its text approved on 26 December), Astra's review of the whole (26 December: changes asked for), her second look at
+   the changes, and a rehearsal with no paper at stake. The rehearsal should read about six long files in one turn, meet one refusal, and run in the
+   pilot's own permission mode.
 
 ## The definition is shared (found while building)
 
@@ -140,7 +146,10 @@ Claude recommends A now, and B later as its own change, as was settled with Astr
 - **The server needs `systemd-run` and `bwrap`,** so for now it runs only on Linux with a user session. Elsewhere it refuses to start.
 - **A project's agent file may start a server only if its folder is trusted.** A new worktree is not, until Shawn opens it and says so.
 - **The harness itself is outside the box.** This confines the reviewer's tools, not Claude Code.
-- **What was shown holds for one version of Claude Code.** Repeat the model run after an upgrade that touches agents or servers.
+- **What was shown holds for one version of Claude Code.** Repeat the model run after an upgrade that touches agents or servers. The audit rests on
+  Claude Code's record of its own requests, which is not documented. If its form changes, reviews fail until the audit is brought up to date; the
+  records are kept, so they can then be audited again.
+- **A missed page has no second try.** The receipt gate blocked 12 agents in October that had already answered, and none replied again.
 - **It is useful elsewhere.** The unattended review loop needs the same thing at its fourth stage, with tests that can run.
 
 ## Settled with Astra
