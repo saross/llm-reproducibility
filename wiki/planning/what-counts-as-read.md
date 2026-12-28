@@ -2,6 +2,7 @@
 
 The rule for a boxed, review-only review (design: `reviewer-readable-inputs-design.md`). Claude (Opus 5.6) wrote it on 28 December 2026, and GPT
 (Astra) attacked it in words before any of it was built, as Shawn asked. `scripts/review-box-audit.py` carries it out, and gives the numbers below.
+**The code falls short of it in some places.** They are marked here, and set out in `boxed-reviewer-known-limits.md` with the reason for leaving each.
 
 ## What the rule has to show
 
@@ -29,7 +30,8 @@ something unexpected, and against our own mistakes.
 
 A result counts only if **both** are so:
 
-1. Its row stands before the first row of the answer's reply. A reply is every row with the same message id, whatever is stored in between.
+1. It answers a call that was made in an earlier reply than the answer's. A reply is every row with the same message id, and begins at its first row, whatever is
+   stored in between. (Where the result's own row stands says nothing certain, so it is not asked.)
 2. It is in the request that produced the answer. The answer's rows name that request, and Claude Code's record lets its messages be put together
    again. What counts is the content **as sent**, by its fingerprint, not as stored.
 
@@ -73,8 +75,10 @@ Its kind is fixed when it is sealed. By name, a PDF or a picture. Otherwise **te
 
 1. **Required:** the plan, the gate report, the comparison, every PDF among the paper and its supplements, and **the reviewer's two instruments, from
    their sealed copies**. The paper's files are fixed by sha256 in the run's arguments. Sealing refuses others, before the reviewer costs anything,
-   and the audit compares the reviewer's own prompt with the sealed list.
-2. **Declared:** each file in `pulled_files_read` must be read in full.
+   and the audit compares the reviewer's own prompt with the sealed list. Every PDF that the prompt names is required, whatever the run configuration says by the
+   time of the audit.
+2. **Declared:** each file in `pulled_files_read` must be read in full. (The list is taken from the last answer in the transcript, by the older check of receipts, and not
+   yet from the accepted one: limit A1.)
 3. **Cited:** a path is looked up in the sealed list and nowhere else, and bound to the sha256 there. If the attempt or the corpus store now holds
    other bytes under that name, that is a problem of the review, and nothing is bound to them.
 4. **Said, not failed:** a file of the paper that was not read; the hook, if it was not; a cited file that was never opened with `read` or `look`; a file
@@ -88,7 +92,7 @@ Its kind is fixed when it is sealed. By name, a PDF or a picture. Otherwise **te
    instruments, if every line is a line of the sealed ones.
 3. **Everything else needs a ruling before the review can count.** The record gives its kind, size, place, and sha256. Its words stay out of the record,
    which is public.
-4. All of it is searched for the run's blinded words and the other papers' names, what passes included. A hit needs a ruling. No hit proves nothing.
+4. All of it, as the transcript's ordinary rows have it (limit A5), is searched for the run's blinded words and the other papers' names, what passes included. A hit needs a ruling. No hit proves nothing.
 5. A tool other than the four and the answer, used at all or offered in any request, fails the review. `advisor` may be offered, and not used.
 6. Every reply comes from the pinned model, by the transcript's own field. A row that Claude Code wrote itself is not a reply.
 
@@ -96,7 +100,8 @@ Its kind is fixed when it is sealed. By name, a PDF or a picture. Otherwise **te
 
 1. The first audit after the workflow has finished writes down, once, the sha256 of the sealed list, the server's record, the transcript, and this
    agent's own result in the journal. **Every later audit is held to that.** A difference fails the review.
-2. If a record is gone, the audit stops and writes nothing. The earlier audit stays on file, neither renewed nor undone.
+2. If the sealed list or the server's record is gone, the audit stops and writes nothing. The earlier audit stays on file, neither renewed nor undone. (A lost journal
+   still fails the review, and replaces the earlier audit: limit A2.)
 3. No earlier verdict stands in for a record. Both fallbacks go.
 4. The staged copy is not evidence: the sealed list has the sha256 of each of its files. What the lane made for the box, and the gate report as the
    reviewer met it, are kept with the list.

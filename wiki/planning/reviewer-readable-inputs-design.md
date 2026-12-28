@@ -123,8 +123,9 @@ to actual bytes, or left out.
 2. [x] 2026-12-24 **Sealing and the workflow** (items 1, 2, 7, and 8), and its audits.
 3. [x] 2026-12-24 **The audit, the reconciler, and the receipt gate** (items 4 to 6), through one module, `scripts/review-box-audit.py`, and
    its first audit. Built again on 28 December, from the rule.
-4. [ ] **The definition** (item 3; its text approved on 26 December), Astra's review of the whole (26 December: changes asked for), her second look at
-   the changes, and a rehearsal with no paper at stake. The rehearsal should read about six long files in one turn, meet one refusal, and run in the
+4. [ ] **The definition** (item 3; its text approved on 26 December), Astra's review of the whole (26 December: changes asked for), Astra's second look at
+   the changes (28 December: five findings, of which one was fixed on 29 December and the others are in `boxed-reviewer-known-limits.md`), and a
+   rehearsal with no paper at stake. The rehearsal should read about six long files in one turn, meet one refusal, and run in the
    pilot's own permission mode.
 
 ## The definition is shared (found while building)
