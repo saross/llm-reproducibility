@@ -357,7 +357,14 @@ def test_a_command_that_never_ends(reviewer: Reviewer, monkeypatch) -> None:
     assert left.stdout == ""
 
 
-def test_too_much_memory_and_too_many_processes(reviewer: Reviewer) -> None:
+def test_too_much_memory_and_too_many_processes(reviewer: Reviewer, monkeypatch) -> None:
+    # This runs out of memory on purpose, and the desktop would tell whoever sits there each time.
+    # It does so when the unit fails as a whole, so here alone the unit goes on without the process
+    # that was killed. The box itself must not: half a command's output would pass for all of it.
+    real = box.boxed
+    monkeypatch.setattr(box, "boxed", lambda *given: [
+        part for word in real(*given)
+        for part in ([word, "-p", "OOMPolicy=continue"] if word == "--scope" else [word])])
     said = reviewer.ok("run", command="python3 -c \"x = b'x' * (3 * 2**30); print('got it')\"")
     assert "got it" not in said and "exit status 0" not in said
     said = body(reviewer.ok("run", command=(
