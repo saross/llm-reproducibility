@@ -859,8 +859,8 @@ class RowConditionTests(unittest.TestCase):
     """
 
     METHOD = ("Run the authors' code unmodified. A read-only lookup of the S1 objects carrying "
-              "both motifs of each frequency > 2 bigram (T04, S2), compared with the 130 \"boxed\" "
-              "cells to 2 dp.")
+              "both motifs of each frequency > 2 bigram (T04, S2), compared with the 130 "
+              "\"boxed\" cells to 2 dp.")
     GOOD = [condition("Run the authors' code unmodified", "source('S2.R')", file="run.R"),
             condition("each frequency > 2 bigram"),
             condition("compared with the 130 \"boxed\" cells to 2 dp", "round(x, 2) == boxed")]
@@ -873,7 +873,7 @@ class RowConditionTests(unittest.TestCase):
             {"target_id": "T01", "comparison_method": self.METHOD}]}}))
         write(self.dir / "comparisons" / "t02.csv", "a,b\n1,2\n")
         write(self.dir / "run.R", "source('S2.R')\n")
-        write(self.dir / "compare.R", "d <- read.csv(\"t.csv\")\nkeep <- d[d$freq > 2,\n          ]\n"
+        write(self.dir / "compare.R", "d <- read.csv(\"t.csv\")\nkeep <- d[d$freq > 2,\n     ]\n"
               "ok <- round(x, 2) == boxed\nmsg <- \"the \u2018boxed\u2019 cells\"\n")
 
     def issues(self, conditions, as_planned: str = "yes", version: str = "v1.5", **fields) -> dict:
@@ -944,7 +944,8 @@ class RowConditionTests(unittest.TestCase):
         self.assertIn("passes over 3 number(s)", message)
 
     def test_a_quotation_may_be_written_as_reviewers_write(self):
-        spans = lambda quote: lane.quoted_spans(quote, lane.in_plain_signs(self.METHOD))  # noqa: E731
+        method = lane.in_plain_signs(self.METHOD)
+        spans = lambda quote: lane.quoted_spans(quote, method)  # noqa: E731
         for quote in ("each  frequency >\n2 bigram", "the 130 \\\"boxed\\\" cells",
                       "the 130 “boxed” cells", "Run the authors’ code", "both motifs ... 130",
                       "A read-only lookup … each frequency > 2"):
@@ -1002,13 +1003,14 @@ class RowConditionTests(unittest.TestCase):
         self.assertGreater(found, 80)
 
     def test_both_definitions_say_it_in_the_approved_words(self):
-        approved = ("For every target, before you judge its row, list each condition in the plan's "
-                    "`comparison_method`: every threshold, subset, filter, named input, and rule of "
-                    "comparison. Quote it in the plan's own words. Beside it, quote the line of the "
-                    "comparison script that carries it out, or write `none`. A condition with "
-                    "`none`, or whose line does something wider, narrower, or different, is a "
-                    "departure: `as_planned` is `no`, with the aspect `method` or `inputs`, "
-                    "whatever the result, and whether or not anyone declared it.")
+        approved = (
+            "For every target, before you judge its row, list each condition in the "
+            "plan's `comparison_method`: every threshold, subset, filter, named input, "
+            "and rule of comparison. Quote it in the plan's own words. Beside it, quote "
+            "the line of the comparison script that carries it out, or write `none`. A "
+            "condition with `none`, or whose line does something wider, narrower, or "
+            "different, is a departure: `as_planned` is `no`, with the aspect `method` or "
+            "`inputs`, whatever the result, and whether or not anyone declared it.")
         for name in ("adversarial-reviewer", "adversarial-reviewer-boxed"):
             text = (REPO_ROOT / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8")
             self.assertIn(approved, " ".join(text.split()), name)
