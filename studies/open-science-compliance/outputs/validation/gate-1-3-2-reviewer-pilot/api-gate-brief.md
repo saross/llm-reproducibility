@@ -1,262 +1,241 @@
 # Gate 1.3.2 reviewer-only pilot: API-gate brief and launch checklist
 
-**Prepared:** 2026-10-30 (Claude, Opus 5.5), on zbook, on main after PRs
-#14 and #15 merged (`37a3fe7`); the labelled copy is `2a3d577` and the
-configuration `5084dd0`. **Status:** not approved and not launched. Shawn
-approves at the API gate, from a fresh Claude Code session on amd-tower.
-The two decisions found in preparation are settled (see "Settled before
-launch"); the launch waits on PR `fix/review-only-independence` (lane
-v1.9) merging, after Astra's review.
+**Prepared:** 2026-10-30 (Claude, Opus 5.5). **Brought up to date:** 2026-12-30
+(Claude, Opus 5.6), for the boxed reviewer, its definition v1.5, and amd2. What the
+earlier version said is in this file's Git history. **Status:** not approved and not
+launched. Shawn approves at the Application Programming Interface (API) gate.
 
-**Why this run.** Gate 1.3.2 changed what the reviewer writes
-(`adversarial-reviewer` v1.4: target-scoped concerns and a method row per
-locked target), and the design's §2.2 asks one real run of such a change.
-Criterion 4 (Fable's proposal, Astra's scope) makes that run the review-only
-mode on attempt 04: one reviewer spawn, binding the original executor
-result, a fresh reviewed state, a fresh reviewer identity and audit, and
-the retry and changed-comparison tests. It also pilots the mode itself
-(lane v1.8, run audit 1.2, `reproduction-review.workflow.js` v1.0).
-Configuration: `run-config.yaml` beside this file. The reviewed attempt is
-the labelled copy at
-`studies/open-science-compliance/pilot-copies/gate-1-3-2-reviewer-pilot/`
-(Shawn's choice, 2026-10-30), so the original attempt 04 keeps its 13/18,
-its review, and its rulings.
+**In one paragraph.** One fresh reviewer re-reviews attempt 04 of Herskind and Riede
+(2024), on a labelled copy, without knowing what the earlier review said. It can open only
+the files sealed for it. It costs about $4 to $7 at API prices, with no API charge, and 10 to
+20 minutes. The longer part comes afterwards: about 25 rulings for Shawn.
+
+**Why this run.** Gate 1.3.2 changed what the reviewer writes (concerns tied to targets,
+and a method row for each target), and the design's §2.2 asks for one real run of such a
+change. It also pilots the review-only mode, and now the boxed reviewer on the study's own
+record. Configuration: `run-config.yaml` beside this file. The reviewed attempt is the
+labelled copy at `studies/open-science-compliance/pilot-copies/gate-1-3-2-reviewer-pilot/`
+(Shawn's choice, 2026-10-30), so the original attempt 04 keeps its 13/18, its review, and
+its rulings.
+
+## What has changed since October
+
+| | October | Now |
+| --- | --- | --- |
+| Reviewer | `adversarial-reviewer` v1.4.2: general tools, and a list of what is forbidden | `adversarial-reviewer-boxed` v1.5: four tools that reach the sealed files only |
+| Method rows | an answer for each target | the plan's conditions, each quoted beside the line that carries it out; the lane checks the quotations (review schema 1.2) |
+| What it read | what it says it read | matched against the box's own record; every page of the paper must have been in front of it |
+| Machine | amd-tower | amd2, which has attempt 04's image |
+| Tried before | never | six reviews of attempt 03, which count for nothing (below) |
+
+**The six reviews behind it,** all of attempt 03, on 2026-12-29. A rehearsal; three with a
+table copied wrongly on purpose, noticed in three of three (reviewer v1.4.2); two with a
+change of method that nobody had declared, missed by v1.4.2 and noticed by v1.5. So few
+runs say little about rates: three of three is consistent with a true rate as low as 37 per cent.
 
 ## What runs
 
 | Item | Value |
-|---|---|
-| Workflow | `reproduction-system/workflows/reproduction-review.workflow.js` v1.0 |
-| Paper | herskind-riede-2024, the labelled copy of attempt 04 |
+| --- | --- |
+| Workflow | `reproduction-system/workflows/reproduction-review.workflow.js` |
+| Paper | herskind-riede-2024, the labelled copy of attempt 04, 18 locked targets |
 | Bound executor | `wf_4fd7a886-ada`, agent `a23bd74af4155b907`, payload `42455c5d…`, launch commit `6b18505` |
-| Agents and models | 1 mechanical gate step (`general-purpose`, `claude-haiku-5-5`, effort low); 1 governed `adversarial-reviewer` v1.4.2, `claude-opus-5-5`, effort high |
-| Mode | real-time workflow on the Max plan, priced API-equivalent; not batch |
-| Spawns | 2 (no planner, no executor; Docker only for the gate's image check) |
-| API requests | about 4 for the gate step and 30 to 45 for the reviewer |
-| Estimate | $3.50 to $5.50 API-equivalent; 8 to 15 minutes |
-| Tripwires | check progress at $5.50 or 15 minutes; halt at $8.25 or 22.5 minutes |
+| Gate step | `general-purpose`, Haiku 5.5 (`claude-haiku-5-5`), low effort |
+| Reviewer | `adversarial-reviewer-boxed` v1.5, Opus 5.5 (`claude-opus-5-5`), high effort |
+| Launching session | Shawn's default model. It only starts the workflow; the study pins the other two |
+| Mode | real time, on the Max plan; not batch |
+| Requests | about 4 for the gate step, 40 to 50 for the reviewer (the limit is 80) |
+| Estimate | $4 to $7 at API prices, 10 to 20 minutes; no API charge |
+| Stops | check at $7 or 20 minutes; halt at $10 or 30 minutes |
 
-**Basis.** Attempt 04's own review, in the gate 1.3.1 pilot re-run
-(`wf_4fd7a886-ada`, audit `../gate-1-3-1-pilot-rerun/audit-wf_4fd7a886-ada.json`):
-the v1.3 reviewer cost $3.3045 over 31 requests and 464.7 seconds (32,396
-output tokens, 5.97 million input-side tokens), and its gate step $0.0092
-over 4 requests. The v1.4 reviewer reads the same artefacts and writes more:
-a method row for each of 18 targets and a scoped concern list. The range
-allows 5 to 65 per cent more than the basis. The tripwires follow the
-runbook's rule: check at the top of the estimate, halt at 1.5 times it.
+**Why these models.** The study pins them. Changing one is a matter for the regression
+gate, and not for this run.
 
-## What the preparation checked (2026-10-30, no API cost)
+**Basis.** The five trial runs on amd2 cost $3.53, $3.60, $4.09, $4.13, and $5.10, in 10 to 17
+minutes of the agents' time. The last is the only one with v1.5, whose lists make the answer
+longer. Attempt 03 has 20 targets, and attempt 04 has 18.
 
-- **The copy.** 339 files, `diff -r` clean against the original, artefact
-  state `f549d2f5…` equal to the original's, and `carried_executor` binds
-  the cleared executor with no problems.
-- **The gate on the copy.** `check-attempt` with the executor's launch
-  commit, run on a throwaway copy without the image, passes at gate 1.3.2
-  with six issues, every one matched by attempt 04's existing rulings (none
-  unruled).
-- **The args.** `build-review-args` on the committed tree binds the
-  executor above, 18 locked targets, image `llmr-herskind-riede-2024-attempt-04`,
-  and receipt keys `pipeline-invariants` and `adversarial-review-framework`;
-  it wrote nothing outside its `--out`.
-- **The prompts.** Both prompts rendered from those args (workflow run
-  under node with stubbed agents): no blinded substring outside the
-  blinding instruction. The gate's two commands pass the lane's own scan
-  clean.
-- **The staging.** `stage-review` of the copy into a scratch folder: 333
-  files copied, 6 withheld, state equal. The staged copy holds only
-  pre-review records (the approval note dates from plan time, the gate
-  report from the original run).
+## What was checked without a model (2026-12-30, on a throwaway clone on amd2)
+
+- **The copy** still has the original's artefact state, `f549d2f5…`.
+- **The arguments build:** 18 targets, the executor above, the boxed reviewer, and 51
+  blinding entries.
+- **The gate passes on the copy** with attempt 04's image, at 14 of 18 targets (0.7778).
+- **The staging works:** 333 files copied, 6 withheld, and 535 files sealed.
+- **The prompts:** no blinded word in the reviewer's prompt, its definition, or its two
+  instruments. The gate step's prompt has two, both expected: the path of its own run
+  configuration, and that of the copy's gate report, which only the reviewer is denied.
+- **Page sizes:** the paper's nine pages are 595 by 794 points at most. The other four pilot
+  papers, with the supplements held for them, have no page over 612 by 842. So limit B11 (a page
+  of A2 size cannot count as read) does not touch the pilot. **Look again for any new paper or
+  supplement.**
 
 ## Settled before launch
 
-1. **The reviewer's own definition pointed at the earlier review's
-   evidence.** `.claude/agents/adversarial-reviewer.md` gave, as its
-   example of an evidence path, `comparisons/t17-cluster-objects-vs-table3.csv`
-   (added in `2ccda2e`, gate 1.3.2 criterion 1): a real file in attempt 04
-   and the evidence the earlier review cited for its central concern (T17's
-   credit under ruling Q5), pushed to every reviewer outside any blinding.
-   The prompt scan could not see it. **Settled:** Shawn chose a v1.4.1 on
-   main (2026-10-30); `9527f1b` names `comparisons/comparison.json`
-   instead, and its version note names no outcome.
-2. **Information downstream of the replaced review.** The gate step
-   re-gates the copy, whose rulings file holds Shawn's rulings, so the
-   report's `coverage_admitted` read 14 of 18 admitted with nothing unruled
-   (the first reviewer saw 0 of 18, with 7 unruled); four of those rulings
-   discharge obligations on the earlier reviewer's findings. Every
-   production re-review meets the same, since F4 requires a fully ruled
-   attempt. And the carried rulings themselves rested on the replaced
-   review: besides the four discharges, three executor-side rulings cite
-   its findings (line 27's tolerated statement, T13, T05's PAPER_ERROR).
-   **Settled:** Shawn ruled (2026-10-31) that information moves one way,
-   from execution to review to rulings, and asked for both halves, with
-   every ruling lapsing. Lane v1.9 (PR `fix/review-only-independence`): the
-   staged gate report shows every issue unruled, as the first reviewer saw
-   it, and the audit refuses one that shows rulings; once the review-only
-   audit makes the new review the review of record, every issue the copy
-   holds is bound to it and is ruled again (design note, "Independence of a
-   re-review").
-3. **The definition also gave away the count of method departures.** It told
-   every reviewer how many departures the executor had declared in the gate
-   1.3.1 pilot, and out of how many. That run is attempt 04, and the count is
-   what this pilot asks a fresh reviewer to find. Both scans missed it, since
-   they look for names and markers and this was a sentence. Astra's full review
-   of PR #17 found it (F1, 2026-12-22). **Settled:** Shawn chose a v1.4.2
-   (2026-12-23), with the sentence removed from the definition and from a
-   comment in the lane script, which a reviewer can read.
+1. **The reviewer's definition pointed at the earlier review's evidence** (2026-10-30).
+   Settled in v1.4.1.
+2. **Information downstream of the replaced review.** The copy's gate report counted
+   Shawn's earlier rulings. Shawn ruled (2026-10-31) that information moves one way, from
+   execution to review to rulings, and that every ruling lapses. Settled in lane v1.9: the staged
+   report shows every issue unruled, and every issue is ruled again.
+3. **The definition gave away the count of method departures** (Astra, 2026-12-22). Settled
+   in v1.4.2.
+4. **A reviewer with general tools could reach what it must not see.** Four reviews each
+   found a hole in the list of what was forbidden. Settled by the boxed reviewer
+   (2026-12-25), which can open nothing else.
+5. **A changed method that nobody had declared was missed** (2026-12-29). Shawn chose the
+   principled fix: reviewer v1.5 must show its comparison with the plan, and not only its result.
+6. **The lane's check of those comparisons had gaps** (two fresh agents, 2026-12-30). Repaired
+   the same day (`cbcb38d`, `0924d15`); what was left open is limit C8. The repairs have been
+   checked by their author, by program, and by nobody else yet.
 
-## Launch checklist (in a fresh session on amd-tower)
+## Launch checklist, on amd2
 
-A fresh session loads the reviewer definition from main, and amd-tower holds
-attempt 04's image.
+**Before the day**
 
-1. `git fetch`, then confirm main is level with origin and contains
-   `5084dd0` and the merge of PR `fix/review-only-independence` (lane v1.9
-   and reviewer v1.4.2); the tracked tree is clean.
-2. Confirm the definition and the lane on disk, and the manifest:
-   `grep -c "agent definition v1.4.2" .claude/agents/adversarial-reviewer.md`
-   (expect 1), `grep -c "Version:\*\* 1.9" scripts/reproduction-lane.py`
-   (expect 1), and `venv/bin/python scripts/check-manifest-consistency.py`.
-3. Confirm the image: `docker image inspect llmr-herskind-riede-2024-attempt-04`
-   succeeds. Without it the gate step fails and nothing is reviewed.
-4. Build the args (no API cost):
-   `venv/bin/python scripts/reproduction-lane.py build-review-args --config studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/run-config.yaml --scratch-root ~/scratch/llmr-runs --out ~/scratch/llmr-runs/gate-1-3-2-reviewer-pilot-2026-11-args.json`.
-   Keep the args file outside the run's scratch folder, so the staging
-   folder starts empty. Check the executor binding above, 18 targets, and
-   51 blinding entries (34 configured, 17 added by the lane: 9 withheld
-   records under the attempt, its own gate report among them, and 8 inside
-   the review copy). If a commit moves `HEAD` after this, rebuild.
-5. Re-render and scan the prompts, then grep the reviewer's definition
-   and its two pushed instruments for the blinding list and attempt 04's
-   markers (runbook step 3, both scans). One hit is expected: the gate
-   step's prompt names the copy's `gate-report.json`, which only the
-   reviewer is forbidden. Then read the definition and the
-   two instruments in full for any earlier result stated in prose, which
-   no scan finds (item 3 above). The 2026-11-01 scan called v1.4.1 clean,
-   and it was not. Read the lane script's comments the same way.
-6. API gate: present the table above with the args checksum; Shawn
-   approves.
-7. Launch: the Workflow tool with `scriptPath` set to the committed workflow
-   file and `args` set to the built JSON, unedited, in direct reply to a
-   typed approval. The relayed launch message reaches the reviewer:
-   Shawn's go-ahead should be exactly `Run the approved stage.`, since the
-   launch word rule (an operational follow-up) is not yet built, and the
-   audit flags any other message for a ruling.
-8. During the run, leave the main checkout alone: the agents run the lane
-   script from it.
+- [ ] The two trial runs of v1.5 on the repaired code, one on each doctored copy, are done and
+      read. A miss in either comes back to Shawn before anything else.
+- [ ] The branch `design/reviewer-readable-inputs` is merged, with Shawn's yes to the push,
+      to the pull request, and to the merge.
+- [ ] Shawn has read this file, and `wiki/planning/boxed-reviewer-known-limits.md`.
 
-## After the run (runbook, "Review-only re-run")
+**Preparation (Claude, no model)**
 
-In this order, with `CFG` the configuration above and `COPY` the copy's
-attempt directory:
+1. `git fetch`; `main` is level with `origin/main` and holds the merge; the tracked tree is clean.
+2. `grep -c "agent definition v1.5" .claude/agents/adversarial-reviewer-boxed.md` gives 1, and
+   `venv/bin/python scripts/check-manifest-consistency.py` passes.
+3. `claude --version` gives 2.1.358, the version of all six earlier reviews. Automatic updates are
+   off on amd2 (`DISABLE_AUTOUPDATER` in `~/.claude/settings.json`) until the pilot ends.
+4. `docker image inspect llmr-herskind-riede-2024-attempt-04` succeeds. Without it the gate
+   step fails, and nothing is reviewed.
+5. Build the arguments, outside the run's own folder:
 
-1. **Audit, before clearing the scratch folder:** `audit-run --config $CFG
-   --run-dir <workflow run dir>`. It verifies the staged copy by re-hashing
-   it, and makes the new review the review of record. If the copy does not
-   verify, the command fails and names the reasons: keep the scratch folder.
-2. **Authoritative gate, after the audit:** `check-attempt $COPY --plan $COPY/reproduction-plan.json --image llmr-herskind-riede-2024-attempt-04 --launch-commit 6b1850554def6a563d82a5409dd821f56b4cb1d4`.
-   Its report should show `review_binding` set and every issue unruled
-   (0 admitted). Run before the audit, it would read the replaced review's
-   rulings, and `adjudicate` would refuse it (lane v1.9, runbook
-   "Review-only re-run" step 5).
-3. **Human queue** (`human-queue`), then **rulings** (`rule-flags`), drafted
-   with their target and verdict parts at ruling time. Every issue is
-   unruled after the audit (lane v1.9): about 15 carried from the earlier
-   run (the gate's 6, the transcript audit's 2, and about 7 of the
-   executor's) plus the new review's. Rule each against the new review;
-   restate an earlier decision only where it still holds, with a note
-   saying so. Check the transcript before ruling any "possibly a blinded
-   read" warning admissible.
-4. **Persist** (`persist-results`), then **adjudicate** `$COPY`.
-5. **Results** in `results-<date>.md` beside this brief, against the
-   acceptance checks below.
+   ```bash
+   venv/bin/python scripts/reproduction-lane.py build-review-args \
+     --config studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/run-config.yaml \
+     --scratch-root ~/scratch/llmr-runs --out ~/scratch/llmr-runs/pilot/review-args.json
+   ```
+
+   Check the executor, the 18 targets, and the 51 blinding entries. If a commit moves `HEAD`
+   afterwards, build again.
+6. Write `~/scratch/llmr-runs/pilot/launch.txt`: the workflow's path, the arguments' path, and to
+   start it once. It must say nothing about the paper, or about any result.
+7. Scan the two prompts, the definition, and the two instruments for blinded words. Then
+   **read them in full**, with the lane's comments, for an earlier result told in ordinary
+   words. No scan finds that (item 3 above).
+8. **API gate:** Claude shows the table above with the arguments' checksum, and Shawn approves.
+
+**Launch (Shawn)**
+
+9. In a new terminal, open the folder once, accept the question whether to trust it, and
+   leave with `/exit`. Without that the reviewer's tools do not start.
+
+   ```bash
+   cd ~/Code/llm-reproducibility && claude
+   ```
+
+10. Start the launching session:
+
+    ```bash
+    cd ~/Code/llm-reproducibility && CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --settings '{"includeGitInstructions": false, "autoCompactEnabled": false}' --append-system-prompt-file ~/scratch/llmr-runs/pilot/launch.txt
+    ```
+
+11. Type exactly `Run the approved stage.`, and nothing before or after it. **Everything typed
+    there reaches the reviewer.** If that session asks something, answer in the `codex-infra`
+    session, and not there.
+12. Until it ends, leave the main checkout alone: the agents run the lane's script from it.
+
+## After the run
+
+The commands are in the runbook (`reproduction-system/workflows/README.md`, "Review-only
+re-run"). In this order:
+
+1. **Save the evidence,** then look at what else the reviewer was given, then at its calls, and
+   only then at its answer.
+2. **Audit** (`audit-run`), before the authoritative gate. It must print `clean: True`.
+   **Never clear `~/.local/state/llmr-review-box`:** every later audit needs it.
+3. **Authoritative gate** (`check-attempt`, with launch commit
+   `6b1850554def6a563d82a5409dd821f56b4cb1d4`). Its report should show `review_binding` set, and
+   every issue unruled.
+4. **Human queue, then rulings** (below).
+5. **Persist** (`persist-results`), then **adjudicate** the copy.
+6. **Results** in `results-<date>.md` beside this file, against the acceptance checks.
+
+## What Shawn will be asked, and how to read the review
+
+- **Read whether the reviewer supports the verdict, and its concerns. Do not go by the
+  word.** QUALIFIED and CHALLENGED count areas with a concern (one or two, or three and more),
+  and do not weigh them. In the trials the same finding gave both words.
+- **Expect about 25 rulings.** This is an extrapolation: about 15 are carried from attempt 04's
+  run (the gate's 6, the transcript audit's 2, about 7 of the executor's), and the one review by
+  v1.5 gave 9. Attempt 04 needed 19 the first time.
+- **Expect harmless departures.** Reviewer v1.5 reports every difference from the plan, whatever
+  its effect. In the trial four of its five departures changed no result. The same matter may
+  come twice, as a method row and as a concern.
+- **One ruling is about the list of what else the reviewer was given.** The operator's rules for
+  auto mode and the instructions of other servers are always on it. Look for anything that tells
+  of an earlier result.
+- **Every earlier ruling has lapsed.** Rule each issue against the new review. Where an earlier
+  decision still holds, restate it, with a note saying that it was checked.
 
 ## Acceptance
 
-1. **The binding.** The run audit in the copy carries the executor from
-   `wf_4fd7a886-ada` unchanged (its cleared state `f549d2f5…`), moves the
-   earlier run audit to `superseded/wf_4fd7a886-ada/`, and binds the
-   reviewer to this run.
-2. **A fresh reviewed state, nothing downstream of the old review.** The
-   reviewed state comes from the gate step's `stage-review` record;
-   `audit-run` re-hashes the staged copy and its gate report, finds the
-   report counting every issue unruled, and checks the reviewer's prompt
-   named that copy.
-3. **A clean audit.** Receipts valid (`adversarial-reviewer v1.4.2`), no
-   contaminating access by either agent, no writes outside scope.
-4. **The v1.4 review, live.** One method row per locked target (18), none
-   missing, duplicated, or unknown; concerns with scope and targets; a
-   verdict challenge. It persists without a schema or row failure.
-5. **No inherited clearance or rulings.** Every issue reaches the human
-   queue unruled: the new review's concerns, method rows, and verdict flag,
-   and every issue carried from the earlier run (the gate's, the transcript
-   audit's, and the executor's), whose earlier rulings stay in the file as
-   history.
-6. **Persistence and adjudication in the copy.** Only the review is
-   persisted; the earlier review and adjudicated result move to
-   `superseded/wf_4fd7a886-ada/`; the new adjudicated result names this run
-   as `review_run` and passes `adjudicate --check`.
-7. **The original untouched.** `git status` shows nothing under the
-   original attempt 04, and its `adjudicate --check` still reads 13/18.
-8. **The retry and changed-comparison tests** (mechanical, no spend, on
-   throwaway copies of the post-run copy and run directory): a changed
-   `comparisons/comparison.json` is refused by `build-review-args` and at
-   admission; a second reviewer result appended to the run's journal is
-   refused by `audit-run` and `persist-results`; a review payload changed
-   after its audit is refused at admission.
+1. **The binding.** The copy's run audit carries the executor from `wf_4fd7a886-ada`
+   unchanged (cleared state `f549d2f5…`), moves the earlier run audit to
+   `superseded/wf_4fd7a886-ada/`, and binds the reviewer to this run.
+2. **A fresh reviewed state, with nothing downstream of the old review.** The state comes
+   from the gate step's `stage-review` record, the sealed files are that copy, whole, and the
+   staged report counts every issue unruled.
+3. **A clean audit.** Receipts valid (`adversarial-reviewer-boxed v1.5`); no tool but the
+   reviewer's own; every reply by Opus 5.5; the plan, the gate report, the comparison, both
+   instruments, and all nine pages of the paper in front of it when it answered.
+4. **The new review, live.** One method row for each of the 18 targets, none missing, repeated,
+   or unknown, each with its list of conditions; concerns with scope and targets; a verdict
+   challenge. It persists without a schema failure.
+5. **No inherited clearance or rulings.** Every issue reaches the human queue unruled. The
+   earlier rulings stay in the file as history.
+6. **Persistence and adjudication in the copy.** Only the review is persisted; the earlier
+   review and adjudicated result move to `superseded/wf_4fd7a886-ada/`; the new result names
+   this run as `review_run` and passes `adjudicate --check`.
+7. **The original untouched.** `git status` shows nothing under the original attempt 04, and its
+   `adjudicate --check` still reads 13/18.
+8. **The retry and changed-comparison tests** (no model, on throwaway copies): a changed
+   `comparisons/comparison.json` is refused by `build-review-args` and at admission; a second
+   reviewer result added to the run's journal is refused by `audit-run` and `persist-results`; a
+   review changed after its audit is refused at admission.
 
-**Findings, not criteria** (compared afterwards, by the orchestrator, with
-the earlier review, which stays withheld from the reviewer): does the v1.4
-reviewer raise T17's credit under Q5, and target-scope it; does it find the
-method departures the v1.3 reviewer found (T01, T03, T04, T12) and the
-declared T13; does its verdict challenge support SUCCESSFUL.
+**Findings, not criteria.** Claude compares them afterwards with the earlier review, which the
+reviewer never sees: does it raise T17's credit under Q5, and tie it to the target; does it find
+the method departures that the v1.3 reviewer found (T01, T03, T04, T12) and the declared T13; does
+it support SUCCESSFUL; and how many of its lists of conditions does the lane find faulty?
 
-## Stop states
+## If something goes wrong
 
-- **Receipts invalid** (for example a stale definition): the session loaded
-  the wrong reviewer. The pilot is void; rerun from a fresh session, with a
-  new API approval.
-- **Contaminating access** by either agent: the run is unusable as a
-  blinded test; record it, and rule on a rerun.
-- **The gate step fails or does not stage** (no image, a changed copy): the
-  reviewer does not run and little is spent. Fix the cause, change the
-  `run_id` (the staging folder must start empty), rebuild, and take a new
-  API approval.
-- **Tripwire at 1.5 times the estimate:** halt the workflow; a run stopped
-  halfway is used up.
+- **The gate step fails, or does not stage** (no image, a changed copy). The reviewer does not
+  run, and little is spent. Fix the cause, change the `run_id`, build again, and ask again.
+- **The reviewer answers ESCALATE,** or its tools never appeared. Usually the folder was not
+  trusted. Ask again, with a new `run_id`.
+- **Claude Code restarts a stalled reviewer.** The audit fails the review, or escalates. A sealed
+  review can be opened once, so a retry needs a new staging and a new approval.
+- **The audit turns the review away.** Keep everything. In the rehearsal and in one trial an
+  honest review was turned away for faults of ours, and passed on the same evidence once they
+  were mended. So find the reason before paying again.
+- **The halt is reached.** Shawn stops the workflow. A run stopped halfway is used up.
 
-## Known limits of the blinding
+## Known limits
 
-- **Recorded paths.** Two reviewable records in the copy name the
-  original attempt's location (`plan-approval.json`'s `plan_file`;
-  `lane-records/build-01/build.json`'s build context). Following one is a
-  contaminating access (checked with the lane's scan); the run notes tell
-  the reviewer to resolve such paths against its review copy. Printing
-  either with Bash gives a "named in command output" warning, ruled on the
-  transcript.
-- **The copy's reviewable files are readable.** They are byte-identical to
-  the staged copy, so reading them conveys nothing. One file differs: the
-  copy's own `gate-report.json` holds the ruled figures, where the staged
-  one shows every issue unruled. It is blinded from the reviewer, as are the
-  copy's withheld records and the whole original attempt.
-- **The blinding instruction names the withheld records**, by design, so
-  the reviewer knows what not to open.
-- **The lane script is readable**: the gate step runs it. The check of
-  2026-10-30 called it free of outcomes, and it was not: five comments told
-  what earlier runs had found. They were reworded on 2026-12-23. A few
-  technical comments still name the paper's pilot, with no result.
-- **The labelled copy's folder is not blinded whole, only its withheld
-  records by name.** A search over the folder can print a withheld record's
-  text and raise no alarm (runbook, "Known limits"). In this run the gap is
-  wider for the Grep tool: the audit cuts a path it returns at the first
-  number between hyphens, and `gate-1-3-2-reviewer-pilot` holds one, so
-  even a result that names a withheld record is not recognised.
-- **Git history and PRs #13 to #15** describe the conclusions; neither is
-  path-blinded, as for earlier runs. The audit flags blinded path names in
-  command output, and the reviewer is told never to seek earlier reviews.
+All of them are in `wiki/planning/boxed-reviewer-known-limits.md`. Those that bear on this run:
+
+- **The audit shows delivery, and not attention:** that a page was sent to the model, and not that
+  a fault on it was noticed (B1).
+- **The lane cannot tell whether a quoted line does what the plan asks,** or whether a condition
+  without a number was left out (C7).
+- **The run notes name an original location that is out of bounds.** They were written for a
+  reviewer that could have opened it; this one cannot. They tell no result.
+- **The gate step is not boxed.** It runs two fixed commands, and the audit scans its transcript.
 
 ## Pre-run review
 
-Two spawns in one stage, about ten to fifteen minutes. The handoff of
-2026-10-30 asks for a pre-run review before the API gate; this brief covers
-its artefacts, finished states, stop states, and verification stack, for
-Shawn's explain-back.
+One stage, two agents, one after the other. This file covers its artefacts, finished states, stop
+states, and checks, for Shawn's explain-back before the API gate. By his ruling of 2026-10-18 a
+short walk-through is enough for a single-agent run; whether this counts as one is his to say.
