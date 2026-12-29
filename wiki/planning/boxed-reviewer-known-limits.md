@@ -65,7 +65,9 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
 - **C6. CHALLENGED and QUALIFIED count areas, and do not weigh them:** one or two areas of concern give QUALIFIED, three or more CHALLENGED. In the trial the same finding gave both. Go by whether the reviewer supports the verdict, and by its
   concerns.
 - **C7. It missed a changed method that nobody had admitted.** In a second trial (29 December, one run) the comparison of one target covered 291 pairs where the plan has 32, and that alone made the result. The reviewer had read the plan and the
-  script in full, and wrote that the method followed the plan. It did report two harmless departures on other targets. Finding an undeclared departure is left to the reviewer alone (gate 1.3.2), so **settle this before the pilot.**
+  script in full, and wrote that the method followed the plan. It did report two harmless departures on other targets. Finding an undeclared departure is left to the reviewer alone (gate 1.3.2). **Since reviewer v1.5 (Shawn, 29 December)** each method
+  row must quote every condition of the plan's method beside the line that carries it out, and the lane checks the quotations, and that no number was passed over. Not yet tried with a model: the same copy comes first.
+  **What the lane still cannot tell:** whether a quoted line does what the condition asks, and whether a condition without a number was left out.
 - **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again. Five papers could mean about a
   hundred, by extrapolation.
 - **C3. The reviewer of an ordinary run (execute mode) is not boxed.** It has general tools and a list of what is forbidden. In December four reviews each found a hole in that list.

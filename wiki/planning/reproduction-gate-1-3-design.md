@@ -163,6 +163,16 @@ duty.
   `aspects` that departed (`method`, `inputs`, `tolerance`,
   `classification`), the `departure`, `outcome_affected` and
   `after_published_value` (`yes`, `no`, `unknown`), and `evidence`.
+- **Conditions** (review schema 1.2, reviewer v1.5; Shawn, 2026-12-29): each
+  row also lists every condition of the plan's `comparison_method`, quoted,
+  beside the line that carries it out, or none, and says whether the two are
+  the same. A reviewer that had read the plan and the script in full had
+  written that the method followed the plan, though a condition had been
+  dropped. The lane (`condition_defects`) checks that each quotation is in
+  its source, that no number of the plan's method was passed over, and that
+  the row's answer follows from its list. A `yes` whose list does not hold is
+  a malformed row; any other row's flag says what is wrong with its list.
+  Reviews by earlier definitions have no list, and are read as before.
 - **Flags** (`method_issues`), each on its target and fingerprinted with
   the row, its evidence, and the target's comparison record: a `no` is
   `method-deviation:reviewer:<target>`, its own id so the gate's
