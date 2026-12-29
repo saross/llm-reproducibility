@@ -934,6 +934,8 @@ class RowConditionTests(unittest.TestCase):
         for version in ("v1.4", "v1.5"):
             self.assertIn("evidence", self.issues(self.GOOD, version=version, evidence=[
                 {"path": "compare.R"}])["method-unassessed:T01"])
+        self.assertIn("breaks the row schema", self.issues(
+            [*self.GOOD, {**condition("frequency"), "file": 5}])["method-unassessed:T01"])
 
     def test_none_is_not_a_file_that_is_cited(self):
         gone = [condition("each frequency > 2 bigram", word, "no", file=word)
