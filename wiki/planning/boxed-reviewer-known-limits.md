@@ -61,7 +61,7 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
 ## C. Around it, and likelier to matter
 
 - **C1. How often the reviewer notices a fault is not known.** In a trial on 29 December one table of a paper had been copied wrongly, so that it agreed with the reproduction. Three reviews of three compared it with the page unasked, named all
-  eight wrong values, and did not support the verdict. The true rate could still be as low as 37%. Misread figures have not been tried.
+  eight wrong values, and did not support the verdict. The true rate could still be as low as 37%. Misread figures have not been tried. **That was reviewer v1.4.2; v1.5, which has more to do in each review, has not been tried on it.**
 - **C6. CHALLENGED and QUALIFIED count areas, and do not weigh them:** one or two areas of concern give QUALIFIED, three or more CHALLENGED. In the trial the same finding gave both. Go by whether the reviewer supports the verdict, and by its
   concerns.
 - **C7. It missed a changed method that nobody had admitted.** In a second trial (29 December, one run) the comparison of one target covered 291 pairs where the plan has 32, and that alone made the result. The reviewer had read the plan and the
