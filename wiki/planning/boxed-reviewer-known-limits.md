@@ -1,7 +1,7 @@
 # The boxed reviewer: known limits
 
 Every weakness that is known and left open, on 29 December 2026, for later follow-up. Claude (Opus 5.6) wrote it after GPT (Astra) had looked twice at the evidence check, and
-after a fresh Claude agent had asked whether the checks were still in proportion. Shawn asked for the list. The rule itself is `what-counts-as-read.md`; the design is
+after a fresh Claude agent had asked whether the checks were still in proportion. Shawn asked for the list. It was brought up to date after the rehearsal, the same day. The rule itself is `what-counts-as-read.md`; the design is
 `reviewer-readable-inputs-design.md`.
 
 **Where a finding goes.** A finding is fixed before the pilot only if it could happen without anybody altering a record, **and** would then let a bad review through without
@@ -31,15 +31,25 @@ unread. Now every PDF that the prompt named is required.
 **Reworded, and not a gap:** the rule asked where a result's own row stands. The code asks which reply made the call, and whether the result was in the request behind the answer, which
 is what matters. **Left as it is:** a message that cannot be identified raises a question, and what it held gives no credit.
 
+**Found by the rehearsal, and closed on 29 December.** Without the first two no honest review could have passed:
+
+- Claude Code converts any picture over about 500 kB. The server now keeps under that.
+- The gate step's agent had the shell print the exit status after the staging record, so the record was not found. `EXIT_CODE=0` may now follow it, and nothing else.
+- Each thing that the reviewer was given asked for its own ruling, seven in all. Now one ruling covers the list, and what came after the answer is left out.
+- **Every message typed in the launching session is passed on to every agent of a workflow,** boxed or not. The lane screened the last alone. Now it screens them all.
+
 ## B. In what the check can show at all
 
 - **B1. Delivery, and not attention.** It shows that a page was sent to the model, not that a fault on it was noticed.
 - **B2. It rests on Claude Code's record of its own requests, which is not documented.** If its form changes, honest reviews fail. The records are kept, so they can be audited again.
 - **B3. A missed page has no second try.** The receipt gate blocked 12 agents in October that had answered, and none replied again. The review is lost.
-- **B4. The journal and the accepted answer have been compared in 4 agents only.** They agreed.
+- **B4. The journal and the accepted answer have been compared in 5 agents only,** one of them a real review. They agreed.
 - **B5. A spreadsheet, or an R data file, cannot be shown to have been read.** The summary says so for a file of the paper, and nothing more.
 - **B6. Run notes, deposits, and rulings go into the prompt as free text.** A person reads them before launch. No program finds a result that is told in ordinary words.
-- **B7. A ruling may be needed in every review for something harmless,** such as the instructions of other servers. The rehearsal will show how many.
+- **B7. One ruling is needed in every review,** for the list of what else it was given: the instructions of other servers are always on it, and so are the operator's rules for auto mode, which name a
+  folder that the run blinds.
+- **B9. That a picture of 256 colours, under the limit, is passed on untouched is inferred** from the 62 of 75 real pictures under it that were. No model run has shown it for that kind.
+- **B10. Five of the 426 pages held here are drawn smaller** to fit, the smallest at 831 by 1,084 pixels. None is in a pilot paper. The reviewer can enlarge a part.
 - **B8. It runs only on Linux, with a user session, in a folder that has been trusted.**
 
 ## C. Around it, and likelier to matter
@@ -60,6 +70,9 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
 - The planner's definition tells of the earlier pilot. Reword it at its next version.
 - `invariants.md` ends with a remark that concerns one paper of the study, without naming it, so no search finds it.
 - `verdicts-and-precision.md` names the pilot's papers as examples. The boxed reviewer gets it without them; the planner and the executor do not yet.
+
+- The pilots' `exempt_regex` knows Claude Code's old name for the file in which it saves a long push. The new name has the event and another number in it, so an agent that is not boxed, and reads
+  that file as it is told to, would be called contaminated. Correct it in the run configuration before the next run of a planner or an executor.
 
 ## E. To do before the pull request
 

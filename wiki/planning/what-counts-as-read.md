@@ -90,8 +90,8 @@ Its kind is fixed when it is sealed. By name, a PDF or a picture. Otherwise **te
    and Claude Code's own refusals.
 2. A short list of kinds passes, and each is counted in the record: the date, the model, the environment, and so on. So does the start of the pushed
    instruments, if every line is a line of the sealed ones.
-3. **Everything else needs a ruling before the review can count.** The record gives its kind, size, place, and sha256. Its words stay out of the record,
-   which is public.
+3. **Everything else needs a ruling before the review can count:** one for all of it, with a list. The record gives the kind, size, place, and sha256 of each. The words
+   stay out of the record, which is public. What came after the answer told the reviewer nothing before it, and is only counted.
 4. All of it, as the transcript's ordinary rows have it (limit A5), is searched for the run's blinded words and the other papers' names, what passes included. A hit needs a ruling. No hit proves nothing.
 5. A tool other than the four and the answer, used at all or offered in any request, fails the review. `advisor` may be offered, and not used.
 6. Every reply comes from the pinned model, by the transcript's own field. A row that Claude Code wrote itself is not a reply.
@@ -123,12 +123,14 @@ Each strict part was tried on real transcripts first, on 28 December 2026: 6,039
 | All earlier results were in the request behind the accepted answer, as stored | 87 of the 87 that have a record of requests | 2.2 |
 | Requests that no reply names (cancelled, or tried again) | 13 of 18,557 | 2.2 |
 | Exactly one accepted answer, with one result | 509 of 509 | 1.1 |
-| The journal and the accepted answer are the same | 4 of 4 | 1.2 |
+| The journal and the accepted answer are the same | 5 of 5, a real review among them | 1.2 |
 | The pushed instruments arrived only as a preview of about 2 kB | 4 of 4 reviewers | 6.1 |
 | Blinded words in the kinds that pass, and in Git's status or `CLAUDE.md` | 0 of 4, and 4 of 4 | 7.2 to 7.4 |
 | Replies after the receipt gate blocked an agent that had answered | 0 of 12 | 9.3 |
 
-Four of four is few. The rehearsal has to show the journal's agreement on a real review.
+**The rehearsal** (29 December 2026, one real review of an attempt that counts for nothing) held to every part of the rule but one. Claude Code had sent on five of nine pages as JPEGs of its own
+making, since each was over about 500 kB, so that they no longer matched the record. The server now keeps each picture under 480,000 bytes. In 75 real pictures none changed up to
+491,813 bytes. As drawn before, 101 of the 426 pages of the papers held here were over the limit.
 
 **One reader.** Claude Code's documentation says that a server started by an agent's definition is disconnected "when the last agent using them
 finishes". Two reviewers that run at once therefore share one server, and one server never showed one reader. Rule 3.2 does.

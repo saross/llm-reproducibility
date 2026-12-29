@@ -229,6 +229,14 @@ follow the main runbook, with these differences:
    without that, the reviewer is offered a second model to consult, is
    given Git's status with the latest commit titles, and may have a long
    conversation shortened, so that what it read is no longer in front of it.
+   **Everything typed in that session reaches the reviewer,** and the gate
+   step, not only the message that starts the workflow (Claude Code 2.1.358,
+   the rehearsal of 2026-12-29). So start it fresh, and type nothing but
+   `Run the approved stage.` What the session has to know (the workflow's path,
+   the arguments' file, and to start it once) goes on the command line, with
+   `--append-system-prompt`, which should not be passed on (not yet tried:
+   look at the first run's list). Anything else that was typed is a flag to
+   rule on.
    The prompt scan (step 3) has one expected hit: the gate step's
    prompt names the attempt's `gate-report.json`, which that step may read
    and the reviewer may not.
@@ -278,9 +286,9 @@ follow the main runbook, with these differences:
    the comparison, its two instruments, and every page of the paper. And it
    fails one that cites a file it was not given, or one that has changed
    since. **Whatever else the reviewer was given** (instruction files, Git's
-   status, a message on the way), and a page drawn with errors, becomes a
-   `boxed-reading` flag to rule on; the words themselves stay in the
-   transcript. The summary also says what needs no ruling, such as a
+   status, what the operator typed, the instructions of other servers) is one
+   `boxed-reading` flag to rule on, with a list of what to look at; a page
+   drawn with errors is another. The words themselves stay in the transcript. The summary also says what needs no ruling, such as a
    supplement that was not read. Claude Code restarts an agent whose output
    stalls, from the same prompt; a review restarted that way fails the
    audit, or escalates, and has to be staged and launched again. When any
