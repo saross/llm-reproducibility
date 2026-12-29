@@ -1003,13 +1003,52 @@ def test_a_turned_page_is_shown_whole(place: Path, degrees: int, foot: list) -> 
     assert colour == (255, 255, 0)
 
 
-def test_a_picture_that_is_cut_off_is_refused_and_not_counted(place: Path) -> None:
+def test_a_picture_that_is_cut_off_is_refused_and_not_counted(place: Path, monkeypatch) -> None:
     image = pytest.importorskip("PIL.Image")
-    image.frombytes("RGB", (1500, 1500), os.urandom(1500 * 1500 * 3)).save(place / "noise.png")
-    review = box.seal(place / "root", [("noise.png", place / "noise.png")], [])
+    image.new("RGB", (300, 300), "red").save(place / "red.png")
+    review = box.seal(place / "root", [("red.png", place / "red.png")], [])
     reviewer = Reviewer(place / "root", place / "store", review)
-    assert "no picture could be made" in reviewer.refused("look", path="noise.png")
+    reviewer.ok("look", path="red.png")
+    monkeypatch.setattr(box, "KEPT_OUTPUT", 200)
+    assert "no picture could be made" in reviewer.refused("look", path="red.png")
     assert reviewer.gave() == {}
+
+
+def test_no_picture_is_larger_than_claude_code_leaves_alone(place: Path) -> None:
+    """The rehearsal of 2026-12-29: five of nine pages were over the limit, so that Claude Code sent
+    on JPEGs of its own, and an honest review could not be matched to the record."""
+    from io import BytesIO
+
+    from PIL import Image, ImageChops, ImageStat
+
+    photo = Image.effect_noise((1125, 700), 2).convert("RGB")  # a page with a photograph on it
+    sheet = Image.new("RGB", (1125, 1500), "white")
+    sheet.paste(ImageChops.multiply(photo, Image.new("RGB", photo.size, (255, 240, 200))))
+    sheet.save(place / "page.png")
+    Image.frombytes("RGB", (1500, 1500), os.urandom(1500 * 1500 * 3)).save(place / "noise.png")
+    Image.new("RGB", (1125, 1500), "white").save(place / "plain.png")
+    names = ("page.png", "noise.png", "plain.png")
+    review = box.seal(place / "root", [(n, place / n) for n in names], [])
+    reviewer = Reviewer(place / "root", place / "store", review)
+    assert (place / "page.png").stat().st_size > box.MOST_BYTES
+    for name in names:
+        reply = reviewer.raw("look", path=name)
+        data = base64.b64decode(reply["content"][1]["data"])
+        shown = Image.open(BytesIO(data))
+        assert len(data) <= box.MOST_BYTES and shown.format == "PNG", name
+        assert f"{shown.width} by {shown.height} pixels" in reply["content"][0]["text"]
+        assert reviewer.whole(name) and reviewer.gave()["complaint"] == ""
+        # Only what 256 colours cannot make small enough is drawn smaller.
+        assert (shown.size == (1125, 1500)) is (name != "noise.png") and shown.size != (1500, 1500)
+        if name == "page.png":
+            off = ImageChops.difference(shown.convert("RGB"), Image.open(place / name))
+            assert max(ImageStat.Stat(off).mean) < 2
+
+
+def test_a_picture_within_the_limit_is_not_touched(pictures: Reviewer, monkeypatch) -> None:
+    was = pictures.raw("look", path="scan.pdf", page=2)["content"][1]["data"]
+    monkeypatch.setattr(box, "FIT", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())")
+    assert pictures.raw("look", path="scan.pdf", page=2)["content"][1]["data"] == was
 
 
 @pytest.mark.parametrize("crop", [[0, 0.5, 1, 0.5], [0, 0.6, 1, 0.5], [0, -0.1, 1, 1]])
@@ -1106,6 +1145,7 @@ def test_more_never_counts_as_reading(reviewer: Reviewer) -> None:
 def test_the_limits_are_the_agreed_ones() -> None:
     assert (box.SECONDS, box.MEMORY, box.TASKS) == (60, "2G", 128)
     assert (box.KEPT_OUTPUT, box.FILE_LIMIT) == (4_000_000, 64_000_000)
+    assert box.MOST_BYTES < 491_813  # the largest real picture seen to arrive untouched
 
 
 def test_a_successful_reads_hash_is_logged(reviewer: Reviewer) -> None:

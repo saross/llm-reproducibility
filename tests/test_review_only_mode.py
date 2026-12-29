@@ -1546,7 +1546,8 @@ class ReviewOnlyTests(unittest.TestCase):
                  {"type": "total_tokens_reminder", "text": "<total_tokens>5 tokens left"},
                  {"type": "hook_additional_context", "content": ["\n".join([
                      "<persisted-output>", "Output too large (21.7KB). Full output saved to: "
-                     "/home/x/.claude/projects/p/tool-results/hook-05c9-1-additionalContext.txt", "",
+                     "/home/x/.claude/projects/p/tool-results/hook-05c9-1-additionalContext.txt",
+                     "",
                      "Preview (first 2KB):", *(REPO_ROOT / lane.pushed_specs(
                          "adversarial-reviewer-boxed")[0]["path"]).read_text(
                              encoding="utf-8").split("\n")[:9], "...", "</persisted-output>"])]}]
@@ -1557,13 +1558,47 @@ class ReviewOnlyTests(unittest.TestCase):
                 "gitStatus": "docs(wiki/x): Marwick was QUALIFIED"}}))
         question, = audit["staging"]["boxed"]["questions"]
         self.assertIn("session_context", question)
-        self.assertTrue(question.endswith("IT MENTIONS wiki/, marwick-2025"), question)
+        self.assertTrue(question.endswith("WHICH MENTIONS wiki/, marwick-2025"), question)
         flags = [i for i in audit["issues"] if i["id"].startswith("boxed-reading:")]
         self.assertEqual((status, len(flags)), (0, 1))  # clean, and it waits for a ruling
         shown = (self.root / "audit-wf_status.md").read_text(encoding="utf-8")
-        self.assertIn("To rule on: the reviewer was given something else: session_context", shown)
+        self.assertIn("To rule on: the reviewer was given 1 other thing(s) before its answer",
+                      shown)
         self.assertIn("- To know: runtime/hook.R was not shown to be read in full", shown)
         self.assertNotIn("QUALIFIED", json.dumps(audit["staging"]) + shown)
+
+    def test_a_gate_step_that_has_its_exit_status_printed(self):
+        """The rehearsal of 2026-12-29: the agent added `echo` to the command,
+        so its output was more than the record, and no staging was found."""
+        staged = json.dumps(self.stage("wf_exit"), indent=2)
+        for n, (after, found) in enumerate((("\nEXIT_CODE=0", 1), ("\nEXIT_CODE=0\n", 1), ("", 1),
+                                            ("\nEXIT_CODE=1", 0), ("EXIT_CODE=0", 0),
+                                            ("\nEXIT_CODE=0\n{}", 0), ("\nand more", 0))):
+            with self.subTest(after=after):
+                run = self.root / "runs" / f"wf_exit-{n}"
+                self.gate_step(run, SLUG, staged + after)
+                self.assertEqual(len(lane.staging_records(run, self.config).get(SLUG, [])), found)
+
+    def test_all_that_the_operator_typed_is_screened(self):
+        """The same run: the frame held the last message alone, and the ones
+        before it came to every agent as attachments that nobody screened."""
+        def rows(*typed: str, framed: str = "Run the approved stage.") -> list[str]:
+            return [*(json.dumps({"type": "attachment", "attachment": {
+                        "type": "queued_command", "prompt": text}}) for text in typed),
+                    json.dumps({"message": {"role": "user", "content":
+                                            f"{lane.RELAY_FRAME} relayed:\n  {framed}"}}),
+                    json.dumps({"message": {"role": "assistant", "content": []}})]
+
+        self.assertEqual(lane.relayed_request(rows()), "Run the approved stage.")
+        self.assertEqual(lane.relayed_request(rows("Run the approved stage.")),
+                         "Run the approved stage.")
+        said = lane.relayed_request(rows("The last one was QUALIFIED.", "Run the approved stage."))
+        self.assertEqual(said, "Run the approved stage.\n\nThe last one was QUALIFIED.")
+        self.assertIsNone(lane.NEUTRAL_LAUNCH_RE.fullmatch(said))
+        late = [*rows(), *rows("And hurry.")[:1]]  # typed while the agent was at work
+        self.assertIn("And hurry.", lane.relayed_request(late))
+        self.assertIsNone(lane.relayed_request([json.dumps({"message": {
+            "role": "user", "content": "Paper: x"}})]))
 
     def test_the_command_seals_and_prints_the_identity(self):
         paper, printed = self.built_args()["papers"][0], io.StringIO()

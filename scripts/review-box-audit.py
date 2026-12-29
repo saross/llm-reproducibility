@@ -52,6 +52,7 @@ SAVED_RE = re.compile(
     r"\[Image: source: /[^\n\]]*/tool-results/mcp-review-box-blob-\d+-\w+\.png\]")
 #: What Claude Code is known to give an agent besides its prompt, that says nothing of a study
 #: (rule 7.2). None held a blinded word in October's four real reviewers.
+#: Empty, `session_context` is what is left when Git's status is switched off; it passes if empty.
 PASSES = frozenset({
     "environment", "model", "auto_mode", "auto_mode_rules", "date", "credential_org",
     "prompt_snapshot", "structured_output", "remote_session_change", "total_tokens_reminder"})
@@ -310,9 +311,13 @@ def others(rows: list[dict], uses: list[dict], stopped: list[dict],
         if isinstance(given, dict):
             kind, texts = str(given.get("type")), list(words(given.get("content")))
             passes = kind in PASSES or (kind == "hook_success" and not any(texts)) or (
-                kind == "hook_additional_context" and only_instruments(texts, instruments))
-            found.append({"kind": kind, "row": at, "passes": passes,
-                          "text": "\n".join(texts if kind == "hook_success" else words(given))})
+                kind == "session_context" and not given.get("context"))
+            text = "\n".join(texts if kind == "hook_success" else words(given))
+            if kind == "hook_additional_context" and only_instruments(texts, instruments):
+                passes = True  # and what Claude Code put round them names a file of its own
+                text = "\n".join(line for line in "\n".join(texts).split("\n")
+                                 if not AROUND_RE.fullmatch(line))
+            found.append({"kind": kind, "row": at, "passes": passes, "text": text})
         if content is None:
             continue
         if row["message"].get("role") == "assistant":
@@ -505,15 +510,23 @@ def match(root: Path, review: str, lines: list[str] | tuple[str, ...],
         data = source.read_bytes() if source.is_file() else b""
         if digest(data) == files[name]["sha256"]:
             instruments += data.decode("utf-8").split("\n")
+    # One question for all of it, so that a person looks once. What came after the answer, such as
+    # the receipt gate's own words, told the reviewer nothing before it.
+    end = starts[answer["reply"]] + 1 if answer else len(rows)
     given = others(rows, uses, stopped, instruments)
+    listed = []
     for item in given:
         hits = tells(item["text"]) if tells else []
-        if hits or not item["passes"]:
+        if item["row"] <= end and (hits or not item["passes"]):
             size = len(item["text"].encode("utf-8", "backslashreplace"))
-            questions.append(
-                f"the reviewer was given something else: {item['kind']}, {size} bytes at row "
-                f"{item['row']} of its transcript, sha256 {digest(item['text'])[:16]}"
-                + (f". IT MENTIONS {', '.join(hits)}" if hits else ""))
+            listed.append(((not hits, item["row"]), (
+                f"{item['kind']}, {size} bytes at row {item['row']}, "
+                f"sha256 {digest(item['text'])[:16]}"
+                + (f", WHICH MENTIONS {', '.join(hits)}" if hits else ""))))
+    if listed:
+        questions.append(f"the reviewer was given {len(listed)} other thing(s) before its answer; "
+                         f"look at each in its transcript: "
+                         + "; ".join(text for _, text in sorted(listed)))
     tools = offered(rows)
     if tools is None:
         problems.append("the transcript does not say which tools were offered")
@@ -532,7 +545,7 @@ def match(root: Path, review: str, lines: list[str] | tuple[str, ...],
     models = {row["message"].get("model") for row in rows if content_of(row) is not None
               and row["message"].get("role") == "assistant"} - {None, "<synthetic>"}
     return {"review": review, "problems": sorted(set(problems)),
-            "questions": sorted(set(questions), key=lambda q: ("IT MENTIONS" not in q, q)),
+            "questions": sorted(set(questions), key=lambda q: ("MENTIONS" not in q, q)),
             "read": [n for n in sorted(files) if read_in_full(n, files[n], gave)],
             "opened": sorted({f["file"] for f in gave}), "promised": promised,
             "tools_offered": tools, "models": sorted(models),

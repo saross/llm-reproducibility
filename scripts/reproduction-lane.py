@@ -1022,19 +1022,28 @@ def cmd_build_plan_args(args: argparse.Namespace) -> int:
 
 
 def relayed_request(lines: list[str]) -> str | None:
-    """The user request the harness relayed into a workflow spawn, verbatim
-    (its indentation removed), or None when the spawn carries none."""
+    """What the operator typed that the harness passed on to a workflow's
+    agent (indentation removed), or None when it passed on nothing.
+
+    The message that started the workflow comes first, in a frame of its own.
+    Since December 2026 whatever else was typed in that session comes too, as
+    ``queued_command`` attachments (the rehearsal of 2026-12-29): each that is
+    not the first again is added, so that none goes unscreened.
+    """
+    framed, typed, begun = None, [], False
     for line in lines:
         try:
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
+        given = entry.get("attachment")
+        if isinstance(given, dict) and given.get("type") == "queued_command":
+            typed.append(textwrap.dedent(str(given.get("prompt") or "")).strip())
         message = entry.get("message")
         if not isinstance(message, dict):
             continue
-        if message.get("role") == "assistant":
-            return None
-        if message.get("role") != "user":
+        begun = begun or message.get("role") == "assistant"
+        if begun or framed is not None or message.get("role") != "user":
             continue
         content = message.get("content")
         text = (content if isinstance(content, str) else
@@ -1042,8 +1051,9 @@ def relayed_request(lines: list[str]) -> str | None:
                         if isinstance(b, dict) and b.get("type") == "text"))
         if text.startswith(RELAY_FRAME):
             body = text.split("\n", 1)[1] if "\n" in text else ""
-            return textwrap.dedent(body).strip()
-    return None
+            framed = textwrap.dedent(body).strip()
+    said = ([framed] if framed is not None else []) + [t for t in typed if t != framed]
+    return "\n\n".join(said) if said else None
 
 
 def first_user_text(lines: list[str]) -> str:
@@ -8049,8 +8059,10 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
             if call["name"] != "Bash" or call["errored"] is not False or not re.search(
                     r"\bstage-review\b", str(call["input"].get("command") or "")):
                 continue
+            # The agent may have the shell add its exit status (the rehearsal of
+            # 2026-12-29). Only that may follow, and only success.
             try:
-                record = json.loads(call["output"])
+                record = json.loads(EXIT_ZERO_RE.sub("", call["output"]))
             except json.JSONDecodeError:
                 continue
             if paper and isinstance(record, dict) and all(record.get(k) for k in STAGING_KEYS):
@@ -8059,6 +8071,7 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
     return found
 
 
+EXIT_ZERO_RE = re.compile(r"(?<=\n)EXIT_CODE=0\s*\Z")
 STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
                 "gate_report_source_sha256", "staged_copy_sha256")
 

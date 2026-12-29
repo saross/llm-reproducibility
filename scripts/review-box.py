@@ -63,7 +63,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 #: Characters of text in one answer. Claude Code saves a longer result to a file unless the tool
 #: declares more; the tools below declare ``DECLARED``.
@@ -74,6 +74,10 @@ FILE_LIMIT = 64_000_000  # bytes that a command may write to any one file, its o
 SECONDS, MEMORY, TASKS = 60, "2G", 128
 LONG_SIDE, MOST_DPI = 1_500, 600  # pixels on a picture's longer side; dots per inch at most
 LEAST_DPI = 40  # a whole PDF page drawn smaller than this cannot be read, so it does not count
+#: Bytes of a picture, at most. Claude Code sends a larger one on as a JPEG of its own making, so
+#: that it can no longer be matched to what was given: in 75 real pictures none changed up to
+#: 491,813 bytes, and all did from 531,242 (the rehearsal of 2026-12-29).
+MOST_BYTES = 480_000
 PICTURES = {".png", ".jpg", ".jpeg"}
 #: Listed files under this name are also put where the box's own Python looks for added modules.
 LIBRARY = "library"
@@ -618,6 +622,8 @@ class Tools:
         else:
             command = [PYTHON, "-I", "-c", OPEN + DRAW, f"/review/{name}",
                        *(f"{v:.3f}" for v in box), f"{min(scale, 4):.6f}"]  # fmt: skip
+        pipe = f'set -o pipefail; fit=$1 most=$2; shift 2; "$@" | {PYTHON} -I -c "$fit" "$most"'
+        command = ["/usr/bin/bash", "-c", pipe, "fit", FIT, str(MOST_BYTES), *command]
         status, data, err = in_the_box(found.folder, command, merge=False)
         wrong = err.decode("utf-8", "replace").strip()[:300]
         if status != 0 or data[:8] != b"\x89PNG\r\n\x1a\n":  # None: it was cut off
@@ -681,6 +687,23 @@ x, y, w, h, scale = map(float, sys.argv[2:])
 part = i.crop((round(x), round(y), round(x + w), round(y + h)))
 size = max(1, round(part.width * scale)), max(1, round(part.height * scale))
 part.resize(size, Image.LANCZOS).save(sys.stdout.buffer, "PNG")
+"""
+#: Keeps a drawn picture under a number of bytes: by 256 colours, which is closer to the original
+#: than the JPEG that Claude Code would make of it, and only then by drawing it smaller.
+FIT = """
+import io, sys
+from PIL import Image
+data, most = sys.stdin.buffer.read(), int(sys.argv[1])
+if not data: sys.exit(1)
+if len(data) > most:
+    whole = Image.open(io.BytesIO(data)).convert("RGB")
+    size = whole.size
+    while len(data) > most:
+        out = io.BytesIO()
+        part = whole if size == whole.size else whole.resize(size, Image.LANCZOS)
+        part.quantize(256, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
+        data, size = out.getvalue(), tuple(max(1, round(side * 0.85)) for side in size)
+sys.stdout.buffer.write(data)
 """
 
 

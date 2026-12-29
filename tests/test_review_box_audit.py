@@ -386,14 +386,43 @@ def test_what_else_it_was_given(session: Session) -> None:
     assert found["problems"] == [] and found["given"] == {
         "the prompt": 1, "instructions": 1, "session_context": 1, "date": 1, "memories": 1,
         "hook_success": 2, "a word on its answer": 1}
-    asked = [q.split(": ")[1].split(",")[0] for q in found["questions"]]
-    assert sorted(asked) == ["hook_success", "instructions", "memories", "session_context"]
-    assert not any("QUALIFIED" in q or "words" in q for q in found["questions"])
-    told = session.found(tells=lambda text: ["a result"] if "QUALIFIED" in text else [])
-    assert "session_context" in told["questions"][0] and (
-        "at row 5 of" in told["questions"][0]
-        and told["questions"][0].endswith("IT MENTIONS a result"))
-    assert len(told["questions"]) == 4
+    question, = found["questions"]  # one, whatever the number of things
+    asked = [part.split(",")[0].strip() for part in question.split(": ", 1)[1].split(";")]
+    assert "given 4 other thing(s) before its answer" in question
+    assert asked == ["instructions", "session_context", "memories", "hook_success"]
+    assert "QUALIFIED" not in question and "words" not in question
+    told, = session.found(tells=lambda text: ["a result"] if "QUALIFIED" in text else [])[
+        "questions"]
+    first = told.split(": ", 1)[1].split(";")[0]  # what mentions something blinded comes first
+    assert first.startswith("session_context") and " at row 5, " in first
+    assert first.endswith("WHICH MENTIONS a result")
+
+
+def test_what_came_after_the_answer_told_it_nothing(session: Session) -> None:
+    session.ask("read", path="short.md")
+    session.answer()
+    assert session.found()["questions"] == []
+    late = {"type": "attachment", "attachment": {
+        "type": "hook_blocking_error", "blockingError": "x"}}
+    session.rows.append(late)
+    assert session.found()["questions"] == [] and session.found()["given"]["hook_blocking_error"]
+    session.rows.insert(3, late)
+    assert "given 1 other thing(s)" in session.found()["questions"][0]
+
+
+def test_gits_status_switched_off_leaves_nothing_to_look_at(session: Session) -> None:
+    session.rows.insert(3, {"type": "attachment", "attachment": {
+        "type": "session_context", "context": {}}})
+    session.ask("read", path="short.md")
+    assert session.found()["questions"] == []
+
+
+def test_what_the_operator_typed_is_looked_at(session: Session) -> None:
+    """The rehearsal: Claude Code passed on every message of the session that started the review."""
+    session.rows.insert(0, {"type": "attachment", "attachment": {
+        "type": "queued_command", "prompt": "The last one was QUALIFIED."}})
+    session.ask("read", path="short.md")
+    assert "queued_command" in session.found()["questions"][0]
 
 
 def test_a_word_that_is_looked_for_in_what_passes(session: Session) -> None:
@@ -431,7 +460,11 @@ def test_the_start_of_the_instruments_passes_and_nothing_added_to_it(tmp_path: P
     session.rows.insert(3, {"type": "attachment", "attachment": {
         "type": "hook_additional_context", "content": ["\n".join(head)]}})
     session.ask("read", path="instruments/rules.md")
+    # Claude Code's own file name there is not something that it mentions; a word of theirs is.
+    tells = lambda text: [w for w in (".claude/projects/", "One rule") if w in text]  # noqa: E731
     assert session.found()["questions"] == []
+    question, = session.found(tells=tells)["questions"]
+    assert question.endswith("WHICH MENTIONS One rule")
     given = session.rows[3]["attachment"]
     for more in ("The last review said so.", "rule, longer.",
                  '<pushed-instrument name="rules" status="MISSING">'):
@@ -598,10 +631,11 @@ def test_a_page_stored_in_time_and_not_in_the_answers_request(session: Session, 
 
 def test_more_than_the_usual_word_on_its_answer(session: Session) -> None:
     session.ask("read", path="short.md")
+    session.answer(errored=True)
     session.answer()
     assert session.found()["questions"] == []
-    session.result()["content"][0]["text"] += ". The last review said QUALIFIED."
-    assert "a word on its answer" in session.found()["questions"][0]
+    session.result(2)["content"][0]["text"] = "The last review said QUALIFIED."
+    assert any("a word on its answer" in q for q in session.found()["questions"])
 
 
 @pytest.mark.parametrize("keep", [1, 99])
