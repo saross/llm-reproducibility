@@ -1047,9 +1047,116 @@ def test_no_picture_is_larger_than_claude_code_leaves_alone(place: Path) -> None
         assert reviewer.whole(name) and reviewer.gave()["complaint"] == ""
         # Only what 256 colours cannot make small enough is drawn smaller.
         assert (shown.size == (1125, 1500)) is (name != "noise.png") and shown.size != (1500, 1500)
+        assert min(shown.size) >= 600, name  # and no smaller than it has to be
         if name == "page.png":
             off = ImageChops.difference(shown.convert("RGB"), Image.open(place / name))
             assert max(ImageStat.Stat(off).mean) < 2
+
+
+@pytest.mark.parametrize("crop", [None, [0, 0, 1, 0.5]])
+def test_a_pdf_page_and_a_part_of_one_are_kept_small_too(
+    place: Path, monkeypatch, crop: list | None
+) -> None:
+    """What failed in the rehearsal were pages of a PDF, and real reviewers ask for parts as well.
+    The test above has picture files alone."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    Image.effect_noise((1125, 1500), 90).convert("RGB").save(place / "sheet.pdf", resolution=108)
+    reviewer = one(place, "sheet.pdf", (place / "sheet.pdf").read_bytes())
+    part = {} if crop is None else {"crop": crop}
+    look = lambda: base64.b64decode(  # noqa: E731
+        reviewer.raw("look", path="sheet.pdf", **part)["content"][1]["data"])
+    kept, pass_on = box.FIT, "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
+    monkeypatch.setattr(box, "FIT", pass_on)
+    assert len(look()) > box.MOST_BYTES
+    monkeypatch.setattr(box, "FIT", kept)
+    assert len(data := look()) <= box.MOST_BYTES
+    assert Image.open(BytesIO(data)).format == "PNG" and reviewer.gave()["whole"] is (crop is None)
+
+
+def test_a_page_made_too_small_to_read_does_not_count(place: Path) -> None:
+    """Whether a page is large enough is judged on what is sent, not on what was first drawn."""
+    from PIL import Image
+
+    # 37.5 inches wide: 40 dots per inch as drawn, just enough, and fewer once it is made to fit.
+    noise = Image.effect_noise((1000, 1000), 90).convert("RGB")
+    noise.save(place / "a.pdf", resolution=1000 / 37.5)
+    reviewer = one(place, "poster.pdf", (place / "a.pdf").read_bytes())
+    assert "TOO SMALL TO READ" in reviewer.ok("look", path="poster.pdf")
+    assert reviewer.gave()["whole"] is True and reviewer.gave()["large_enough"] is False
+    Image.new("RGB", (1000, 1000), "white").save(place / "b.pdf", resolution=1000 / 37.5)
+    plain = box.seal(place / "root", [("plain.pdf", place / "b.pdf")], [])
+    reviewer = Reviewer(place / "root", place / "store", plain)
+    reviewer.ok("look", path="plain.pdf")
+    assert reviewer.gave()["large_enough"] is True
+
+
+def test_a_page_whose_drawing_fails_halfway_is_refused(place: Path, monkeypatch) -> None:
+    """The drawing program hands its picture to another. If it stops halfway, that has to be seen,
+    or a page that nobody saw would count as read."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    whole, start = BytesIO(), place / "pdftoppm"
+    Image.effect_noise((300, 300), 90).convert("RGB").save(whole, "PNG")
+    some = base64.b64encode(whole.getvalue()[:120]).decode()
+    start.write_text(f"#!/usr/bin/bash\nprintf %s {some} | base64 -d\nexit 1\n")
+    start.chmod(0o755)
+    Image.new("RGB", (300, 300), "red").save(place / "red.pdf")
+    reviewer = one(place, "red.pdf", (place / "red.pdf").read_bytes())
+    reviewer.ok("look", path="red.pdf")
+    assert reviewer.whole("red.pdf")
+    real = box.boxed
+
+    def stubbed(folder: Path, command: list[str], filter_at: int) -> list[str]:
+        """The box, with a drawing program that fails halfway."""
+        full = real(folder, command, filter_at)
+        spot = full.index("--remount-ro")
+        return [*full[:spot], "--ro-bind", str(start), "/usr/bin/pdftoppm", *full[spot:]]
+
+    monkeypatch.setattr(box, "boxed", stubbed)
+    assert "no picture could be made" in reviewer.refused("look", path="red.pdf")
+    assert reviewer.gave() == {}
+
+
+def test_small_symbols_keep_their_colours_on_a_busy_page(place: Path) -> None:
+    """The first repair chose the 256 colours by how much each covers, so that on a map of the
+    corpus brown symbols came out maroon, and green ones black, and nobody was told."""
+    from io import BytesIO
+
+    from PIL import Image, ImageChops, ImageStat
+
+    band, mix = (1125, 450), lambda tone: ImageChops.add(grain, tone.resize(band), 2)
+    grain = Image.effect_noise(band, 25)
+    round_, slope = Image.radial_gradient("L"), Image.linear_gradient("L")
+    relief = Image.merge("RGB", (mix(round_), mix(slope), mix(ImageChops.invert(round_))))
+    sheet = Image.new("RGB", (1125, 1500), "white")
+    sheet.paste(relief)
+    symbols = [(147, 81, 0), (112, 20, 37), (47, 147, 0), (148, 55, 255), (114, 166, 235),
+               (0, 0, 255)]
+    spots = [(60 + 170 * n, 1200) for n in range(len(symbols))]
+    for colour, spot in zip(symbols, spots, strict=True):
+        sheet.paste(colour, (*spot, spot[0] + 16, spot[1] + 16))
+    sheet.save(place / "map.png")
+    reviewer = one(place, "map.png", (place / "map.png").read_bytes())
+    assert (place / "map.png").stat().st_size > box.MOST_BYTES
+    reply = reviewer.raw("look", path="map.png")
+    shown = Image.open(BytesIO(base64.b64decode(reply["content"][1]["data"])))
+    assert shown.size == sheet.size and shown.mode == "P"
+    for colour, (x, y) in zip(symbols, spots, strict=True):
+        seen_as = shown.convert("RGB").getpixel((x + 8, y + 8))
+        moved = max(abs(a - b) for a, b in zip(colour, seen_as, strict=True))
+        assert moved <= 16, (colour, seen_as)
+    off = ImageChops.difference(shown.convert("RGB"), sheet).crop((0, 0, *band))
+    assert max(ImageStat.Stat(off).mean) <= 6  # and the relief is still the relief
+    # The reviewer is told, and a part of the page comes as it was drawn.
+    assert "Shown in 256 colours" in reply["content"][0]["text"]
+    part = reviewer.raw("look", path="map.png", crop=[0, 0.75, 1, 0.9])
+    assert "256 colours" not in part["content"][0]["text"]
+    assert Image.open(BytesIO(base64.b64decode(part["content"][1]["data"]))).mode == "RGB"
 
 
 def test_a_picture_within_the_limit_is_not_touched(pictures: Reviewer, monkeypatch) -> None:

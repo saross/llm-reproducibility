@@ -63,7 +63,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 #: Characters of text in one answer. Claude Code saves a longer result to a file unless the tool
 #: declares more; the tools below declare ``DECLARED``.
@@ -598,6 +598,9 @@ class Tools:
             f"{shown}, "
             f"{pixels[0]} by {pixels[1]} pixels. For small print, ask for a smaller part]"
         )
+        if data[25] == 3:  # a palette, which only FIT makes
+            said += ("\n[Shown in 256 colours, to keep it small, so a shade may be a little off. "
+                     "To judge a colour, ask for a smaller part]")
         if wrong:
             said += f"\n[DRAWN WITH ERRORS, so something on the page may be missing: {wrong}]"
         picture = {"type": "image", "data": base64.b64encode(data).decode(),
@@ -688,11 +691,26 @@ part = i.crop((round(x), round(y), round(x + w), round(y + h)))
 size = max(1, round(part.width * scale)), max(1, round(part.height * scale))
 part.resize(size, Image.LANCZOS).save(sys.stdout.buffer, "PNG")
 """
-#: Keeps a drawn picture under a number of bytes: by 256 colours, which is closer to the original
-#: than the JPEG that Claude Code would make of it, and only then by drawing it smaller.
+#: Keeps a drawn picture under a number of bytes: by 256 colours, and only then by drawing it
+#: smaller. Half of the 256 go first to the picture's own solid colours, the commonest first, and
+#: the rest to everything else. Left to itself, Pillow shares them out by how many pixels each
+#: covers, and small symbols on a busy page take another symbol's colour: brown came out maroon,
+#: and green black, on a map of the corpus (the audit of 2026-12-29). Its ``kmeans`` mends that
+#: too, but has no limit on its time.
 FIT = """
 import io, sys
 from PIL import Image
+NONE = Image.Dither.NONE
+def few(i):
+    own, every = [], i.getcolors(2 ** 20) or []  # none to keep, if nearly every pixel is its own
+    for _, c in sorted((x for x in every if x[0] >= 60), reverse=True):
+        if len(own) < 128 and all(max(abs(a - b) for a, b in zip(c, o)) > 12 for o in own):
+            own.append(c)
+    left = 256 - len(own)
+    rest = i.quantize(left, dither=NONE).getpalette()[:3 * left]
+    table = Image.new("P", (1, 1))
+    table.putpalette([v for c in own for v in c] + rest)
+    return i.quantize(palette=table, dither=NONE)
 data, most = sys.stdin.buffer.read(), int(sys.argv[1])
 if not data: sys.exit(1)
 if len(data) > most:
@@ -701,7 +719,7 @@ if len(data) > most:
     while len(data) > most:
         out = io.BytesIO()
         part = whole if size == whole.size else whole.resize(size, Image.LANCZOS)
-        part.quantize(256, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
+        few(part).save(out, "PNG", optimize=True)
         data, size = out.getvalue(), tuple(max(1, round(side * 0.85)) for side in size)
 sys.stdout.buffer.write(data)
 """
