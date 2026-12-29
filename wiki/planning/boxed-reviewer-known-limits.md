@@ -68,7 +68,15 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
   script in full, and wrote that the method followed the plan. It did report two harmless departures on other targets. Finding an undeclared departure is left to the reviewer alone (gate 1.3.2). **Since reviewer v1.5 (Shawn, 29 December)** each method
   row must quote every condition of the plan's method beside the line that carries it out, and the lane checks the quotations, and that no number was passed over. On the same copy, the same evening, the
   reviewer named the widened check, the two numbers, and that it was undeclared (one run). It also reported four harmless departures that are really there, so expect more rulings.
-  **What the lane still cannot tell:** whether a quoted line does what the condition asks, and whether a condition without a number was left out.
+  **What the lane still cannot tell:** whether a quoted line does what the condition asks, and whether a condition without a number was left out. Of the 104 targets planned so far, 24 have no number in their method; there the list rests on the
+  reviewer alone, but for its needing more than one condition where the method has several sentences.
+- **C8. What two audits of the lists found, and was left open** (30 December; the rest is repaired). The one real review by v1.5 came to no harm by any of them:
+  - A number written as a word ("at least two of") is not looked for: 51 in 32 of the 104 methods, and the only numbers in five. That review met one, and quoted it unprompted.
+  - A report that repeats the plan's words can be quoted as if it showed what was done. The plan itself cannot.
+  - `...` can still join two lines of a script that stand within 200 characters of each other.
+  - A file named with a line number (`compare.R:3`), or a letter that a JSON file writes as a code (`\u00f8`), is not found, and a human is asked.
+  - A file name that holds a null character, or begins with `~` and an unknown user, stops the audit. It fails loudly.
+  - A departure whose list has the wrong shape is flagged as an unassessed row, without its text. The launch schema prevents such a list.
 - **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again. Five papers could mean about a
   hundred, by extrapolation.
 - **C3. The reviewer of an ordinary run (execute mode) is not boxed.** It has general tools and a list of what is forbidden. In December four reviews each found a hole in that list.

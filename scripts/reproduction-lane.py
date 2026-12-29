@@ -7209,11 +7209,20 @@ METHOD_ROW_FIELDS = ("target_id", "as_planned", "aspects", "departure", "outcome
 # have to show the comparison.
 ROW_CONDITIONS_FROM = (1, 5)
 #: A number that stands alone in a plan's words: not the 4 of T04, or the 2 of S2.
-PLAN_NUMBER_RE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*")
-LEFT_OUT_RE = re.compile(r"\s*(?:\.\.\.|…)\s*")
+PLAN_NUMBER_RE = re.compile(r"(?<![\w.])\.?\d+(?:[.,]\d+)*")
+LEFT_OUT_RE = re.compile(r"\s*(?:\[\s*)?(?:\.{3,}|…)(?:\s*\])?\s*")
+#: A quotation may not begin or end inside a number: "freq > 2" is not in
+#: "freq > 25", nor in "freq > 2.5", "1,224" does not hold "224", nor "1e-5" "1".
+NUMBER_STARTS = r"(?<![\d.])(?!(?<=\d,)\d{3}(?!\d))"
+NUMBER_ENDS = r"(?!\d|\.\d|,\d{3}(?!\d)|[eE][-+]?\d)"
+#: Where one sentence of a plan's method ends and the next begins.
+SENTENCE_RE = re.compile(r"(?<=[a-z0-9)\"'`])\.\s+(?=[A-Z])")
 SAME_SIGNS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-",
                             "\u2011": "-", "\u00a0": " "})
 SHORTEST_QUOTE = 6  # characters: less than that would be found in any file
+LONGEST_GAP = 200  # characters that ``...`` may leave out of a line of code
+#: What shows a plan, and not that anything was done.
+NOT_CARRIED_OUT = (PLAN_FILE, PLAN_VIEW_FILE, APPROVAL_FILE)
 
 
 def version_tuple(text: Any) -> tuple[int, ...] | None:
@@ -7229,27 +7238,42 @@ def in_plain_signs(text: Any) -> str:
     return " ".join(str(text).translate(SAME_SIGNS).replace('\\"', '"').split())
 
 
-def quoted_spans(quote: Any, source: str) -> list[tuple[int, int]]:
+def named(value: Any) -> str | None:
+    """A file or a line that a condition gives, or None where it says ``none``."""
+    text = str(value)
+    return None if text.strip(" `").lower() in ("none", "null", "") else text
+
+
+def quoted_spans(quote: Any, source: str, gap: int | None = None) -> list[tuple[int, int]]:
     """Where a quotation stands in ``source`` (both by ``in_plain_signs``).
 
     ``...`` may leave something out: each part must then stand in ``source``,
-    in order. Returns every place it stands in, or [] when it does not.
+    in order, and with ``gap`` no further than that from the part before it. A
+    quotation never begins or ends inside a number. Returns every place it
+    stands in, or [] when it does not.
     """
+    def places(part: str, at: int = 0) -> Iterator[tuple[int, int]]:
+        pattern = ((NUMBER_STARTS if part[0].isdigit() else "") + re.escape(part)
+                   + (NUMBER_ENDS if part[-1].isdigit() else ""))
+        return ((m.start(), m.end()) for m in re.compile(pattern).finditer(source, at))
+
     quote = in_plain_signs(quote)
-    if not quote:
-        return []
-    whole = [(m.start(), m.end()) for m in re.finditer(re.escape(quote), source)]
+    whole = list(places(quote)) if quote else []
     parts = [part for part in LEFT_OUT_RE.split(quote) if part]
-    if whole or len(parts) < 2:
+    if whole or not parts:
         return whole
-    spans, at = [], 0
-    for part in parts:
-        start = source.find(part, at)
-        if start < 0:
-            return []
-        at = start + len(part)
-        spans.append((start, at))
-    return spans
+    if len(parts) == 1:
+        return list(places(parts[0]))
+    for first in places(parts[0]):
+        spans = [first]
+        for part in parts[1:]:
+            span = next(places(part, spans[-1][1]), None)
+            if span is None or (gap is not None and span[0] - spans[-1][1] > gap):
+                break
+            spans.append(span)
+        else:
+            return spans
+    return []
 
 
 def planned_methods(target_dir: Path | None) -> dict[str, str]:
@@ -7264,29 +7288,35 @@ def condition_defects(row: dict, target_dir: Path | None, method: str | None) ->
     """What is wrong with a method row's list of the plan's conditions.
 
     A program cannot say whether a line of code does what a plan asks. It can
-    say whether the reviewer looked: each quotation must be in its source, no
-    number of the plan's method may be passed over, since a threshold that was
-    dropped leaves no trace in the script, and the row's answer must follow
-    from its list.
+    say whether the reviewer looked: each quotation must be in its source, and
+    the plan is no source for what was done; no number of the plan's method
+    may be passed over, since a threshold that was dropped leaves no trace in
+    the script; a method of several sentences is more than one condition; and
+    the row's answer must follow from its list.
 
     Args:
         row: The method row, whose shape ``shape_defects`` checks.
         target_dir: The attempt, for the files quoted from; None checks none.
-        method: The plan's ``comparison_method`` (``planned_methods``); None
-            or empty checks no quotation from it.
+        method: The plan's ``comparison_method`` (``planned_methods``). With
+            an attempt and no method, the list cannot be checked, which is a
+            defect of its own.
     """
     defects: list[str] = []
     covered: list[tuple[int, int]] = []
     texts: dict[str, str | None] = {}
     conditions = [c for c in listed(row.get("conditions")) or [] if isinstance(c, dict)]
+    if not method and target_dir is not None:
+        defects.append("the plan's comparison_method for it cannot be read")
     for condition in conditions:
         shown = in_plain_signs(condition.get("plan"))[:80]
-        name, line = (None if str(condition.get(key)).strip(" `").lower() in ("none", "null", "")
-                      else condition[key] for key in ("file", "script"))
+        name, line = named(condition.get("file")), named(condition.get("script"))
         same = condition.get("same")
         if method:
             spans = quoted_spans(condition.get("plan"), method)
-            covered += spans
+            # A bare "2" that stands at three places says nothing of which.
+            covered += [(start, end) for start, end in spans
+                        if re.search(r"[^\W\d_]", method[start:end])
+                        or len(quoted_spans(method[start:end], method)) == 1]
             if not spans:
                 defects.append(f"“{shown}” is not in the plan's comparison_method")
         if (name is None) != (line is None):
@@ -7295,16 +7325,19 @@ def condition_defects(row: dict, target_dir: Path | None, method: str | None) ->
             if same == "yes":
                 defects.append(f"“{shown}” is called the same, and no line is quoted for it")
         elif target_dir is not None:
-            rel = evidence_rel(target_dir, str(name))
+            rel = evidence_rel(target_dir, name)
+            path = inside(target_dir, rel)
             if rel not in texts:
-                path = inside(target_dir, rel)
                 texts[rel] = in_plain_signs(path.read_text(encoding="utf-8", errors="replace")
                                             ) if path is not None and path.is_file() else None
             if texts[rel] is None:
                 defects.append(f"{name} is not a file in the attempt")
-            elif len(in_plain_signs(line)) < SHORTEST_QUOTE:
+            elif path.relative_to(target_dir.resolve()).parts[0] in (*NOT_CARRIED_OUT,
+                                                                     "superseded"):
+                defects.append(f"{name} cannot show that “{shown}” was carried out")
+            elif max(map(len, LEFT_OUT_RE.split(in_plain_signs(line)))) < SHORTEST_QUOTE:
                 defects.append(f"the line quoted for “{shown}” is too short to be found")
-            elif not quoted_spans(line, texts[rel]):
+            elif not quoted_spans(line, texts[rel], LONGEST_GAP):
                 defects.append(f"the line quoted for “{shown}” is not in {name}")
     missed = [m for m in PLAN_NUMBER_RE.finditer(method or "")
               if not any(start <= m.start() and m.end() <= end for start, end in covered)]
@@ -7312,6 +7345,9 @@ def condition_defects(row: dict, target_dir: Path | None, method: str | None) ->
         places = "; ".join(f"“{method[max(0, m.start() - 30):m.end() + 20]}”" for m in missed[:3])
         defects.append(f"it passes over {len(missed)} number(s) of the plan's comparison_method: "
                        f"{places}")
+    sentences = len(SENTENCE_RE.split(method or ""))
+    if len(conditions) == 1 and sentences > 1:
+        defects.append(f"it lists one condition for a comparison_method of {sentences} sentences")
     answers = {str(c.get("same")) for c in conditions}
     if row.get("as_planned") == "yes" and answers - {"yes"}:
         defects.append("it says as planned, but not every condition is the same")
@@ -7472,10 +7508,10 @@ def method_issues(payload: dict, locked: list[str] | None,
                 files={"rows": json_digest(given), "record": json_digest(record)}))
             continue
         row = given[0]
-        quoted = [c["file"] for c in listed(row.get("conditions")) or []
-                  if isinstance(c, dict) and isinstance(c.get("file"), str)]
-        evidence = [evidence_rel(target_dir, str(p)) for p in dict.fromkeys(
-            [*(listed(row.get("evidence")) or []), *quoted])]
+        quoted = [named(c.get("file")) for c in listed(row.get("conditions")) or []
+                  if isinstance(c, dict)]
+        evidence = [evidence_rel(target_dir, p) for p in dict.fromkeys(
+            [*map(str, listed(row.get("evidence")) or []), *filter(None, quoted)])]
         files = {"row": json_digest(row), "record": json_digest(record),
                  **(file_digests(target_dir, *evidence) if target_dir is not None else {})}
         defects = row_defects(row, target_dir, lists_conditions)
@@ -8147,10 +8183,10 @@ def cited_files(payload: dict | None) -> list[str]:
     those among them that a row quotes a line from."""
     items = [item for key in ("concerns", "method_assessment")
              for item in listed((payload or {}).get(key)) or [] if isinstance(item, dict)]
-    quoted = [c.get("file") for item in items for c in listed(item.get("conditions")) or []
+    quoted = [named(c.get("file")) for item in items for c in listed(item.get("conditions")) or []
               if isinstance(c, dict)]
     return sorted({str(path) for item in items for path in listed(item.get("evidence")) or []}
-                  | {str(path) for path in quoted if path is not None})
+                  | set(filter(None, quoted)))
 
 
 def cited_problems(payload: dict | None, sealed: dict[str, str], target_dir: Path,

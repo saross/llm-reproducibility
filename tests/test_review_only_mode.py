@@ -142,8 +142,9 @@ def new_review(locked: list[str], summary: str = "T02's comparison rests on one 
                           "evidence": ["comparisons/comparison.json"]}],
             "method_assessment": [
                 {"target_id": t, "conditions": [{
-                    "plan": methods[t], "file": "comparisons/compare.py", "script": "import csv",
-                    "same": "yes"}], "as_planned": "yes", "aspects": [], "departure": None,
+                    "plan": sentence, "file": "comparisons/compare.py", "script": "import csv",
+                    "same": "yes"} for sentence in re.split(r"(?<=\.) ", methods[t])],
+                 "as_planned": "yes", "aspects": [], "departure": None,
                  "outcome_affected": "no", "after_published_value": "no", "evidence": []}
                 for t in locked]}
 
@@ -715,6 +716,34 @@ class ReviewOnlyTests(unittest.TestCase):
         history = result["history"]["gate_coverage_admitted"]
         self.assertEqual((history["targets_admitted"], set(history["unruled_issues"])),
                          (0, gate_ids))
+
+    def test_a_condition_passed_over_stops_the_attempt(self):
+        """A fault like that of the trial, through the real commands: the
+        reviewer quotes T16's method without "3 or more", and says that it was
+        followed. Its target waits for a human, and the attempt with it."""
+        for left_out, flags in ((False, set()), (True, {"method-unassessed:T16"})):
+            payload = new_review(self.locked)
+            row = next(r for r in payload["method_assessment"] if r["target_id"] == "T16")
+            self.assertIn("(observed frequency of 3 or more)", row["conditions"][0]["plan"])
+            if left_out:
+                row["conditions"][0]["plan"] = "Pair PMI values among the five motifs"
+            run = f"wf_left-out-{left_out}"
+            run_dir = self.run_dir(run, ("rev-1", payload), staged=self.stage(run))
+            self.assertEqual(self.audit_command(run_dir)[0], 0)
+            issues = lane.read_record(self.dir, lane.RUN_AUDIT_FILE)["issues"]
+            self.assertEqual({i["id"] for i in issues if i["id"].startswith("method-un")}, flags)
+            # All but this flag are ruled. The attempt is admitted only without it.
+            self.authoritative_gate()
+            report = lane.read_record(self.dir, lane.GATE_FILE)
+            self.rule([i for i in lane.attempt_issues(self.dir, report).values()
+                       if i["id"] not in flags])
+            with mock.patch.object(lane, "contract_schema", wraps=lane.contract_schema) as asked:
+                self.assertEqual(self.persist(run_dir), 0)
+            # Its answer is held to the schema of its launch, and not to today's.
+            self.assertEqual({call.args[1:] for call in asked.call_args_list},
+                             {("review", COMMIT)})
+            review = lane.read_record(self.dir, lane.REVIEW_FILE)
+            self.assertEqual(review["admission"]["eligible"], not left_out)
 
     def test_history_is_never_overwritten(self):
         path = self.dir / "record.json"
