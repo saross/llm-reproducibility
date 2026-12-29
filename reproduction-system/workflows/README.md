@@ -234,8 +234,8 @@ follow the main runbook, with these differences:
    the rehearsal of 2026-12-29). So start it fresh, and type nothing but
    `Run the approved stage.` What the session has to know (the workflow's path,
    the arguments' file, and to start it once) goes on the command line, with
-   `--append-system-prompt`, which should not be passed on (not yet tried:
-   look at the first run's list). Anything else that was typed is a flag to
+   `--append-system-prompt-file`, which is not passed on (seen in six agents of
+   six, 2026-12-29). Anything else that was typed is a flag to
    rule on.
    The prompt scan (step 3) has one expected hit: the gate step's
    prompt names the attempt's `gate-report.json`, which that step may read

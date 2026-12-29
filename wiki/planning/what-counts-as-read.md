@@ -129,7 +129,7 @@ Each strict part was tried on real transcripts first, on 28 December 2026: 6,039
 | Replies after the receipt gate blocked an agent that had answered | 0 of 12 | 9.3 |
 
 **The rehearsal** (29 December 2026, one real review of an attempt that counts for nothing) held to every part of the rule but one. Claude Code had sent on five of nine pages as JPEGs of its own
-making, since each was over about 500 kB, so that they no longer matched the record. The server now keeps each picture under 480,000 bytes. In 75 real pictures none changed up to
+making, since each was over about 500 kB, so that they no longer matched the record. The server now keeps each picture under 480,000 bytes, and says so when it has reduced the colours. In 75 real pictures none changed up to
 491,813 bytes. As drawn before, 101 of the 426 pages of the papers held here were over the limit.
 
 **One reader.** Claude Code's documentation says that a server started by an agent's definition is disconnected "when the last agent using them

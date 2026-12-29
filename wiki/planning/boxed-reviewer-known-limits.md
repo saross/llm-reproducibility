@@ -33,9 +33,12 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
 
 **Found by the rehearsal, and closed on 29 December.** Without the first two no honest review could have passed:
 
-- Claude Code converts any picture over about 500 kB. The server now keeps under that.
+- Claude Code converts any picture over about 500 kB. The server now keeps under that, by 256 colours. The first way of choosing them changed the colours of small symbols on seven of the 426 pages held here (brown came out maroon,
+  and green black, on a map), and nobody was told: found by an audit the same day. Now a picture's own solid colours come first. None moves more than 15 levels of 255 on any page here, and the reviewer is told to ask for a smaller
+  part to judge a colour.
+- The question about what was typed at the launch showed a human the first 300 characters alone. It shows 4,000, and says when there are more.
 - The gate step's agent had the shell print the exit status after the staging record, so the record was not found. The first repair allowed `EXIT_CODE=0`; hours later an agent wrote `EXIT=0`, and an honest review
-  was turned away again. Now the record is looked for, whatever is printed around it, and only word of a failure after it refuses it. `verify_staging` holds it to the sealed list and the prompt, as before.
+  was turned away again. Now the record is looked for, whatever is printed around it. `stage-review` prints it last, and only when all went well; `verify_staging` holds it to the sealed list and the prompt, as before.
 - Each thing that the reviewer was given asked for its own ruling, seven in all. Now one ruling covers the list, and what came after the answer is left out.
 - **Every message typed in the launching session is passed on to every agent of a workflow,** boxed or not. The lane screened the last alone. Now it screens them all.
 
@@ -49,13 +52,18 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
 - **B6. Run notes, deposits, and rulings go into the prompt as free text.** A person reads them before launch. No program finds a result that is told in ordinary words.
 - **B7. One ruling is needed in every review,** for the list of what else it was given: the instructions of other servers are always on it, and so are the operator's rules for auto mode, which name a
   folder that the run blinds.
-- **B9. That a picture of 256 colours, under the limit, is passed on untouched is inferred** from the 62 of 75 real pictures under it that were. No model run has shown it for that kind.
-- **B10. Five of the 426 pages held here are drawn smaller** to fit, the smallest at 831 by 1,084 pixels. None is in a pilot paper. The reviewer can enlarge a part.
+- **B9. Closed on 29 December:** pictures of 256 colours, under the limit, are passed on untouched. Three model runs showed it, six pictures of that kind in each.
+- **B10. Four of the 426 pages held here are drawn smaller** to fit, the smallest at 831 by 1,084 pixels. None is in a pilot paper. The reviewer can enlarge a part.
+- **B11. A page of A2 size or larger, full of detail, cannot count as read.** Made small enough to send, it is too small to read, and a part never counts as the whole. If it is required, the review is lost after it has been paid for. No paper
+  held here has a page over 1,000 points; a supplement might. Look at a new paper's page sizes before a run.
 - **B8. It runs only on Linux, with a user session, in a folder that has been trusted.**
 
 ## C. Around it, and likelier to matter
 
-- **C1. Nobody has shown that the reviewer notices faults.** Every review on file says QUALIFIED. No trial with a planted fault was found. One is to be planned next (Shawn, 29 December).
+- **C1. How often the reviewer notices a fault is not known.** In a trial on 29 December one table of a paper had been copied wrongly, so that it agreed with the reproduction. Three reviews of three compared it with the page unasked, named all
+  eight wrong values, and did not support the verdict. The true rate could still be as low as 37%. Misread figures have not been tried.
+- **C6. CHALLENGED and QUALIFIED count areas, and do not weigh them:** one or two areas of concern give QUALIFIED, three or more CHALLENGED. In the trial the same finding gave both. Go by whether the reviewer supports the verdict, and by its
+  concerns.
 - **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again. Five papers could mean about a
   hundred, by extrapolation.
 - **C3. The reviewer of an ordinary run (execute mode) is not boxed.** It has general tools and a list of what is forbidden. In December four reviews each found a hole in that list.
