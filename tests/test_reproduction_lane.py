@@ -2176,6 +2176,50 @@ class LaunchManifestTests(unittest.TestCase):
         self.assertEqual(then["agent_definitions"]["reproduction-executor"]["version"], "1.6")
         self.assertIsNone(lane.manifest_at(lane.REPO_ROOT, "0" * 40))
 
+    def test_an_answer_is_held_to_the_schema_of_its_launch(self):
+        """Review schema 1.2 asks for a list that no earlier review could have (2026-12-30)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+            def git(*args: str) -> str:
+                return subprocess.run(["git", "-C", tmp, "-c", "user.name=t", "-c",
+                                       "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                                      check=True, capture_output=True, text=True, env=env
+                                      ).stdout.strip()
+            git("init", "-q")
+            commits = []
+            for required in (["a"], ["a", "b"]):
+                (root / "review.json").write_text(json.dumps({"required": required}))
+                git("add", "review.json")
+                git("commit", "-q", "--no-verify", "-m", "schema")
+                commits.append(git("rev-parse", "HEAD"))
+            config = {"schemas": {"review": str(root / "review.json")}}
+
+            def required(commit: str | None) -> list[str]:
+                return lane.contract_schema(config, "review", commit, root)["required"]
+            self.assertEqual([required(c) for c in commits], [["a"], ["a", "b"]])
+            # When it cannot be read, today's: an unknown commit, or none named.
+            self.assertEqual([required("0" * 40), required(None)], [["a", "b"]] * 2)
+
+    def test_the_audit_asks_for_the_launchs_schema(self):
+        """The receipts are judged by it, and so are the notes of persist-results."""
+        launch = "c" * 40
+        config = {"agents": {"planner": "p", "executor": "e", "reviewer": "r"}, "effort": "high",
+                  "schemas": {"review": lane.DEFAULT_REVIEW_SCHEMA}, "papers": [],
+                  "blinding": {"forbidden_substrings": [], "cross_paper_slugs": []}}
+        lines = transcript({"message": {"role": "user", "content": (
+            f"Paper: a-2024\nProvenance: run t; launch commit {launch}; reasoning effort "
+            f"pinned: high.\n")}})
+        reconcile = mock.Mock()
+        reconcile.revalidate.return_value = {"valid": True, "problems": []}
+        reconcile.file_accesses.return_value = []
+        with mock.patch.object(lane, "contract_schema", return_value={"then": 1}) as asked:
+            lane.audit_agent(lines, "r", config, {"agent_definitions": {"r": {}}}, reconcile,
+                             mock.Mock(), None)
+        self.assertEqual(asked.call_args.args, (config, "review", launch))
+        self.assertEqual(reconcile.revalidate.call_args.kwargs["contract_schema"], {"then": 1})
+
 
 class LaunchMessageTests(unittest.TestCase):
     """The gate 1.3 final review's F3: the harness relays the user message

@@ -3827,6 +3827,31 @@ def manifest_at(repo_root: Path, commit: str | None) -> dict | None:
         return None
 
 
+def contract_schema(config: dict, key: str, commit: str | None,
+                    repo_root: Path = REPO_ROOT) -> dict:
+    """The registered schema that a run's answers were held to: the one
+    committed at its launch, or today's when that cannot be read.
+
+    As with ``manifest_at``: review schema 1.2 asks for a list in every method
+    row, and read by it every review of the day before failed its receipts
+    when it was audited again (an audit of reviewer v1.5, 2026-12-30).
+    """
+    path = expand(config["schemas"][key])
+    if commit and repo_root in path.parents:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "show",
+             f"{commit}:{path.relative_to(repo_root).as_posix()}"],
+            capture_output=True, check=False, env=env)
+        try:
+            schema = json.loads(proc.stdout) if proc.returncode == 0 else None
+        except ValueError:
+            schema = None
+        if isinstance(schema, dict):
+            return schema
+    return full_schema(path)
+
+
 # The lane files a run stages from the repository, which the launcher binding
 # checks at the launch commit as it checks the lane script: the hook and the
 # shim produce the events the gate reads, so a stale copy of either is a
@@ -9001,10 +9026,11 @@ def cmd_persist_results(args: argparse.Namespace) -> int:
         if role not in selections:
             continue
         chosen = selections[role]
-        schema = full_schema(expand(config["schemas"][schema_key]))
         for slug, item in sorted(chosen.items()):
             payload = item["result"]
-            notes = schema_problems(payload, schema)
+            provenance = PROVENANCE_RE.search(item["prompt"])
+            notes = schema_problems(payload, contract_schema(
+                config, schema_key, provenance.group(2) if provenance else None))
             if role == "reviewer" and payload.get("status") == "OK":
                 expected = expected_overall(payload)
                 if expected is None:
@@ -9035,7 +9061,6 @@ def cmd_persist_results(args: argparse.Namespace) -> int:
                                 f"({'; '.join(admitted['reasons'])}); pass --record-unruled to "
                                 f"persist it as ineligible")
                 continue
-            provenance = PROVENANCE_RE.search(item["prompt"])
             write_json(path, {"record_version": "1.0", "run_id": config["run_id"],
                               "workflow_run": run_dir.name, "agent_id": item["agent_id"],
                               "agent_type": item["agent_type"],
@@ -10114,7 +10139,8 @@ def audit_agent(lines: list[str], agent_type: str, config: dict, manifest: dict,
         role_schema = {config["agents"]["planner"]: "plan",
                        config["agents"]["executor"]: "execution",
                        config["agents"]["reviewer"]: "review"}.get(agent_type)
-        contract = full_schema(expand(config["schemas"][role_schema])) if role_schema else None
+        contract = contract_schema(config, role_schema, provenance.group(2) if provenance
+                                   else None) if role_schema else None
         record["receipts"] = reconcile.revalidate(lines, agent_type, manifest, gate,
                                                   hooklib, contract_schema=contract)
         if not provenance:
