@@ -8059,19 +8059,38 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
             if call["name"] != "Bash" or call["errored"] is not False or not re.search(
                     r"\bstage-review\b", str(call["input"].get("command") or "")):
                 continue
-            # The agent may have the shell add its exit status (the rehearsal of
-            # 2026-12-29). Only that may follow, and only success.
-            try:
-                record = json.loads(EXIT_ZERO_RE.sub("", call["output"]))
-            except json.JSONDecodeError:
-                continue
-            if paper and isinstance(record, dict) and all(record.get(k) for k in STAGING_KEYS):
-                found.setdefault(paper.group(1), []).append(
-                    {k: record[k] for k in (*STAGING_KEYS, "box_review") if k in record})
+            for record in printed_records(call["output"]):
+                if paper:
+                    found.setdefault(paper.group(1), []).append(
+                        {k: record[k] for k in (*STAGING_KEYS, "box_review") if k in record})
     return found
 
 
-EXIT_ZERO_RE = re.compile(r"(?<=\n)EXIT_CODE=0\s*\Z")
+def printed_records(output: str) -> list[dict]:
+    """The complete staging records in what a ``stage-review`` call printed.
+
+    The agent may have the shell print more around the record, such as an exit
+    status, in words of its own: ``EXIT_CODE=0`` in the rehearsal of
+    2026-12-29, ``EXIT=0`` in a run of the same day. So the record is looked
+    for, and the words are not. ``stage-review`` prints it last, once
+    everything is staged and sealed, so a complete record says that it
+    succeeded; one that is followed by word of a failure is still refused.
+    ``verify_staging`` then holds it to the sealed list and to the reviewer's
+    prompt, and allows one only.
+    """
+    records, at, decoder = [], 0, json.JSONDecoder()
+    while (at := output.find("{", at)) >= 0:
+        try:
+            value, at = decoder.raw_decode(output, at)
+        except json.JSONDecodeError:
+            at += 1
+            continue
+        if all(value.get(k) for k in STAGING_KEYS) and not FAILURE_RE.search(output, at):
+            records.append(value)
+    return records
+
+
+FAILURE_RE = re.compile(r"(?i)\b(?:exit|status|code|rc)\w*\W{0,3}[1-9]|\berror\b|\btraceback\b")
 STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
                 "gate_report_source_sha256", "staged_copy_sha256")
 

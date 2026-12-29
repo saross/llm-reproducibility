@@ -1568,16 +1568,34 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertNotIn("QUALIFIED", json.dumps(audit["staging"]) + shown)
 
     def test_a_gate_step_that_has_its_exit_status_printed(self):
-        """The rehearsal of 2026-12-29: the agent added `echo` to the command,
-        so its output was more than the record, and no staging was found."""
+        """The agent of the gate step added `echo` to the command, in words of
+        its own each time, so its output was more than the record: `EXIT_CODE=0`
+        in the rehearsal of 2026-12-29, and `EXIT=0` in a run of the same day,
+        which the first repair did not know. An honest review was turned away
+        both times."""
         staged = json.dumps(self.stage("wf_exit"), indent=2)
-        for n, (after, found) in enumerate((("\nEXIT_CODE=0", 1), ("\nEXIT_CODE=0\n", 1), ("", 1),
-                                            ("\nEXIT_CODE=1", 0), ("EXIT_CODE=0", 0),
-                                            ("\nEXIT_CODE=0\n{}", 0), ("\nand more", 0))):
-            with self.subTest(after=after):
+        gate = json.dumps({"verdict": "pass", "artefact_state_sha256": "a" * 64}, indent=2)
+        cases = [("", "", 1), ("", "\nEXIT_CODE=0", 1), ("", "\nEXIT=0", 1), ("", "\nEXIT=0\n", 1),
+                 ("", "\nexit status: 0", 1), ("", "\n---\nstaging finished, rc=0", 1),
+                 ("== step 3\n", "\n", 1), (gate + "\nEXIT=0\n", "\nEXIT=0", 1),
+                 # Word of a failure, or no whole record, still counts for nothing.
+                 ("", "\nEXIT_CODE=1", 0), ("", "\nEXIT=2", 0), ("", "\nexit status: 1", 0),
+                 ("", "\nTraceback (most recent call last):", 0), ("", "\nERROR: not sealed", 0)]
+        for n, (before, after, found) in enumerate(cases):
+            with self.subTest(before=before[:12], after=after):
                 run = self.root / "runs" / f"wf_exit-{n}"
-                self.gate_step(run, SLUG, staged + after)
+                self.gate_step(run, SLUG, before + staged + after)
                 self.assertEqual(len(lane.staging_records(run, self.config).get(SLUG, [])), found)
+        for n, output in enumerate((staged[:-3], gate, staged.replace("review_dir", "folder"), "{", "")):
+            with self.subTest(output=output[-30:]):
+                run = self.root / "runs" / f"wf_part-{n}"
+                self.gate_step(run, SLUG, output)
+                self.assertEqual(lane.staging_records(run, self.config), {})
+        # Two different records in one call are both found, so that the check
+        # after this one, which allows one, sees that there were two.
+        run = self.root / "runs" / "wf_two"
+        self.gate_step(run, SLUG, staged + "\n" + staged.replace(SLUG, "another", 1))
+        self.assertEqual(len(lane.staging_records(run, self.config)[SLUG]), 2)
 
     def test_all_that_the_operator_typed_is_screened(self):
         """The same run: the frame held the last message alone, and the ones

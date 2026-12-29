@@ -34,7 +34,8 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
 **Found by the rehearsal, and closed on 29 December.** Without the first two no honest review could have passed:
 
 - Claude Code converts any picture over about 500 kB. The server now keeps under that.
-- The gate step's agent had the shell print the exit status after the staging record, so the record was not found. `EXIT_CODE=0` may now follow it, and nothing else.
+- The gate step's agent had the shell print the exit status after the staging record, so the record was not found. The first repair allowed `EXIT_CODE=0`; hours later an agent wrote `EXIT=0`, and an honest review
+  was turned away again. Now the record is looked for, whatever is printed around it, and only word of a failure after it refuses it. `verify_staging` holds it to the sealed list and the prompt, as before.
 - Each thing that the reviewer was given asked for its own ruling, seven in all. Now one ruling covers the list, and what came after the answer is left out.
 - **Every message typed in the launching session is passed on to every agent of a workflow,** boxed or not. The lane screened the last alone. Now it screens them all.
 
