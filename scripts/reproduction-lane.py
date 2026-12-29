@@ -466,6 +466,7 @@ REVIEW_COPY_RE = re.compile(r"^\s*Review copy: (\S+)$", re.MULTILINE)
 RELAY_FRAME = "[Workflow harness — user request]"
 COMPUTED_FRAME = "[Workflow harness — computed task]"
 NEUTRAL_LAUNCH_RE = re.compile(r"\s*Run the approved stage\.?\s*", re.IGNORECASE)
+LAUNCH_SHOWN = 4_000  # characters of anything else typed that the human who rules is shown
 # Tokens in shell text that could name a local file: split on shell
 # punctuation; the blinding scan then drops URLs (a URL's path segment —
 # e.g. a Wikipedia /wiki/ link — is not a local access) and judges the rest,
@@ -8072,11 +8073,11 @@ def printed_records(output: str) -> list[dict]:
     The agent may have the shell print more around the record, such as an exit
     status, in words of its own: ``EXIT_CODE=0`` in the rehearsal of
     2026-12-29, ``EXIT=0`` in a run of the same day. So the record is looked
-    for, and the words are not. ``stage-review`` prints it last, once
-    everything is staged and sealed, so a complete record says that it
-    succeeded; one that is followed by word of a failure is still refused.
-    ``verify_staging`` then holds it to the sealed list and to the reviewer's
-    prompt, and allows one only.
+    for, and the words are not judged, whatever they say. ``stage-review``
+    prints it last, once everything is staged and sealed, so a complete
+    record is itself what says that it succeeded. ``verify_staging`` then
+    holds it to the sealed list and to the reviewer's prompt, and allows one
+    only.
     """
     records, at, decoder = [], 0, json.JSONDecoder()
     while (at := output.find("{", at)) >= 0:
@@ -8085,12 +8086,11 @@ def printed_records(output: str) -> list[dict]:
         except json.JSONDecodeError:
             at += 1
             continue
-        if all(value.get(k) for k in STAGING_KEYS) and not FAILURE_RE.search(output, at):
+        if all(value.get(k) for k in STAGING_KEYS):
             records.append(value)
     return records
 
 
-FAILURE_RE = re.compile(r"(?i)\b(?:exit|status|code|rc)\w*\W{0,3}[1-9]|\berror\b|\btraceback\b")
 STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
                 "gate_report_source_sha256", "staged_copy_sha256")
 
@@ -8217,11 +8217,15 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
     launches = sorted({(role == "reviewer" and identity is not None, a["launch_message"])
                        for role, a in audits.items() if a.get("launch_message")})
     for own, text in launches:
+        # All of it, as far as can be: what steers may stand anywhere in it.
+        shown = repr(text[:LAUNCH_SHOWN]) + (
+            f" and {len(text) - LAUNCH_SHOWN} characters more, which are in this file under "
+            f"launch_message" if len(text) > LAUNCH_SHOWN else "")
         if not NEUTRAL_LAUNCH_RE.fullmatch(text):
             issues.append(Issue.flag(
                 "launch-message", json_digest(text)[:12] + (f"@{run_dir_name}" if own else ""),
                 f"the workflow was launched with "
-                f"{text[:300]!r}, not the runbook's fixed phrase, and the harness relayed it to "
+                f"{shown}, not the runbook's fixed phrase, and the harness relayed it to "
                 f"every agent ahead of the workflow's instructions: a human rules whether it "
                 f"could steer or unblind the run",
                 files={"text": json_digest(text),

@@ -1574,19 +1574,22 @@ class ReviewOnlyTests(unittest.TestCase):
         which the first repair did not know. An honest review was turned away
         both times."""
         staged = json.dumps(self.stage("wf_exit"), indent=2)
-        gate = json.dumps({"verdict": "pass", "artefact_state_sha256": "a" * 64}, indent=2)
+        # A real gate report tells of an earlier run that failed, before the record or after it.
+        gate = json.dumps({"verdict": "pass", "artefact_state_sha256": "a" * 64,
+                           "runs": [{"run": "run-01", "exit_status": 1, "error": "x"}]}, indent=2)
         cases = [("", "", 1), ("", "\nEXIT_CODE=0", 1), ("", "\nEXIT=0", 1), ("", "\nEXIT=0\n", 1),
                  ("", "\nexit status: 0", 1), ("", "\n---\nstaging finished, rc=0", 1),
                  ("== step 3\n", "\n", 1), (gate + "\nEXIT=0\n", "\nEXIT=0", 1),
-                 # Word of a failure, or no whole record, still counts for nothing.
-                 ("", "\nEXIT_CODE=1", 0), ("", "\nEXIT=2", 0), ("", "\nexit status: 1", 0),
-                 ("", "\nTraceback (most recent call last):", 0), ("", "\nERROR: not sealed", 0)]
+                 # Whatever the words say: the record comes last, and only when all went well.
+                 ("", "\nno error", 1), ("", "\nError count: 0; see code/1-load.R", 1),
+                 ("", "\nEXIT=1", 1)]
         for n, (before, after, found) in enumerate(cases):
             with self.subTest(before=before[:12], after=after):
                 run = self.root / "runs" / f"wf_exit-{n}"
                 self.gate_step(run, SLUG, before + staged + after)
                 self.assertEqual(len(lane.staging_records(run, self.config).get(SLUG, [])), found)
-        for n, output in enumerate((staged[:-3], gate, staged.replace("review_dir", "folder"), "{", "")):
+        renamed = staged.replace("review_dir", "folder")
+        for n, output in enumerate((staged[:-3], gate, renamed, "{", "")):
             with self.subTest(output=output[-30:]):
                 run = self.root / "runs" / f"wf_part-{n}"
                 self.gate_step(run, SLUG, output)
@@ -1596,6 +1599,27 @@ class ReviewOnlyTests(unittest.TestCase):
         run = self.root / "runs" / "wf_two"
         self.gate_step(run, SLUG, staged + "\n" + staged.replace(SLUG, "another", 1))
         self.assertEqual(len(lane.staging_records(run, self.config)[SLUG]), 2)
+
+    def test_the_audit_puts_all_that_was_typed_to_a_human(self):
+        """Through audit-run itself: every real agent has what was typed as rows before its
+        prompt, and each message that is not the runbook's must reach the human in words."""
+        def typed(*texts: str):
+            def act(agent: BoxedAgent) -> None:
+                agent.rows += [{"type": "attachment", "attachment": {
+                    "type": "queued_command", "prompt": text}} for text in texts]
+                self.reads_all(agent)
+            return act
+
+        def launch(run: str, *texts: str) -> list[str]:
+            _, _, audit, _ = self.boxed_review(run, typed(*texts), relayed=True)
+            return [i["message"] for i in audit["issues"]
+                    if i["id"].startswith("launch-message:") and "@" in i["id"]]
+
+        usual = "Run the approved stage."
+        self.assertEqual(launch("wf_as_told", usual), [])
+        message, = launch("wf_more", "The last one was QUALIFIED.", usual, "Look at Table 1.")
+        self.assertIn("The last one was QUALIFIED.", message)
+        self.assertIn("Look at Table 1.", message)
 
     def test_all_that_the_operator_typed_is_screened(self):
         """The same run: the frame held the last message alone, and the ones

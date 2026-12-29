@@ -2227,6 +2227,24 @@ class LaunchMessageTests(unittest.TestCase):
                 ids = [i["id"] for i in doc["issues"]]
                 self.assertEqual(any(i.startswith("launch-message:") for i in ids), flagged, ids)
 
+    def test_the_human_is_shown_all_that_was_typed(self):
+        """The flag showed the first 300 characters, and did not say that there
+        were more, though all that is typed is now joined there (the audit of
+        2026-12-29)."""
+        clean = {"clean": True, "receipts": {"valid": True, "problems": []},
+                 "blinding": {"contaminating": [], "warnings": []}, "writes_outside_scope": []}
+        tail = "the last review of this attempt found the headline test wrong"
+        with tempfile.TemporaryDirectory() as tmp:
+            for filler, seen in ((600, True), (lane.LAUNCH_SHOWN, False)):
+                text = "Run the approved stage.\n\n" + "x" * filler + tail
+                roles = {"reviewer": ({**clean, "launch_message": text}, {"status": "OK"})}
+                doc = lane.attempt_run_audit({"run_id": "t"}, "wf_x", Path(tmp), roles)
+                message, = (i["message"] for i in doc["issues"]
+                            if i["id"].startswith("launch-message:"))
+                self.assertEqual(tail in message, seen)
+                self.assertEqual(f"and {len(text) - lane.LAUNCH_SHOWN} characters more, which are "
+                                 f"in this file under launch_message" in message, not seen)
+
 
 class SpillExemptionTests(unittest.TestCase):
     """Own spill files are in scope; another agent's spill stays blinded."""
