@@ -128,10 +128,11 @@ STAGING_KEYS = lane.STAGING_KEYS
 
 
 def new_review(locked: list[str], summary: str = "T02's comparison rests on one cell") -> dict:
-    """A QUALIFIED v1.4 review of the copy: one concern on T02, a method row
-    for every locked target."""
+    """A QUALIFIED v1.5 review of the copy: one concern on T02, a method row
+    for every locked target, each quoting the attempt's real plan and script."""
+    methods = lane.planned_methods(ATTEMPT_04)
     return {"status": "OK", "paper_slug": SLUG, "overall": "QUALIFIED",
-            "receipts": {"agent_version": "adversarial-reviewer-boxed v1.4.2"},
+            "receipts": {"agent_version": "adversarial-reviewer-boxed v1.5"},
             "dimensions": {k: {"verdict": "CONCERN" if k == "quantitative_claims" else "PASS",
                                "findings": []} for k in lane.DIMENSION_KEYS},
             "verdict_challenge": {"executor_verdict": "SUCCESSFUL",
@@ -140,7 +141,9 @@ def new_review(locked: list[str], summary: str = "T02's comparison rests on one 
                           "scope": "targets", "targets": ["T02"], "summary": summary,
                           "evidence": ["comparisons/comparison.json"]}],
             "method_assessment": [
-                {"target_id": t, "as_planned": "yes", "aspects": [], "departure": None,
+                {"target_id": t, "conditions": [{
+                    "plan": methods[t], "file": "comparisons/compare.py", "script": "import csv",
+                    "same": "yes"}], "as_planned": "yes", "aspects": [], "departure": None,
                  "outcome_affected": "no", "after_published_value": "no", "evidence": []}
                 for t in locked]}
 
@@ -1523,6 +1526,7 @@ class ReviewOnlyTests(unittest.TestCase):
         self.assertEqual(notes, [
             "paper/data.xlsx was not shown to be read in full",
             "runtime/hook.R was not shown to be read in full",
+            "it cites attempt/comparisons/compare.py, and never opened it with read or look",
             "it cites attempt/log.md, and never opened it with read or look",
             *(f"{name} is in the paper's folder, and the run configuration does not name it"
               for name in ("run-config.yaml", "supplement-9.pdf"))])

@@ -6983,8 +6983,10 @@ def listed(value: Any) -> list | None:
 
 
 def review_definition(name: str) -> dict:
-    """One definition from the registered review schema (``concern``, ``method_row``)."""
-    return full_schema(expand(DEFAULT_REVIEW_SCHEMA))["definitions"][name]
+    """One definition from the registered review schema (``concern``, ``method_row``),
+    with the others beside it, since one may refer to another."""
+    definitions = full_schema(expand(DEFAULT_REVIEW_SCHEMA))["definitions"]
+    return {**definitions[name], "definitions": definitions}
 
 
 def shape_defects(item: dict, definition: str) -> list[str]:
@@ -7175,6 +7177,18 @@ METHOD_ASPECTS = ("method", "inputs", "tolerance", "classification")
 TRISTATE = ("yes", "no", "unknown")
 METHOD_ROW_FIELDS = ("target_id", "as_planned", "aspects", "departure", "outcome_affected",
                      "after_published_value", "evidence")
+# Reviewer v1.5 (Shawn, 2026-12-29): each row lists the conditions of the
+# plan's method, each beside the line that carries it out. In a trial a
+# reviewer had read the plan and the script in full, and wrote that the method
+# followed the plan, though a condition of it had been dropped: its row did not
+# have to show the comparison.
+ROW_CONDITIONS_FROM = (1, 5)
+#: A number that stands alone in a plan's words: not the 4 of T04, or the 2 of S2.
+PLAN_NUMBER_RE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*")
+LEFT_OUT_RE = re.compile(r"\s*(?:\.\.\.|…)\s*")
+SAME_SIGNS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-",
+                            "\u2011": "-", "\u00a0": " "})
+SHORTEST_QUOTE = 6  # characters: less than that would be found in any file
 
 
 def version_tuple(text: Any) -> tuple[int, ...] | None:
@@ -7183,7 +7197,108 @@ def version_tuple(text: Any) -> tuple[int, ...] | None:
     return tuple(int(p) for p in parts) if parts else None
 
 
-def row_defects(row: dict, target_dir: Path | None) -> list[str]:
+def in_plain_signs(text: Any) -> str:
+    """A text as quotations are compared: one space for any white space, plain
+    quotation marks and dashes, and no backslash before a quotation mark (the
+    plan is read as JSON)."""
+    return " ".join(str(text).translate(SAME_SIGNS).replace('\\"', '"').split())
+
+
+def quoted_spans(quote: Any, source: str) -> list[tuple[int, int]]:
+    """Where a quotation stands in ``source`` (both by ``in_plain_signs``).
+
+    ``...`` may leave something out: each part must then stand in ``source``,
+    in order. Returns every place it stands in, or [] when it does not.
+    """
+    quote = in_plain_signs(quote)
+    if not quote:
+        return []
+    whole = [(m.start(), m.end()) for m in re.finditer(re.escape(quote), source)]
+    parts = [part for part in LEFT_OUT_RE.split(quote) if part]
+    if whole or len(parts) < 2:
+        return whole
+    spans, at = [], 0
+    for part in parts:
+        start = source.find(part, at)
+        if start < 0:
+            return []
+        at = start + len(part)
+        spans.append((start, at))
+    return spans
+
+
+def planned_methods(target_dir: Path | None) -> dict[str, str]:
+    """Each target's ``comparison_method`` in the attempt's approved plan."""
+    plan = (read_record(target_dir, PLAN_FILE) or {}).get("plan") if target_dir else None
+    targets = plan.get("verification_targets") if isinstance(plan, dict) else None
+    return {str(t.get("target_id")): in_plain_signs(t.get("comparison_method") or "")
+            for t in listed(targets) or [] if isinstance(t, dict)}
+
+
+def condition_defects(row: dict, target_dir: Path | None, method: str | None) -> list[str]:
+    """What is wrong with a method row's list of the plan's conditions.
+
+    A program cannot say whether a line of code does what a plan asks. It can
+    say whether the reviewer looked: each quotation must be in its source, no
+    number of the plan's method may be passed over, since a threshold that was
+    dropped leaves no trace in the script, and the row's answer must follow
+    from its list.
+
+    Args:
+        row: The method row, whose shape ``shape_defects`` checks.
+        target_dir: The attempt, for the files quoted from; None checks none.
+        method: The plan's ``comparison_method`` (``planned_methods``); None
+            or empty checks no quotation from it.
+    """
+    defects: list[str] = []
+    covered: list[tuple[int, int]] = []
+    texts: dict[str, str | None] = {}
+    conditions = [c for c in listed(row.get("conditions")) or [] if isinstance(c, dict)]
+    for condition in conditions:
+        shown = in_plain_signs(condition.get("plan"))[:80]
+        name, line = (None if str(condition.get(key)).strip(" `").lower() in ("none", "null", "")
+                      else condition[key] for key in ("file", "script"))
+        same = condition.get("same")
+        if method:
+            spans = quoted_spans(condition.get("plan"), method)
+            covered += spans
+            if not spans:
+                defects.append(f"“{shown}” is not in the plan's comparison_method")
+        if (name is None) != (line is None):
+            defects.append(f"“{shown}” has a file without a line, or a line without a file")
+        elif line is None:
+            if same == "yes":
+                defects.append(f"“{shown}” is called the same, and no line is quoted for it")
+        elif target_dir is not None:
+            rel = evidence_rel(target_dir, str(name))
+            if rel not in texts:
+                path = inside(target_dir, rel)
+                texts[rel] = in_plain_signs(path.read_text(encoding="utf-8", errors="replace")
+                                            ) if path is not None and path.is_file() else None
+            if texts[rel] is None:
+                defects.append(f"{name} is not a file in the attempt")
+            elif len(in_plain_signs(line)) < SHORTEST_QUOTE:
+                defects.append(f"the line quoted for “{shown}” is too short to be found")
+            elif not quoted_spans(line, texts[rel]):
+                defects.append(f"the line quoted for “{shown}” is not in {name}")
+    missed = [m for m in PLAN_NUMBER_RE.finditer(method or "")
+              if not any(start <= m.start() and m.end() <= end for start, end in covered)]
+    if missed:
+        places = "; ".join(f"“{method[max(0, m.start() - 30):m.end() + 20]}”" for m in missed[:3])
+        defects.append(f"it passes over {len(missed)} number(s) of the plan's comparison_method: "
+                       f"{places}")
+    answers = {str(c.get("same")) for c in conditions}
+    if row.get("as_planned") == "yes" and answers - {"yes"}:
+        defects.append("it says as planned, but not every condition is the same")
+    if "no" in answers and row.get("as_planned") == "no" \
+            and not {"method", "inputs"} & set(map(str, listed(row.get("aspects")) or [])):
+        defects.append("a condition differs, but neither the method nor the inputs are named")
+    if "no" in answers and row.get("as_planned") == "unable_to_verify":
+        defects.append("a condition differs, but it says that it could not verify")
+    return defects
+
+
+def row_defects(row: dict, target_dir: Path | None, conditions: bool = False) -> list[str]:
     """What is malformed in one method row (gate 1.3.2, criterion 2).
 
     A row carries every field of the schema and says whether the target's
@@ -7196,12 +7311,13 @@ def row_defects(row: dict, target_dir: Path | None) -> list[str]:
     credits it nor guesses which answer was meant.
     """
     defects: list[str] = []
-    missing = [field for field in METHOD_ROW_FIELDS if field not in row]
+    fields = (*METHOD_ROW_FIELDS, *(("conditions",) if conditions else ()))
+    missing = [field for field in fields if field not in row]
     if missing:
         defects.append(f"it lacks {', '.join(missing)}")
     defects += [f"it breaks the row schema at {problem}"
                 for problem in shape_defects(row, "method_row")
-                if "is a required property" not in problem]
+                if not (problem.startswith("(root)") and "is a required property" in problem)]
     verdict = row.get("as_planned")
     if verdict not in METHOD_VERDICTS:
         defects.append(f"its as_planned is {verdict!r}, not {', '.join(METHOD_VERDICTS)}")
@@ -7270,10 +7386,14 @@ def method_issues(payload: dict, locked: list[str] | None,
 
     Each flag is fingerprinted with the row, its evidence files, and the
     target's comparison record, so a changed declaration or evidence needs
-    a new ruling. A review with no rows is a paper-wide defect when the
-    reviewer is v1.4 or later, or the gate is 1.3.2 or later (which no
-    longer raises the method-adherence obligation); an earlier review of
-    an earlier gate's attempt keeps that obligation instead.
+    a new ruling. From reviewer v1.5 a row also lists the plan's conditions
+    (``condition_defects``): a "yes" whose list does not hold is malformed,
+    and any other row's flag says what is wrong with its list.
+
+    A review with no rows is a paper-wide defect when the reviewer is v1.4 or
+    later, or the gate is 1.3.2 or later (which no longer raises the
+    method-adherence obligation); an earlier review of an earlier gate's
+    attempt keeps that obligation instead.
     """
     rows = payload.get("method_assessment")
     records = target_records(target_dir) if target_dir is not None else {}
@@ -7294,6 +7414,8 @@ def method_issues(payload: dict, locked: list[str] | None,
                            "assessment is not a list, so it bears on the whole paper until a "
                            "human rules it", files={"rows": json_digest(rows)})]
     issues: list[Issue] = []
+    lists_conditions = (agent_version(payload) or (0, 0)) >= ROW_CONDITIONS_FROM
+    methods = planned_methods(target_dir) if lists_conditions else {}
     by_target: dict[str, list[dict]] = {}
     for n, row in enumerate(rows):
         if not isinstance(row, dict):
@@ -7325,10 +7447,19 @@ def method_issues(payload: dict, locked: list[str] | None,
                 files={"rows": json_digest(given), "record": json_digest(record)}))
             continue
         row = given[0]
-        evidence = [evidence_rel(target_dir, str(p)) for p in listed(row.get("evidence")) or []]
+        quoted = [c["file"] for c in listed(row.get("conditions")) or []
+                  if isinstance(c, dict) and isinstance(c.get("file"), str)]
+        evidence = [evidence_rel(target_dir, str(p)) for p in dict.fromkeys(
+            [*(listed(row.get("evidence")) or []), *quoted])]
         files = {"row": json_digest(row), "record": json_digest(record),
                  **(file_digests(target_dir, *evidence) if target_dir is not None else {})}
-        defects = row_defects(row, target_dir)
+        defects = row_defects(row, target_dir, lists_conditions)
+        listing = (condition_defects(row, target_dir, methods.get(target))
+                   if lists_conditions and not defects else [])
+        # A departure that the reviewer found stands, whatever is wrong with
+        # its list; a "yes" rests on the list, and cannot stand without it.
+        if row.get("as_planned") == "yes":
+            defects += listing
         if defects:
             issues.append(Issue.flag(
                 "method-unassessed", target, f"{target}: the review's method row is malformed "
@@ -7336,6 +7467,8 @@ def method_issues(payload: dict, locked: list[str] | None,
                 f"plan ({claim}); a human rules on it", targets=[target], files=files))
             continue
         departure = str(row.get("departure") or "")[:300]
+        if listing:
+            departure += f" [and its list of the plan's conditions: {'; '.join(listing)}]"
         aspects = ", ".join(map(str, listed(row.get("aspects")) or [])) or "none named"
         detail = (f"aspects: {aspects}; outcome "
                   f"affected: {row.get('outcome_affected')}; made after the published value "
@@ -7985,10 +8118,14 @@ def boxed_problems(boxed: dict | None, staging: dict, papers: list[str]) -> list
 
 
 def cited_files(payload: dict | None) -> list[str]:
-    """Every file that a review cites, in its concerns and its method rows."""
+    """Every file that a review cites, in its concerns and its method rows,
+    those among them that a row quotes a line from."""
     items = [item for key in ("concerns", "method_assessment")
              for item in listed((payload or {}).get(key)) or [] if isinstance(item, dict)]
-    return sorted({str(path) for item in items for path in listed(item.get("evidence")) or []})
+    quoted = [c.get("file") for item in items for c in listed(item.get("conditions")) or []
+              if isinstance(c, dict)]
+    return sorted({str(path) for item in items for path in listed(item.get("evidence")) or []}
+                  | {str(path) for path in quoted if path is not None})
 
 
 def cited_problems(payload: dict | None, sealed: dict[str, str], target_dir: Path,

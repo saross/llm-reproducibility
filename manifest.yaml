@@ -191,10 +191,10 @@ reproduction:
       last_updated: "2026-10-03"
       description: Structured-output contract for reproduction-executor spawns (self-report; persistence verified from disk, invariant 6)
     review_output:
-      version: "1.1"
+      version: "1.2"
       file: reproduction-system/schemas/adversarial-review-output.json
-      last_updated: "2026-10-18"
-      description: Structured-output contract for adversarial-reviewer spawns (five framework dimensions, CONFIRMED/QUALIFIED/CHALLENGED). v1.1 (2026-10-18, gate 1.3.2) adds concerns, each with a stable id, its dimension, an explicit scope (locked targets, or the paper), and its evidence files; the lane makes each its own issue, so a ruling can resolve it per target; and method_assessment, one row per locked target (as planned yes, no, or unable to verify; the aspects that departed; outcome affected; decided after the published value was seen; evidence), read against the executor's declaration
+      last_updated: "2026-12-29"
+      description: Structured-output contract for adversarial-reviewer spawns (five framework dimensions, CONFIRMED/QUALIFIED/CHALLENGED). v1.1 (2026-10-18, gate 1.3.2) adds concerns, each with a stable id, its dimension, an explicit scope (locked targets, or the paper), and its evidence files; the lane makes each its own issue, so a ruling can resolve it per target; and method_assessment, one row per locked target (as planned yes, no, or unable to verify; the aspects that departed; outcome affected; decided after the published value was seen; evidence), read against the executor's declaration. v1.2 (2026-12-29) adds conditions to each row, every condition of the plan's comparison_method quoted beside the line that carries it out, which the lane checks
     comparison_record:
       version: "1.2"
       file: reproduction-system/schemas/comparison-record.json
@@ -587,18 +587,18 @@ agent_definitions:
     sha256: "b8cfac3fd5c05e320c71e48ba3988b4b980fd3293f561a96842c37ef471356f4"
   adversarial-reviewer:
     file: .claude/agents/adversarial-reviewer.md
-    version: "1.4.2"
+    version: "1.5"
     model: claude-opus-5-5
-    sha256: "787a9dec9318a43aa4b69a8802293250938c3149018320de2fd921653a20c7e8"
+    sha256: "d079f077fe377e79742016692c0b26d1cedf3b1c23bf1b3037c5fd2e3fc8dbc4"
   # The same instructions for review-only runs, whose reviewer can open only the
   # sealed files (wiki/planning/reviewer-readable-inputs-design.md). It carries the
   # version of the text it mirrors: the lane reads concerns by that version, and
   # tests/test_review_only_mode.py holds the two in step.
   adversarial-reviewer-boxed:
     file: .claude/agents/adversarial-reviewer-boxed.md
-    version: "1.4.2"
+    version: "1.5"
     model: claude-opus-5-5
-    sha256: "cc1a3d8611ea6d51a6df847e281033da42b733efb425434cae6118cac2687bad"
+    sha256: "a780f02aff8aa5129154e6a10d631299076b2f8a3fec3727fbe4b2e5ca924e4a"
 
 # Reference datasets read as ground truth by registered analyses
 # (monitoring plan §4 class E8; §9 Q4: register-without-rewrite —

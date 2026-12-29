@@ -844,6 +844,176 @@ class ReviewConcernTests(unittest.TestCase):
         self.assertIn("review-concern:C1", [i["id"] for i in doc["issues"]])
 
 
+def condition(plan: str, script: str | None = "keep <- d[d$freq > 2, ]", same: str = "yes",
+              file: str | None = "compare.R") -> dict:
+    """One condition of a v1.5 method row."""
+    return {"plan": plan, "file": None if script is None else file, "script": script, "same": same}
+
+
+class RowConditionTests(unittest.TestCase):
+    """The plan's conditions in each method row (reviewer v1.5; Shawn, 2026-12-29).
+
+    In a trial the comparison looked up 291 pairs where the plan has the 32 of
+    a frequency above 2. The reviewer had read both in full, and its row said
+    that the method followed the plan.
+    """
+
+    METHOD = ("Run the authors' code unmodified. A read-only lookup of the S1 objects carrying "
+              "both motifs of each frequency > 2 bigram (T04, S2), compared with the 130 \"boxed\" "
+              "cells to 2 dp.")
+    GOOD = [condition("Run the authors' code unmodified", "source('S2.R')", file="run.R"),
+            condition("each frequency > 2 bigram"),
+            condition("compared with the 130 \"boxed\" cells to 2 dp", "round(x, 2) == boxed")]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name) / "paper-a" / "reproduction" / "attempt-01"
+        write(self.dir / lane.PLAN_FILE, json.dumps({"plan": {"verification_targets": [
+            {"target_id": "T01", "comparison_method": self.METHOD}]}}))
+        write(self.dir / "comparisons" / "t02.csv", "a,b\n1,2\n")
+        write(self.dir / "run.R", "source('S2.R')\n")
+        write(self.dir / "compare.R", "d <- read.csv(\"t.csv\")\nkeep <- d[d$freq > 2,\n          ]\n"
+              "ok <- round(x, 2) == boxed\nmsg <- \"the \u2018boxed\u2019 cells\"\n")
+
+    def issues(self, conditions, as_planned: str = "yes", version: str = "v1.5", **fields) -> dict:
+        row = method_row("T01", as_planned, **fields)
+        if conditions is not None:
+            row["conditions"] = conditions
+        return {r["id"]: r["message"] for r in lane.issue_records(lane.method_issues(
+            review_payload(rows=[row], version=version), ["T01"], self.dir))}
+
+    def test_a_list_that_holds_raises_nothing(self):
+        self.assertEqual(self.issues(self.GOOD), {})
+        whole = condition(self.METHOD)
+        self.assertEqual(self.issues([whole]), {})
+        for path in ("/review/attempt/compare.R", str(self.dir / "compare.R")):
+            self.assertEqual(self.issues([{**whole, "file": path}]), {}, path)
+
+    def test_a_condition_that_is_passed_over_leaves_the_target_unassessed(self):
+        """The trial's own fault: nothing in the script tells that a limit is gone."""
+        found = self.issues([self.GOOD[0], condition("A read-only lookup of the S1 objects "
+                                                     "carrying both motifs"), self.GOOD[2]])
+        message = found.pop("method-unassessed:T01")
+        self.assertEqual(found, {})
+        self.assertIn("passes over 1 number(s)", message)
+        self.assertIn("each frequency > 2 bigram", message)
+        # Every place counts, not every value: the 2 of "2 dp" does not stand for this one. The
+        # digits of T04 and S2 are names, and need no quotation.
+        self.assertIn("passes over 2 number(s)", self.issues(
+            [condition("each frequency > 2 bigram")])["method-unassessed:T01"])
+
+    def test_a_condition_that_differs_makes_a_departure(self):
+        gone = [*self.GOOD[:1], condition("each frequency > 2 bigram", None, "no"), self.GOOD[2]]
+        self.assertIn("not every condition is the same",
+                      self.issues(gone)["method-unassessed:T01"])
+        self.assertEqual(list(self.issues(gone, "no")), ["method-deviation:reviewer:T01"])
+        # The definition says to write `none`; the word is as good as an empty field.
+        for word in ("none", "`none`", "None", ""):
+            for file in (None, word):
+                written = [gone[0], {**gone[1], "script": word, "file": file}, gone[2]]
+                self.assertNotIn("its list", self.issues(written, "no")[
+                    "method-deviation:reviewer:T01"], (word, file))
+        self.assertNotIn("its list", self.issues(gone, "no")["method-deviation:reviewer:T01"])
+        self.assertIn("neither the method nor the inputs are named", self.issues(
+            gone, "no", aspects=["classification"])["method-deviation:reviewer:T01"])
+        self.assertIn("could not verify", self.issues(
+            gone, "unable_to_verify")["method-unverified:T01"])
+
+    def test_each_quotation_must_be_in_its_source(self):
+        for wrong, said in (
+                (condition("each frequency > 3 bigram"), "is not in the plan's"),
+                (condition("frequency", "keep <- d[d$freq > 3, ]"), "is not in compare.R"),
+                (condition("frequency", file="gone.R"), "gone.R is not a file in the attempt"),
+                (condition("frequency", file="../../../x"), "is not a file in the attempt"),
+                (condition("frequency", "d <-"), "too short"),
+                (condition("frequency", None), "no line is quoted for it"),
+                ({**condition("frequency"), "file": None}, "a line without a file"),
+                (condition("frequency", None, "unable"), "not every condition is the same")):
+            message = self.issues([*self.GOOD, wrong])["method-unassessed:T01"]
+            self.assertIn(said, message)
+            self.assertNotIn("passes over", message)
+
+    def test_a_faulty_list_never_hides_a_departure(self):
+        """The reviewer's finding stands, and its flag says what is wrong with the list."""
+        found = self.issues([condition("frequency", "no such line")], "no")
+        message = found.pop("method-deviation:reviewer:T01")
+        self.assertEqual(found, {})
+        self.assertIn("T01 compared another way", message)
+        self.assertIn("is not in compare.R", message)
+        self.assertIn("passes over 3 number(s)", message)
+
+    def test_a_quotation_may_be_written_as_reviewers_write(self):
+        spans = lambda quote: lane.quoted_spans(quote, lane.in_plain_signs(self.METHOD))  # noqa: E731
+        for quote in ("each  frequency >\n2 bigram", "the 130 \\\"boxed\\\" cells",
+                      "the 130 “boxed” cells", "Run the authors’ code", "both motifs ... 130",
+                      "A read-only lookup … each frequency > 2"):
+            self.assertTrue(spans(quote), quote)
+        for quote in ("", " ", "...", "130 ... both motifs", "both motifs ... 131", "Frequency"):
+            self.assertEqual(spans(quote), [], quote)
+        # What is left out is not covered.
+        self.assertIn("passes over 1 number(s)", self.issues([
+            condition("Run the authors' code ... each frequency"),
+            condition("compared with the 130 ... to 2 dp")])["method-unassessed:T01"])
+
+    def test_an_earlier_reviewer_is_read_as_before(self):
+        self.assertEqual(self.issues(None, version="v1.4"), {})
+        self.assertIn("it lacks conditions", self.issues(None)["method-unassessed:T01"])
+        self.assertIn("conditions", self.issues([])["method-unassessed:T01"])
+        self.assertIn("conditions", self.issues([{"plan": "frequency"}])["method-unassessed:T01"])
+
+    def test_a_changed_script_needs_a_new_ruling(self):
+        def prints() -> str:
+            row = {**method_row("T01", "no"), "conditions": self.GOOD}
+            issue, = lane.issue_records(lane.method_issues(
+                review_payload(rows=[row], version="v1.5"), ["T01"], self.dir))
+            return issue["fingerprint"]
+        was = prints()
+        write(self.dir / "compare.R", (self.dir / "compare.R").read_text() + "# later\n")
+        self.assertNotEqual(prints(), was)
+
+    def test_the_trials_own_case_on_the_real_plan(self):
+        """T06 of attempt 03, as its reviewer would have had to write it."""
+        attempt = (REPO_ROOT / "studies/open-science-compliance/outputs/herskind-riede-2024"
+                   / "reproduction/attempt-03")
+        method = lane.planned_methods(attempt)["T06"]
+        script = "single_cls <- pairs$classes[pairs$single_class]"
+        told = ["Run the authors' code unmodified.", "a read-only lookup of the Chronology values "
+                "of S1 objects carrying both motifs", "flagging bigrams confined to a single "
+                "chronology class, compared with the boxed cells"]
+        row = {"as_planned": "yes", "aspects": [], "conditions": [
+            condition(plan, script, file="compare-results.R") for plan in told]}
+        said = lane.condition_defects(row, attempt, method)
+        self.assertEqual(len(said), 1)
+        self.assertIn("frequency > 2 bigram", said[0])
+        row["conditions"].append(condition("each frequency > 2 bigram", script,
+                                           file="compare-results.R"))
+        self.assertEqual(lane.condition_defects(row, attempt, method), [])
+
+    def test_every_real_plan_can_be_quoted_whole(self):
+        found = 0
+        for path in (REPO_ROOT / "studies/open-science-compliance/outputs").glob(
+                f"*/reproduction/*/{lane.PLAN_FILE}"):
+            for target, method in lane.planned_methods(path.parent).items():
+                row = {"as_planned": "yes", "conditions": [{
+                    "plan": method, "file": None, "script": None, "same": "yes"}]}
+                self.assertEqual(len(lane.condition_defects(row, None, method)), 1, target)
+                found += 1
+        self.assertGreater(found, 80)
+
+    def test_both_definitions_say_it_in_the_approved_words(self):
+        approved = ("For every target, before you judge its row, list each condition in the plan's "
+                    "`comparison_method`: every threshold, subset, filter, named input, and rule of "
+                    "comparison. Quote it in the plan's own words. Beside it, quote the line of the "
+                    "comparison script that carries it out, or write `none`. A condition with "
+                    "`none`, or whose line does something wider, narrower, or different, is a "
+                    "departure: `as_planned` is `no`, with the aspect `method` or `inputs`, "
+                    "whatever the result, and whether or not anyone declared it.")
+        for name in ("adversarial-reviewer", "adversarial-reviewer-boxed"):
+            text = (REPO_ROOT / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8")
+            self.assertIn(approved, " ".join(text.split()), name)
+
+
 class MethodRowTests(unittest.TestCase):
     """The reviewer's per-target method rows (gate 1.3.2, criterion 2).
 
