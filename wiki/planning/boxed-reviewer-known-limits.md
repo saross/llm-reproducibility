@@ -64,6 +64,8 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
   eight wrong values, and did not support the verdict. The true rate could still be as low as 37%. Misread figures have not been tried.
 - **C6. CHALLENGED and QUALIFIED count areas, and do not weigh them:** one or two areas of concern give QUALIFIED, three or more CHALLENGED. In the trial the same finding gave both. Go by whether the reviewer supports the verdict, and by its
   concerns.
+- **C7. It missed a changed method that nobody had admitted.** In a second trial (29 December, one run) the comparison of one target covered 291 pairs where the plan has 32, and that alone made the result. The reviewer had read the plan and the
+  script in full, and wrote that the method followed the plan. It did report two harmless departures on other targets. Finding an undeclared departure is left to the reviewer alone (gate 1.3.2), so **settle this before the pilot.**
 - **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again. Five papers could mean about a
   hundred, by extrapolation.
 - **C3. The reviewer of an ordinary run (execute mode) is not boxed.** It has general tools and a list of what is forbidden. In December four reviews each found a hole in that list.
