@@ -290,7 +290,7 @@ def only_instruments(texts: list[str], instruments: list[str]) -> bool:
     Claude Code saves a long push to a file and gives only its start, which may end within a line.
     """
     lines = [line for text in texts for line in text.split("\n")]
-    return bool(instruments) and all(
+    return bool(instruments) and any(lines) and all(
         AROUND_RE.fullmatch(line) or line == PUSHED or any(i.startswith(line) for i in instruments)
         for line in lines)
 
@@ -315,8 +315,9 @@ def others(rows: list[dict], uses: list[dict], stopped: list[dict],
             text = "\n".join(texts if kind == "hook_success" else words(given))
             if kind == "hook_additional_context" and only_instruments(texts, instruments):
                 passes = True  # and what Claude Code put round them names a file of its own
-                text = "\n".join(line for line in "\n".join(texts).split("\n")
-                                 if not AROUND_RE.fullmatch(line))
+                kept = (x for x in "\n".join(texts).split("\n") if not AROUND_RE.fullmatch(x))
+                rest = words({key: value for key, value in given.items() if key != "content"})
+                text = "\n".join([*kept, *rest])
             found.append({"kind": kind, "row": at, "passes": passes, "text": text})
         if content is None:
             continue

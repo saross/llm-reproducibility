@@ -477,6 +477,30 @@ def test_the_start_of_the_instruments_passes_and_nothing_added_to_it(tmp_path: P
     assert len(session.found()["questions"]) == 1
 
 
+def test_a_push_in_a_form_not_known_does_not_pass_unread(tmp_path: Path) -> None:
+    """With no text where the audit looks, there was nothing to object to, and nothing to search."""
+    (tmp_path / "rules.md").write_text("# Rules\n\nOne rule.\n")
+    session = Session(tmp_path, box.seal(
+        tmp_path / "root", [("instruments/rules.md", tmp_path / "rules.md")], []))
+    row = {"type": "attachment", "attachment": {"type": "hook_additional_context"}}
+    session.rows.insert(3, row)
+    session.ask("read", path="instruments/rules.md")
+    said = "The last review said QUALIFIED."
+    tells = lambda text: [w for w in ("QUALIFIED",) if w in text]  # noqa: E731
+    for fields in ({}, {"content": []}, {"content": [""]}, {"additionalContext": said},
+                   {"content": [], "additionalContext": said}):
+        row["attachment"] = {"type": "hook_additional_context", **fields}
+        question, = session.found(tells=tells)["questions"]
+        assert ("WHICH MENTIONS QUALIFIED" in question) is ("additionalContext" in fields)
+    # Beside a good text, what else the row holds is searched as well.
+    row["attachment"] = {"type": "hook_additional_context", "content": ["# Rules"],
+                         "hookName": "SubagentStart"}
+    assert session.found(tells=tells)["questions"] == []
+    row["attachment"]["note"] = said
+    question, = session.found(tells=tells)["questions"]
+    assert question.endswith("WHICH MENTIONS QUALIFIED")
+
+
 def test_the_push_hook_says_what_the_audit_passes(session: Session) -> None:
     hook = (REPO / ".claude" / "hooks" / "subagent-push.py").read_text(encoding="utf-8")
     said = "".join(re.findall(r'"([^"]*)"', hook[hook.index('context = ('):].split(' + "', 1)[0]))
