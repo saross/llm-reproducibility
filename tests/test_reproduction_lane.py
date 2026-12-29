@@ -2180,25 +2180,16 @@ class LaunchManifestTests(unittest.TestCase):
         """Review schema 1.2 asks for a list that no earlier review could have (2026-12-30)."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-
-            def git(*args: str) -> str:
-                return subprocess.run(["git", "-C", tmp, "-c", "user.name=t", "-c",
-                                       "user.email=t@t", "-c", "commit.gpgsign=false", *args],
-                                      check=True, capture_output=True, text=True, env=env
-                                      ).stdout.strip()
-            git("init", "-q")
-            commits = []
-            for required in (["a"], ["a", "b"]):
-                (root / "review.json").write_text(json.dumps({"required": required}))
-                git("add", "review.json")
-                git("commit", "-q", "--no-verify", "-m", "schema")
-                commits.append(git("rev-parse", "HEAD"))
+            git(root, "init", "-q")
+            for fields in (["a"], ["a", "b"]):
+                write(root / "review.json", json.dumps({"required": fields}))
+                git(root, "add", ".")
+                git(root, "commit", "-q", "-m", "schema")
             config = {"schemas": {"review": str(root / "review.json")}}
 
             def required(commit: str | None) -> list[str]:
                 return lane.contract_schema(config, "review", commit, root)["required"]
-            self.assertEqual([required(c) for c in commits], [["a"], ["a", "b"]])
+            self.assertEqual([required(c) for c in ("HEAD~1", "HEAD")], [["a"], ["a", "b"]])
             # When it cannot be read, today's: an unknown commit, or none named.
             self.assertEqual([required("0" * 40), required(None)], [["a", "b"]] * 2)
 
