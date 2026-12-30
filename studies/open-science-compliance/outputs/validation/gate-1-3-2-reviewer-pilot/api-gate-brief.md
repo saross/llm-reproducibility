@@ -26,12 +26,18 @@ its rulings.
 | Method rows | an answer for each target | the plan's conditions, each quoted beside the line that carries it out; the lane checks the quotations (review schema 1.2) |
 | What it read | what it says it read | matched against the box's own record; every page of the paper must have been in front of it |
 | Machine | amd-tower | amd2, which has attempt 04's image |
-| Tried before | never | six reviews of attempt 03, which count for nothing (below) |
+| Tried before | never | eight reviews of attempt 03, which count for nothing (below) |
 
-**The six reviews behind it,** all of attempt 03, on 2026-12-29. A rehearsal; three with a
-table copied wrongly on purpose, noticed in three of three (reviewer v1.4.2); two with a
-change of method that nobody had declared, missed by v1.4.2 and noticed by v1.5. So few
-runs say little about rates: three of three is consistent with a true rate as low as 37 per cent.
+**The eight reviews behind it,** all of attempt 03, on 2026-12-29 and 2026-12-30:
+
+| Review | v1.4.2 | v1.5 |
+| --- | --- | --- |
+| A rehearsal, nothing altered | 1 | none |
+| A table copied wrongly on purpose | noticed in 3 of 3 | noticed in 1 of 1 |
+| A change of method that nobody had declared | missed in 1 of 1 | noticed in 2 of 2 |
+
+So few runs say little about rates: for v1.5, one of one is consistent with a true rate as low
+as 5 per cent, and two of two with 22. Misread figures have not been tried.
 
 ## What runs
 
@@ -51,9 +57,9 @@ runs say little about rates: three of three is consistent with a true rate as lo
 **Why these models.** The study pins them. Changing one is a matter for the regression
 gate, and not for this run.
 
-**Basis.** The five trial runs on amd2 cost $3.53, $3.60, $4.09, $4.13, and $5.10, in 10 to 17
-minutes of the agents' time. The last is the only one with v1.5, whose lists make the answer
-longer. Attempt 03 has 20 targets, and attempt 04 has 18.
+**Basis.** The seven trial runs on amd2 cost $3.53 to $5.10, in 10 to 17 minutes of the agents'
+time. The three with v1.5, whose lists make the answer longer, cost $3.92, $4.33, and $5.10.
+Attempt 03 has 20 targets, and attempt 04 has 18.
 
 ## What was checked without a model (2026-12-30, on a throwaway clone on amd2)
 
@@ -93,8 +99,8 @@ longer. Attempt 03 has 20 targets, and attempt 04 has 18.
 
 **Before the day**
 
-- [ ] The two trial runs of v1.5 on the repaired code, one on each doctored copy, are done and
-      read. A miss in either comes back to Shawn before anything else.
+- [x] 2026-12-30 The two trial runs of v1.5 on the repaired code, one on each doctored copy, are
+      done and read. Both faults were noticed, and both audits are clean.
 - [ ] The branch `design/reviewer-readable-inputs` is merged, with Shawn's yes to the push,
       to the pull request, and to the merge.
 - [ ] Shawn has read this file, and `wiki/planning/boxed-reviewer-known-limits.md`.
@@ -104,7 +110,7 @@ longer. Attempt 03 has 20 targets, and attempt 04 has 18.
 1. `git fetch`; `main` is level with `origin/main` and holds the merge; the tracked tree is clean.
 2. `grep -c "agent definition v1.5" .claude/agents/adversarial-reviewer-boxed.md` gives 1, and
    `venv/bin/python scripts/check-manifest-consistency.py` passes.
-3. `claude --version` gives 2.1.358, the version of all six earlier reviews. Automatic updates are
+3. `claude --version` gives 2.1.358, the version of all eight earlier reviews. Automatic updates are
    off on amd2 (`DISABLE_AUTOUPDATER` in `~/.claude/settings.json`) until the pilot ends.
 4. `docker image inspect llmr-herskind-riede-2024-attempt-04` succeeds. Without it the gate
    step fails, and nothing is reviewed.
@@ -167,10 +173,10 @@ re-run"). In this order:
   word.** QUALIFIED and CHALLENGED count areas with a concern (one or two, or three and more),
   and do not weigh them. In the trials the same finding gave both words.
 - **Expect about 25 rulings.** This is an extrapolation: about 15 are carried from attempt 04's
-  run (the gate's 6, the transcript audit's 2, about 7 of the executor's), and the one review by
-  v1.5 gave 9. Attempt 04 needed 19 the first time.
+  run (the gate's 6, the transcript audit's 2, about 7 of the executor's), and the three reviews
+  by v1.5 gave 8, 9, and 11. Attempt 04 needed 19 the first time.
 - **Expect harmless departures.** Reviewer v1.5 reports every difference from the plan, whatever
-  its effect. In the trial four of its five departures changed no result. The same matter may
+  its effect. In all three trials the same four departures changed no result. The same matter may
   come twice, as a method row and as a concern.
 - **One ruling is about the list of what else the reviewer was given.** The operator's rules for
   auto mode and the instructions of other servers are always on it. Look for anything that tells
