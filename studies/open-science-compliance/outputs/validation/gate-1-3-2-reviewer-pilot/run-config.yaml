@@ -22,10 +22,12 @@
 # cleared, from workflow run wf_4fd7a886-ada (agent a23bd74af4155b907,
 # launch commit 6b18505), carried by build-review-args, never re-run.
 #
-# Launch from a fresh Claude Code session on amd-tower, which holds attempt
-# 04's image (llmr-herskind-riede-2024-attempt-04): the gate step's
-# check-attempt needs it, and the review workflow script is new since the
-# last paid run (docs/agent-guidance.md, "Paid agentic runs").
+# Launch from a fresh Claude Code session on amd2 (2026-12-30; it was to be
+# amd-tower), which holds attempt 04's image
+# (llmr-herskind-riede-2024-attempt-04): the gate step's check-attempt needs
+# it, and the review workflow script is new since the last paid run
+# (docs/agent-guidance.md, "Paid agentic runs"). The reviewer is now the boxed
+# one, v1.5. How to launch it, and why so: api-gate-brief.md beside this file.
 
 run_id: gate-1-3-2-reviewer-pilot-2026-11
 config_version: "1.0"
@@ -62,7 +64,7 @@ rulings:
 agents:
   planner: reproduction-planner
   executor: reproduction-executor
-  reviewer: adversarial-reviewer
+  reviewer: adversarial-reviewer-boxed   # can open only the sealed files (2026-12-25)
 
 schemas:
   plan: reproduction-system/schemas/reproduction-plan-output.json

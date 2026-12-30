@@ -53,12 +53,15 @@ the same subagent instead of failing the batch item (§3.2 self-healing).
 from __future__ import annotations
 
 import fnmatch
+import functools
+import importlib.util
 import json
 import posixpath
 import re
 import sys
 import time
 from pathlib import Path
+from types import ModuleType
 
 # Fail-closed import (mirrors preflight-agent.py, audit item 3 2026-08-14):
 # if the shared library or PyYAML is unavailable, block rather than
@@ -678,6 +681,37 @@ def pull_verdict(declared: str, reads: list[dict], shell: list[dict]) -> tuple[s
     return "missing", ""
 
 
+@functools.cache
+def box_audit(path: Path) -> ModuleType:
+    """Load ``scripts/review-box-audit.py``, once, so that it matches a
+    transcript once for every file that its answer declares."""
+    spec = importlib.util.spec_from_file_location("review_box_audit", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def declared_verdict(declared: str, lines: list[str], reads: list[dict],
+                     shell: list[dict]) -> tuple[str, str]:
+    """How a declared pull was read, by whichever way its agent reads.
+
+    A boxed reviewer's files are all under ``/review/``, and it reads them
+    through ``scripts/review-box.py``. For those the server's own record
+    decides, matched to the transcript up to the accepted answer
+    (``scripts/review-box-audit.py``); a Read or a ``cat`` of such a path
+    proves nothing, since it is a path of the box. Anything else goes to
+    ``pull_verdict``, as before. A record that cannot be checked is not a
+    read (fail-closed).
+    """
+    if not declared.startswith("/review/"):
+        return pull_verdict(declared, reads, shell)
+    try:
+        return box_audit(REPO_ROOT / "scripts" / "review-box-audit.py").verdict(declared, lines)
+    except Exception as exc:  # noqa: BLE001 - whatever is wrong, the file is not shown to be read
+        return "errored", f"the box's record could not be checked: {exc}"
+
+
 def structured_output_from_transcript(lines: list[str]) -> dict | None:
     """Find the last schema-shaped structured output among tool_use inputs.
 
@@ -883,7 +917,7 @@ def validate(event: dict) -> int:
                 return block(agent_type, "pulled_files_read contains an empty path — "
                                          "declare the actual file read or remove the "
                                          "entry", ctx)
-            verdict, how = pull_verdict(declared_path, calls, shell)
+            verdict, how = declared_verdict(declared_path, lines, calls, shell)
             if verdict == "read":
                 continue
             # 2026-08-15: attempts are not reads — a declared pull whose

@@ -1,7 +1,19 @@
 #!/usr/bin/env python3
 """Deterministic orchestration helpers for the agentic reproduction lane.
 
-**Version:** 1.9
+**Version:** 1.10
+
+v1.10 (2026-12-30) boxes the reviewer of a review-only run and checks its
+comparison with the plan. ``stage-review`` seals the list of files that the
+reviewer may open, which it can reach only through ``scripts/review-box.py``;
+the run audit matches what it says it read with the box's own record
+(``scripts/review-box-audit.py``; rule in ``wiki/planning/what-counts-as-read.md``)
+and lists what else it was given, for a human to rule. Since review schema
+1.2 each method row quotes the plan's conditions beside the lines that carry
+them out, and ``condition_defects`` checks the quotations. The run audit and
+``persist-results`` hold an answer to the schema of its own launch commit
+(``contract_schema``). Known limits:
+``wiki/planning/boxed-reviewer-known-limits.md``.
 
 v1.9 (2026-10-31) keeps a review-only review independent of the review it
 replaces (Shawn, 2026-10-31). Information moves one way, from execution to
@@ -264,6 +276,7 @@ import contextlib
 import contextvars
 import hashlib
 import importlib.machinery
+import importlib.metadata
 import importlib.util
 import json
 import math
@@ -375,6 +388,27 @@ LEGACY_ATTEMPTS_FILE = "reproduction-system/legacy-attempts.yaml"
 DEFAULT_REGISTRY = "corpus/evidence-packs/declared-links.yaml"
 DEFAULT_CORPUS_ROOT = "~/corpora/llm-reproducibility"
 CORPUS_PREFIX = "$CORPUS_ROOT/"
+CORPUS_RECORD = "meta.json"
+RECORD_FACTS = ("doi", "title", "authors", "year", "journal")
+# The boxed reviewer (wiki/planning/reviewer-readable-inputs-design.md). The
+# reviewer's definition starts scripts/review-box.py on this same folder.
+BOX_ROOT = "~/.local/state/llmr-review-box"
+BOXED_REVIEWER = "adversarial-reviewer-boxed"
+BOX_PREFIX = "/review/"
+BOX_LIBRARY = ("openpyxl", "et_xmlfile")
+LANE_HOOK = "reproduction-system/runtime/hook.R"
+LANE_SHIMS = ("reproduction-system/runtime/r-shim.sh",
+              "reproduction-system/runtime/littler-shim.sh")
+# What every review rests on, by its name in the box: a boxed review counts
+# only if the records show these, and every page of the paper, given in full
+# before the answer. The instruments are among them because Claude Code gives
+# an agent only the start of a long push (all four reviewers of October 2026).
+REQUIRED_READING = ("attempt/reproduction-plan.json", "attempt/gate-report.json",
+                    "attempt/comparisons/comparison.json",
+                    "instruments/adversarial-review-framework.md", "instruments/invariants.md")
+INSTRUMENTS = "studies/open-science-compliance/protocol/instruments"
+VERDICT_RULES = f"{INSTRUMENTS}/verdicts-and-precision.md"
+COVERAGE_RULES = f"{INSTRUMENTS}/coverage-rules.md"
 # Quoted string literals naming a code file, as a wrapper would source or run it.
 CODE_REF_RE = re.compile(r"""["']([^"'\n]+?\.(?:R|r|Rmd|rmd|qmd|Rnw|py|ipynb|sh|jl))["']""")
 # Constructs that run code the gate cannot see by reading file names.
@@ -444,6 +478,7 @@ REVIEW_COPY_RE = re.compile(r"^\s*Review copy: (\S+)$", re.MULTILINE)
 RELAY_FRAME = "[Workflow harness — user request]"
 COMPUTED_FRAME = "[Workflow harness — computed task]"
 NEUTRAL_LAUNCH_RE = re.compile(r"\s*Run the approved stage\.?\s*", re.IGNORECASE)
+LAUNCH_SHOWN = 4_000  # characters of anything else typed that the human who rules is shown
 # Tokens in shell text that could name a local file: split on shell
 # punctuation; the blinding scan then drops URLs (a URL's path segment —
 # e.g. a Wikipedia /wiki/ link — is not a local access) and judges the rest,
@@ -472,6 +507,7 @@ def load_module(name: str, rel_path: str) -> ModuleType:
     loader = importlib.machinery.SourceFileLoader(name, str(REPO_ROOT / rel_path))
     spec = importlib.util.spec_from_loader(name, loader)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses look their own module up
     loader.exec_module(module)
     return module
 
@@ -861,6 +897,16 @@ def paper_inputs(paper: dict) -> dict:
             "supplements": supplements}
 
 
+def pushed_specs(agent_type: str) -> list[dict]:
+    """The instruments pushed to ``agent_type``, as the hooks' library gives them."""
+    sys.path.insert(0, str(HOOKS_DIR))
+    try:
+        import hooklib  # noqa: PLC0415 — hooks dir is not a package
+    finally:
+        sys.path.pop(0)
+    return hooklib.pushed_instruments(hooklib.load_manifest(), agent_type)
+
+
 def receipt_keys(agent_type: str) -> list[str]:
     """Names of the instruments pushed to ``agent_type`` — the receipt keys.
 
@@ -870,13 +916,7 @@ def receipt_keys(agent_type: str) -> list[str]:
     the push payload is spilled to a file the agent may not see the name
     attributes, and one planner keyed by file stem instead.
     """
-    sys.path.insert(0, str(HOOKS_DIR))
-    try:
-        import hooklib  # noqa: PLC0415 — hooks dir is not a package
-    finally:
-        sys.path.pop(0)
-    names = [spec["name"] for spec in hooklib.pushed_instruments(hooklib.load_manifest(),
-                                                                  agent_type)]
+    names = [spec["name"] for spec in pushed_specs(agent_type)]
     if not names:
         raise LaneError(f"no pushed instruments registered for {agent_type!r}")
     return names
@@ -995,19 +1035,28 @@ def cmd_build_plan_args(args: argparse.Namespace) -> int:
 
 
 def relayed_request(lines: list[str]) -> str | None:
-    """The user request the harness relayed into a workflow spawn, verbatim
-    (its indentation removed), or None when the spawn carries none."""
+    """What the operator typed that the harness passed on to a workflow's
+    agent (indentation removed), or None when it passed on nothing.
+
+    The message that started the workflow comes first, in a frame of its own.
+    Since December 2026 whatever else was typed in that session comes too, as
+    ``queued_command`` attachments (the rehearsal of 2026-12-29): each that is
+    not the first again is added, so that none goes unscreened.
+    """
+    framed, typed, begun = None, [], False
     for line in lines:
         try:
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
+        given = entry.get("attachment")
+        if isinstance(given, dict) and given.get("type") == "queued_command":
+            typed.append(textwrap.dedent(str(given.get("prompt") or "")).strip())
         message = entry.get("message")
         if not isinstance(message, dict):
             continue
-        if message.get("role") == "assistant":
-            return None
-        if message.get("role") != "user":
+        begun = begun or message.get("role") == "assistant"
+        if begun or framed is not None or message.get("role") != "user":
             continue
         content = message.get("content")
         text = (content if isinstance(content, str) else
@@ -1015,8 +1064,9 @@ def relayed_request(lines: list[str]) -> str | None:
                         if isinstance(b, dict) and b.get("type") == "text"))
         if text.startswith(RELAY_FRAME):
             body = text.split("\n", 1)[1] if "\n" in text else ""
-            return textwrap.dedent(body).strip()
-    return None
+            framed = textwrap.dedent(body).strip()
+    said = ([framed] if framed is not None else []) + [t for t in typed if t != framed]
+    return "\n\n".join(said) if said else None
 
 
 def first_user_text(lines: list[str]) -> str:
@@ -1943,6 +1993,9 @@ def cmd_build_exec_args(args: argparse.Namespace) -> int:
     if config["mode"] != "execute":
         raise LaneError(f"this run configuration is mode {config['mode']!r}: build its args "
                         f"with build-review-args")
+    if config["agents"]["reviewer"] == BOXED_REVIEWER:
+        raise LaneError(f"{BOXED_REVIEWER} can read only sealed files, and an execute run seals "
+                        f"none: use adversarial-reviewer")
     launch_commit = resolve_launch_commit()
     papers, skipped = [], []
     for paper in config["papers"]:
@@ -1991,6 +2044,9 @@ def cmd_build_review_args(args: argparse.Namespace) -> int:
     if config["mode"] != "review-only":
         raise LaneError(f"this run configuration is mode {config['mode']!r}: a review-only run "
                         f"needs mode: review-only")
+    if config["agents"]["reviewer"] != BOXED_REVIEWER:
+        raise LaneError(f"a review-only run needs agents.reviewer: {BOXED_REVIEWER}, which can "
+                        f"open only the files sealed for it")
     launch_commit = resolve_launch_commit()
     papers, skipped = [], []
     for paper in config["papers"]:
@@ -2017,10 +2073,21 @@ def cmd_build_review_args(args: argparse.Namespace) -> int:
                             f"before a review-only run")
         review_dir = Path(args.scratch_root).expanduser() / review_copy_folder(config, slug)
         papers.append({**item, "review_dir": str(review_dir.resolve()),
+                       "box_papers": [BOX_PREFIX + name for name in box_papers(paper)],
                        "executor": {key: entry.get(key) for key in (
                            "run_id", "workflow_run", "agent_id", "payload_sha256",
                            "launch_commit")}})
+    # Refused here, before any spend, rather than when the gate step seals.
+    reviewer_instruments(config)
+    for paper in config["papers"]:
+        free = json.dumps([paper.get("run_notes"), paper.get("deposits"), config.get("rulings")],
+                          ensure_ascii=False)
+        told = tells_of(free, config, paper["slug"])
+        if told:
+            raise LaneError(f"{paper['slug']}: the run notes, deposits, or rulings mention "
+                            f"{', '.join(told)}, and they go into the reviewer's prompt")
     emit_args({"mode": "review-only", "run_id": config["run_id"], "attempt": config["attempt"],
+               "run_config": str(Path(config["_path"]).resolve()),
                "effort": config["effort"], "launch_commit": launch_commit,
                "agent_types": {"reviewer": config["agents"]["reviewer"]},
                "receipt_keys": {"reviewer": receipt_keys(config["agents"]["reviewer"])},
@@ -2036,10 +2103,16 @@ def cmd_stage_review(args: argparse.Namespace) -> int:
     """Stage an attempt's reviewable state for a review-only reviewer.
 
     Prints the state copied and counts; the withheld records are counted,
-    not named, since their names under the attempt are blinded.
+    not named, since their names under the attempt are blinded. With a run
+    configuration it also seals the reviewer's list of files (``seal_review``)
+    and prints the review's identity, which the reviewer needs to read any.
     """
-    result = stage_review(args.attempt_dir.expanduser().resolve(), args.to)
+    target_dir = args.attempt_dir.expanduser().resolve()
+    result = stage_review(target_dir, args.to)
     shown = {**result, "withheld": len(result["withheld"])}
+    if args.config is not None:
+        shown.update(seal_review(load_config(args.config), target_dir, result,
+                                 args.paper_sha256))
     print(json.dumps(shown, indent=2, ensure_ascii=False))
     return 0
 
@@ -3764,6 +3837,31 @@ def manifest_at(repo_root: Path, commit: str | None) -> dict | None:
         return yaml.safe_load(proc.stdout.decode("utf-8")) or {}
     except yaml.YAMLError:
         return None
+
+
+def contract_schema(config: dict, key: str, commit: str | None,
+                    repo_root: Path = REPO_ROOT) -> dict:
+    """The registered schema that a run's answers were held to: the one
+    committed at its launch, or today's when that cannot be read.
+
+    As with ``manifest_at``: review schema 1.2 asks for a list in every method
+    row, and read by it every review of the day before failed its receipts
+    when it was audited again (an audit of reviewer v1.5, 2026-12-30).
+    """
+    path = expand(config["schemas"][key])
+    if commit and repo_root in path.parents:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "show",
+             f"{commit}:{path.relative_to(repo_root).as_posix()}"],
+            capture_output=True, check=False, env=env)
+        try:
+            schema = json.loads(proc.stdout) if proc.returncode == 0 else None
+        except ValueError:
+            schema = None
+        if isinstance(schema, dict):
+            return schema
+    return full_schema(path)
 
 
 # The lane files a run stages from the repository, which the launcher binding
@@ -6894,8 +6992,11 @@ def evidence_rel(target_dir: Path | None, text: str) -> str:
     Attempt-relative and ``$CORPUS_ROOT/`` paths are kept. An absolute (or
     ``~``) path inside the attempt or the corpus store is rewritten to that
     form, so a reviewer quoting the prompt's absolute paper path binds the
-    same file. Anything else is returned unchanged and resolves to nothing.
+    same file; so is a path in the box (``cited_path``). Anything else is
+    returned unchanged and resolves to nothing.
     """
+    if target_dir is not None:
+        text = cited_path(target_dir.resolve().parent.parent.name, text)
     if text.startswith(CORPUS_PREFIX) or not text.startswith(("/", "~")):
         return text
     path = Path(text).expanduser().resolve()
@@ -6919,8 +7020,10 @@ def listed(value: Any) -> list | None:
 
 
 def review_definition(name: str) -> dict:
-    """One definition from the registered review schema (``concern``, ``method_row``)."""
-    return full_schema(expand(DEFAULT_REVIEW_SCHEMA))["definitions"][name]
+    """One definition from the registered review schema (``concern``, ``method_row``),
+    with the others beside it, since one may refer to another."""
+    definitions = full_schema(expand(DEFAULT_REVIEW_SCHEMA))["definitions"]
+    return {**definitions[name], "definitions": definitions}
 
 
 def shape_defects(item: dict, definition: str) -> list[str]:
@@ -7111,6 +7214,31 @@ METHOD_ASPECTS = ("method", "inputs", "tolerance", "classification")
 TRISTATE = ("yes", "no", "unknown")
 METHOD_ROW_FIELDS = ("target_id", "as_planned", "aspects", "departure", "outcome_affected",
                      "after_published_value", "evidence")
+# Reviewer v1.5 (Shawn, 2026-12-29): each row lists the conditions of the
+# plan's method, each beside the line that carries it out. In a trial a
+# reviewer had read the plan and the script in full, and wrote that the method
+# followed the plan, though a condition of it had been dropped: its row did not
+# have to show the comparison.
+ROW_CONDITIONS_FROM = (1, 5)
+#: A number that stands alone in a plan's words: not the 4 of T04, or the 2 of S2.
+PLAN_NUMBER_RE = re.compile(r"(?<![\w.])\.?\d+(?:[.,]\d+)*")
+LEFT_OUT_RE = re.compile(r"\s*(?:\[\s*)?(?:\.{3,}|…)(?:\s*\])?\s*")
+#: A quotation may not begin or end inside a number: "freq > 2" is not in
+#: "freq > 25", nor in "freq > 2.5", "1,224" does not hold "224", nor "1e-5" "1".
+NUMBER_STARTS = r"(?<![\d.])(?!(?<=\d,)\d{3}(?!\d))"
+NUMBER_ENDS = r"(?!\d|\.\d|,\d{3}(?!\d)|[eE][-+]?\d)"
+#: Where one sentence of a plan's method ends and the next begins: before a
+#: capital, "(The", or "(ii)", and after a bracket before a small letter too
+#: ("(the package they used). k is checked").
+SENTENCE_RE = re.compile(r"(?<=[a-z0-9)\"'`])\.\s+(?=\(?[A-Z]|\([ivx]+\))"
+                         r"|(?<=\))\.\s+(?=[a-z])")
+SAME_SIGNS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-",
+                            "\u2011": "-", "\u00a0": " "})
+SHORTEST_QUOTE = 6  # characters: less than that would be found in any file
+LONGEST_GAP = 200  # characters that each ``...`` may leave out of what a file says
+LOOK_AHEAD = 8  # characters after a quotation that NUMBER_ENDS may have to see
+#: What shows a plan, and not that anything was done.
+NOT_CARRIED_OUT = (PLAN_FILE, PLAN_VIEW_FILE, APPROVAL_FILE)
 
 
 def version_tuple(text: Any) -> tuple[int, ...] | None:
@@ -7119,7 +7247,142 @@ def version_tuple(text: Any) -> tuple[int, ...] | None:
     return tuple(int(p) for p in parts) if parts else None
 
 
-def row_defects(row: dict, target_dir: Path | None) -> list[str]:
+def in_plain_signs(text: Any) -> str:
+    """A text as quotations are compared: one space for any white space, plain
+    quotation marks and dashes, and no backslash before a quotation mark (the
+    plan is read as JSON)."""
+    return " ".join(str(text).translate(SAME_SIGNS).replace('\\"', '"').split())
+
+
+def named(value: Any) -> str | None:
+    """A file or a line that a condition gives, or None where it says ``none``."""
+    text = str(value)
+    return None if text.strip(" `").lower() in ("none", "null", "") else text
+
+
+def quoted_spans(quote: Any, source: str, gap: int | None = None) -> list[tuple[int, int]]:
+    """Where a quotation stands in ``source`` (both by ``in_plain_signs``).
+
+    ``...`` may leave something out: each part must then stand in ``source``,
+    in order, and with ``gap`` no further than that from the part before it. A
+    quotation never begins or ends inside a number. Returns every place it
+    stands in, or [] when it does not.
+    """
+    def places(part: str, at: int = 0, end: int = len(source)) -> Iterator[tuple[int, int]]:
+        pattern = ((NUMBER_STARTS if part[0].isdigit() else "") + re.escape(part)
+                   + (NUMBER_ENDS if part[-1].isdigit() else ""))
+        return ((m.start(), m.end()) for m in re.compile(pattern).finditer(source, at, end))
+
+    quote = in_plain_signs(quote)
+    whole = list(places(quote)) if quote else []
+    parts = [part for part in LEFT_OUT_RE.split(quote) if part]
+    if whole or not parts:
+        return whole
+    if len(parts) == 1:
+        return list(places(parts[0]))
+    for first in places(parts[0]):
+        spans = [first]
+        for part in parts[1:]:
+            at = spans[-1][1]
+            # No further than the gap: to the end of a large file, from each
+            # place of the first part, took minutes (an audit, 2026-12-31).
+            end = len(source) if gap is None else at + gap + len(part) + LOOK_AHEAD
+            span = next(places(part, at, end), None)
+            if span is None or (gap is not None and span[0] - at > gap):
+                break
+            spans.append(span)
+        else:
+            return spans
+    return []
+
+
+def planned_methods(target_dir: Path | None) -> dict[str, str]:
+    """Each target's ``comparison_method`` in the attempt's approved plan."""
+    plan = (read_record(target_dir, PLAN_FILE) or {}).get("plan") if target_dir else None
+    targets = plan.get("verification_targets") if isinstance(plan, dict) else None
+    return {str(t.get("target_id")): in_plain_signs(t.get("comparison_method") or "")
+            for t in listed(targets) or [] if isinstance(t, dict)}
+
+
+def condition_defects(row: dict, target_dir: Path | None, method: str | None) -> list[str]:
+    """What is wrong with a method row's list of the plan's conditions.
+
+    A program cannot say whether a line of code does what a plan asks. It can
+    say whether the reviewer looked: each quotation must be in its source, and
+    the plan is no source for what was done; no number of the plan's method
+    may be passed over, since a threshold that was dropped leaves no trace in
+    the script; a method of several sentences is more than one condition; and
+    the row's answer must follow from its list.
+
+    Args:
+        row: The method row, whose shape ``shape_defects`` checks.
+        target_dir: The attempt, for the files quoted from; None checks none.
+        method: The plan's ``comparison_method`` (``planned_methods``). With
+            an attempt and no method, the list cannot be checked, which is a
+            defect of its own.
+    """
+    defects: list[str] = []
+    covered: list[tuple[int, int]] = []
+    texts: dict[str, str | None] = {}
+    conditions = [c for c in listed(row.get("conditions")) or [] if isinstance(c, dict)]
+    if not method and target_dir is not None:
+        defects.append("the plan's comparison_method for it cannot be read")
+    for condition in conditions:
+        shown = in_plain_signs(condition.get("plan"))[:80]
+        name, line = named(condition.get("file")), named(condition.get("script"))
+        same = condition.get("same")
+        if method:
+            spans = quoted_spans(condition.get("plan"), method)
+            # A bare "2" that stands at three places says nothing of which.
+            covered += [(start, end) for start, end in spans
+                        if re.search(r"[^\W\d_]", method[start:end])
+                        or len(quoted_spans(method[start:end], method)) == 1]
+            if not spans:
+                defects.append(f"“{shown}” is not in the plan's comparison_method")
+        if (name is None) != (line is None):
+            defects.append(f"“{shown}” has a file without a line, or a line without a file")
+        elif line is None:
+            if same == "yes":
+                defects.append(f"“{shown}” is called the same, and no line is quoted for it")
+        elif target_dir is not None:
+            rel = evidence_rel(target_dir, name)
+            path = inside(target_dir, rel)
+            if rel not in texts:
+                texts[rel] = in_plain_signs(path.read_text(encoding="utf-8", errors="replace")
+                                            ) if path is not None and path.is_file() else None
+            if texts[rel] is None:
+                defects.append(f"{name} is not a file in the attempt")
+            elif path.relative_to(target_dir.resolve()).parts[0] in (*NOT_CARRIED_OUT,
+                                                                     "superseded"):
+                defects.append(f"{name} cannot show that “{shown}” was carried out")
+            elif max(map(len, LEFT_OUT_RE.split(in_plain_signs(line)))) < SHORTEST_QUOTE:
+                defects.append(f"the line quoted for “{shown}” is too short to be found")
+            elif not quoted_spans(line, texts[rel], LONGEST_GAP):
+                apart = (f", or its parts stand more than {LONGEST_GAP} characters apart"
+                         if LEFT_OUT_RE.search(in_plain_signs(line)) else "")
+                defects.append(f"the line quoted for “{shown}” is not in {name}{apart}")
+    missed = [m for m in PLAN_NUMBER_RE.finditer(method or "")
+              if not any(start <= m.start() and m.end() <= end for start, end in covered)]
+    if missed:
+        places = "; ".join(f"“{method[max(0, m.start() - 30):m.end() + 20]}”" for m in missed[:3])
+        defects.append(f"it passes over {len(missed)} number(s) of the plan's comparison_method: "
+                       f"{places}")
+    # The same quotation twice is one condition (an audit, 2026-12-31).
+    sentences = len(SENTENCE_RE.split(method or ""))
+    if len({in_plain_signs(c.get("plan")) for c in conditions}) == 1 and sentences > 1:
+        defects.append(f"it lists one condition for a comparison_method of {sentences} sentences")
+    answers = {str(c.get("same")) for c in conditions}
+    if row.get("as_planned") == "yes" and answers - {"yes"}:
+        defects.append("it says as planned, but not every condition is the same")
+    if "no" in answers and row.get("as_planned") == "no" \
+            and not {"method", "inputs"} & set(map(str, listed(row.get("aspects")) or [])):
+        defects.append("a condition differs, but neither the method nor the inputs are named")
+    if "no" in answers and row.get("as_planned") == "unable_to_verify":
+        defects.append("a condition differs, but it says that it could not verify")
+    return defects
+
+
+def row_defects(row: dict, target_dir: Path | None, conditions: bool = False) -> list[str]:
     """What is malformed in one method row (gate 1.3.2, criterion 2).
 
     A row carries every field of the schema and says whether the target's
@@ -7132,12 +7395,13 @@ def row_defects(row: dict, target_dir: Path | None) -> list[str]:
     credits it nor guesses which answer was meant.
     """
     defects: list[str] = []
-    missing = [field for field in METHOD_ROW_FIELDS if field not in row]
+    fields = (*METHOD_ROW_FIELDS, *(("conditions",) if conditions else ()))
+    missing = [field for field in fields if field not in row]
     if missing:
         defects.append(f"it lacks {', '.join(missing)}")
     defects += [f"it breaks the row schema at {problem}"
                 for problem in shape_defects(row, "method_row")
-                if "is a required property" not in problem]
+                if not (problem.startswith("(root)") and "is a required property" in problem)]
     verdict = row.get("as_planned")
     if verdict not in METHOD_VERDICTS:
         defects.append(f"its as_planned is {verdict!r}, not {', '.join(METHOD_VERDICTS)}")
@@ -7206,10 +7470,14 @@ def method_issues(payload: dict, locked: list[str] | None,
 
     Each flag is fingerprinted with the row, its evidence files, and the
     target's comparison record, so a changed declaration or evidence needs
-    a new ruling. A review with no rows is a paper-wide defect when the
-    reviewer is v1.4 or later, or the gate is 1.3.2 or later (which no
-    longer raises the method-adherence obligation); an earlier review of
-    an earlier gate's attempt keeps that obligation instead.
+    a new ruling. From reviewer v1.5 a row also lists the plan's conditions
+    (``condition_defects``): a "yes" whose list does not hold is malformed,
+    and any other row's flag says what is wrong with its list.
+
+    A review with no rows is a paper-wide defect when the reviewer is v1.4 or
+    later, or the gate is 1.3.2 or later (which no longer raises the
+    method-adherence obligation); an earlier review of an earlier gate's
+    attempt keeps that obligation instead.
     """
     rows = payload.get("method_assessment")
     records = target_records(target_dir) if target_dir is not None else {}
@@ -7230,6 +7498,8 @@ def method_issues(payload: dict, locked: list[str] | None,
                            "assessment is not a list, so it bears on the whole paper until a "
                            "human rules it", files={"rows": json_digest(rows)})]
     issues: list[Issue] = []
+    lists_conditions = (agent_version(payload) or (0, 0)) >= ROW_CONDITIONS_FROM
+    methods = planned_methods(target_dir) if lists_conditions else {}
     by_target: dict[str, list[dict]] = {}
     for n, row in enumerate(rows):
         if not isinstance(row, dict):
@@ -7261,10 +7531,19 @@ def method_issues(payload: dict, locked: list[str] | None,
                 files={"rows": json_digest(given), "record": json_digest(record)}))
             continue
         row = given[0]
-        evidence = [evidence_rel(target_dir, str(p)) for p in listed(row.get("evidence")) or []]
+        quoted = [named(c.get("file")) for c in listed(row.get("conditions")) or []
+                  if isinstance(c, dict)]
+        evidence = [evidence_rel(target_dir, p) for p in dict.fromkeys(
+            [*map(str, listed(row.get("evidence")) or []), *filter(None, quoted)])]
         files = {"row": json_digest(row), "record": json_digest(record),
                  **(file_digests(target_dir, *evidence) if target_dir is not None else {})}
-        defects = row_defects(row, target_dir)
+        defects = row_defects(row, target_dir, lists_conditions)
+        listing = (condition_defects(row, target_dir, methods.get(target))
+                   if lists_conditions and not defects else [])
+        # A departure that the reviewer found stands, whatever is wrong with
+        # its list; a "yes" rests on the list, and cannot stand without it.
+        if row.get("as_planned") == "yes":
+            defects += listing
         if defects:
             issues.append(Issue.flag(
                 "method-unassessed", target, f"{target}: the review's method row is malformed "
@@ -7272,6 +7551,8 @@ def method_issues(payload: dict, locked: list[str] | None,
                 f"plan ({claim}); a human rules on it", targets=[target], files=files))
             continue
         departure = str(row.get("departure") or "")[:300]
+        if listing:
+            departure += f" [and its list of the plan's conditions: {'; '.join(listing)}]"
         aspects = ", ".join(map(str, listed(row.get("aspects")) or [])) or "none named"
         detail = (f"aspects: {aspects}; outcome "
                   f"affected: {row.get('outcome_affected')}; made after the published value "
@@ -7504,10 +7785,9 @@ def copy_inventory(review_dir: Path) -> dict[str, str]:
 
     Unlike the reviewed state (``artefact_state``), it leaves out no record
     or folder of the lane's, so a record the reviewer should never meet
-    cannot sit in the copy unnoticed (the full review's F5, 2026-12-22). It
-    passes over one thing, which Python leaves when a reviewer compiles a
-    script to check that it parses: a ``__pycache__`` folder and the
-    ``.pyc`` files directly in it. Anything else there is listed.
+    cannot sit in the copy unnoticed (the full review's F5, 2026-12-22). A
+    boxed reviewer cannot write there, so nothing is passed over: lane v1.9
+    allowed for the ``.pyc`` files that Python left.
     """
     found: dict[str, str] = {}
     for path in sorted(review_dir.rglob("*")):
@@ -7515,41 +7795,10 @@ def copy_inventory(review_dir: Path) -> dict[str, str]:
         if path.is_symlink():
             found[rel] = f"link to {os.readlink(path)}"
         elif path.is_file():
-            if not (path.name.endswith(".pyc") and path.parent.name == "__pycache__"):
-                found[rel] = sha256_file(path)
-        elif path.name != "__pycache__":
+            found[rel] = sha256_file(path)
+        else:
             found[rel] = "folder"
     return found
-
-
-def copy_changes(inventory: dict[str, str], record: dict, target_dir: Path | None) -> str:
-    """Which files make a staged copy differ from what was staged, the first
-    few, as the end of the problem's sentence.
-
-    The staging record keeps only the inventory's digest (a transcript may
-    cut a long list short), so the list is rebuilt from the attempt, and
-    used only when it gives that digest.
-
-    Args:
-        inventory: The copy's inventory now (``copy_inventory``).
-        record: Its staging record.
-        target_dir: The attempt it was staged from; None names nothing.
-    """
-    if target_dir is None:
-        return ""
-    files = {rel: digest for rel, digest in tree_inventory(target_dir).items()
-             if rel not in POST_REVIEW_FILES} | {GATE_FILE: record["gate_report_sha256"]}
-    staged = {parent.as_posix(): "folder" for rel in files
-              for parent in Path(rel).parents if parent.name} | files
-    if json_digest(staged) != record["staged_copy_sha256"]:
-        return " (which files cannot be said: the attempt no longer matches what was staged)"
-    changed = sorted((rel for rel in inventory.keys() | staged.keys()
-                      if inventory.get(rel) != staged.get(rel)),
-                     key=lambda rel: ("folder" in (inventory.get(rel), staged.get(rel)), rel))
-    named = [f"{'added' if rel not in staged else 'changed' if rel in inventory else 'removed'} "
-             f"{rel}" for rel in changed[:5]]
-    more = [f"and {len(changed) - 5} more"] if len(changed) > 5 else []
-    return ": " + ", ".join(named + more) if changed else ""
 
 
 def stage_review(target_dir: Path, review_dir: Path) -> dict:
@@ -7637,6 +7886,374 @@ def stage_review(target_dir: Path, review_dir: Path) -> dict:
             "staged_copy_sha256": json_digest(copy_inventory(review_dir))}
 
 
+def without_examples(text: str) -> str:
+    """An instrument's text without the "Example" column of its tables.
+
+    The verdict rules are frozen by the registration, and two of their tables
+    give the study's own papers as examples, one with its result. A blinded
+    reviewer gets the rules and not the examples (Shawn, 2026-12-24).
+    """
+    lines, drop = [], None
+    for line in text.splitlines(keepends=True):
+        cells = line.rstrip("\n").split("|") if line.startswith("|") else None
+        if cells is None:
+            drop = None
+        elif drop is None and "Example" in [c.strip() for c in cells]:
+            drop = [c.strip() for c in cells].index("Example")
+        if cells is not None and drop is not None:
+            if len(cells) <= drop + 1:
+                raise LaneError(f"a table row has no Example cell to leave out: {line.strip()}")
+            line = "|".join(cells[:drop] + cells[drop + 1:]) + "\n"
+        lines.append(line)
+    return "".join(lines)
+
+
+def named_papers(text: str, config: dict) -> list[str]:
+    """The study's papers that ``text`` names, by first author or by slug."""
+    slugs = {p["slug"] for p in config["papers"]}
+    slugs |= set((config.get("blinding") or {}).get("cross_paper_slugs") or [])
+    return sorted(slug for slug in slugs if slug in text or re.search(
+        rf"\b{re.escape(slug.split('-')[0].capitalize())}\b", text))
+
+
+def reviewer_instruments(config: dict) -> dict[str, bytes]:
+    """The instruments a boxed reviewer is given, by their name in the box.
+
+    Its pushed instruments are among them, because Claude Code saves a long
+    one to a file, which a boxed reviewer cannot open. The other two are the
+    rules a verdict is judged by, which the first reviewer of attempt 04
+    looked up for itself. None may name a paper of the study.
+
+    Raises:
+        LaneError: when an instrument names one.
+    """
+    pushed = [spec["path"] for spec in pushed_specs(config["agents"]["reviewer"])]
+    found = {f"instruments/{Path(rel).name}": (REPO_ROOT / rel).read_bytes()
+             for rel in [*pushed, COVERAGE_RULES]}
+    rules = (REPO_ROOT / VERDICT_RULES).read_text(encoding="utf-8")
+    found[f"instruments/{Path(VERDICT_RULES).stem}-without-examples.md"] = (
+        without_examples(rules).encode("utf-8"))
+    for name, data in found.items():
+        papers = named_papers(data.decode("utf-8"), config)
+        if papers:
+            raise LaneError(f"{name} names {', '.join(papers)}, so a blinded reviewer cannot "
+                            f"be given it")
+    return found
+
+
+def lane_scripts(target_dir: Path, launch_commit: str) -> dict[str, bytes]:
+    """The lane's own files that the attempt's runs loaded: the hook, and the
+    two shims, from the executor's launch commit, by their name in the box.
+
+    Raises:
+        LaneError: when one is not the file that every run record names.
+    """
+    records = [json.loads(path.read_text(encoding="utf-8")).get("lane_files") or {}
+               for path in target_dir.glob(f"{RECORDS_DIR}/run-*/run.json")]
+    found = {}
+    for rel in (LANE_HOOK, *LANE_SHIMS):
+        name = Path(rel).name
+        shown = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{launch_commit}:{rel}"],
+                               capture_output=True, timeout=60)
+        if shown.returncode != 0:
+            raise LaneError(f"no {rel} at {launch_commit[:12]}")
+        if {record.get(name) for record in records} != {hashlib.sha256(shown.stdout).hexdigest()}:
+            raise LaneError(f"the run records do not all name the {name} of {launch_commit[:12]}")
+        found[f"runtime/{name}"] = shown.stdout
+    return found
+
+
+def box_papers(paper: dict) -> dict[str, Path]:
+    """A paper's PDF and supplements by their names in the box: their own, so
+    that a file cited from there is the same file in the corpus store."""
+    inputs = paper_inputs(paper)
+    paths = [Path(inputs["paper_pdf"]), *(Path(s["path"]) for s in inputs["supplements"])]
+    found = {f"paper/{path.name}": path for path in paths}
+    if len(found) != len(paths) or f"paper/{CORPUS_RECORD}" in found:
+        raise LaneError(f"{paper['slug']}: two of the paper's files have the same name")
+    return found
+
+
+def corpus_facts(paper: dict) -> bytes | None:
+    """The corpus record's bibliographic facts, and nothing else from it, since
+    its notes tell of earlier attempts; None when the paper has no record."""
+    path = expand(paper["paper_pdf"]).parent / CORPUS_RECORD
+    if not path.is_file():
+        return None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    facts = {key: record[key] for key in RECORD_FACTS if record.get(key) is not None}
+    return (json.dumps(facts, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def tells_of(text: str, config: dict, own_slug: str) -> list[str]:
+    """What ``text`` tells a blinded reviewer that it should not: the run's
+    forbidden substrings in it, and the study's other papers."""
+    found = [s for s in map(str, config["blinding"]["forbidden_substrings"]) if s in text]
+    return found + [slug for slug in named_papers(text, config) if slug != own_slug]
+
+
+def seal_review(config: dict, target_dir: Path, staged: dict,
+                expected: list[str] | None = None) -> dict:
+    """Seal everything a boxed reviewer may read, and nothing else.
+
+    The list: the staged copy, as it was staged; the paper, its supplements,
+    and its bibliographic facts; the lane's own files that the runs loaded;
+    the reviewer's instruments; and the spreadsheet library. What the lane
+    adds itself may not mention anything the run blinds.
+    The attempt's post-review records are named as withheld, so a file with
+    the content of one is refused whatever it is called; so are the same
+    records under ``superseded/``. (The attempt's own gate report is left out
+    of that when the copy's is identical to it, since then it shows nothing.)
+
+    Args:
+        config: The run configuration.
+        target_dir: The attempt that was staged.
+        staged: What ``stage_review`` returned for it.
+        expected: The sha256 of each of the paper's files, as the run's
+            arguments have them; None checks nothing here (``audit-run``
+            compares the reviewer's prompt with the list in any case).
+
+    The files made here, and the gate report as the reviewer meets it, are
+    kept in a folder beside the list, since nothing else has them.
+
+    Returns:
+        ``box_review`` (the review's identity) and ``box_files`` (a count).
+
+    Raises:
+        LaneError: when anything on the list is missing, or cannot be shown
+            to be what it should be.
+    """
+    paper = next((p for p in config["papers"] if attempt_dir(config, p["slug"]).resolve()
+                  == target_dir.resolve()), None)
+    if paper is None:
+        raise LaneError(f"{display_path(target_dir)} is not an attempt of this run configuration")
+    entry, _, problems = carried_executor(target_dir)
+    if problems:
+        raise LaneError("the executor result cannot be bound: " + "; ".join(problems))
+    review_dir = Path(staged["review_dir"])
+    # The copy is what the reviewer meets, and nothing looks at it afterwards,
+    # so what it must not hold is refused now.
+    strays = [rel for rel, digest in copy_inventory(review_dir).items() if digest != "folder"
+              and (rel.startswith(f"{SUPERSEDED_DIR}/")
+                   or (rel in POST_REVIEW_FILES and rel != GATE_FILE))]
+    if strays:
+        raise LaneError(f"the staged copy holds withheld records: {', '.join(strays)}")
+    if shows_rulings(review_dir, read_record(review_dir, GATE_FILE) or {}):
+        raise LaneError("the staged gate report counts issues as ruled, and a reviewer must not be "
+                        "handed rulings that follow the review it replaces")
+    root = Path(BOX_ROOT).expanduser().resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    made = Path(tempfile.mkdtemp(prefix="made-", dir=root))
+    shutil.copyfile(review_dir / GATE_FILE, made / "gate-report-as-handed.json")
+    listed: list[tuple[str, Path]] = [("attempt", review_dir), *box_papers(paper).items()]
+    added = {**lane_scripts(target_dir, str(entry.get("launch_commit"))),
+             **reviewer_instruments(config)}
+    facts = corpus_facts(paper)
+    if facts is not None:
+        added[f"paper/{CORPUS_RECORD}"] = facts
+    for name, data in added.items():
+        told = tells_of(data.decode("utf-8"), config, paper["slug"])
+        if told:
+            raise LaneError(f"{name} mentions {', '.join(told)}, so a blinded reviewer cannot be "
+                            f"given it")
+        path = made / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        listed.append((name, path))
+    versions = {}
+    for package in BOX_LIBRARY:
+        spec = importlib.util.find_spec(package)
+        if spec is None or not spec.submodule_search_locations:
+            raise LaneError(f"{package} is not installed, and the reviewer needs it")
+        versions[package] = importlib.metadata.version(package)
+        folder = Path(spec.submodule_search_locations[0]).resolve()
+        listed += [(f"library/{package}/{path.relative_to(folder).as_posix()}", path)
+                   for path in sorted(folder.rglob("*.py"))]
+    withheld = [target_dir / rel for rel in POST_REVIEW_FILES if (target_dir / rel).is_file()]
+    withheld += [path for path in (target_dir / SUPERSEDED_DIR).rglob("*")
+                 if path.is_file() and path.name in {Path(rel).name for rel in POST_REVIEW_FILES}]
+    handed = sha256_file(review_dir / GATE_FILE)
+    withheld = [path for path in withheld
+                if path.name != GATE_FILE or sha256_file(path) != handed]
+    box = load_module("review_box", "scripts/review-box.py")
+    try:
+        review = box.seal(root, listed, [path.resolve() for path in withheld], versions)
+    except box.Refused as exc:
+        raise LaneError(f"the review cannot be sealed: {exc}") from exc
+    files = sealed_list(review)
+    # What was sealed must be what was staged, to the byte: a file could have
+    # been added to the copy, or changed there, in between.
+    sealed = {name.removeprefix("attempt/"): sha256
+              for name, sha256 in files.items() if name.startswith("attempt/")}
+    inventory = copy_inventory(review_dir)
+    if json_digest(inventory) != staged["staged_copy_sha256"] or sealed != {
+            rel: digest for rel, digest in inventory.items() if digest != "folder"}:
+        raise LaneError("the staged copy changed before it was sealed: stage again into a fresh "
+                        "folder")
+    if expected is not None and sorted(expected) != sorted(files[n] for n in box_papers(paper)):
+        raise LaneError(f"{paper['slug']}: the paper's files are not the ones that the run's "
+                        f"arguments name")
+    return {"box_review": review, "box_files": len(files)}
+
+
+def sealed_list(review: str) -> dict[str, str]:
+    """The sha256 of every file sealed for a review, by its name in the box.
+
+    Raises:
+        LaneError: when the list is gone, or is not the one that was sealed.
+    """
+    audit = load_module("review_box_audit", "scripts/review-box-audit.py")
+    try:
+        found = audit.sealed(Path(BOX_ROOT).expanduser(), review)
+    except audit.Gone as exc:
+        raise LaneError(f"{exc}: nothing can be said of this review, and nothing was written") \
+            from exc
+    return {name: item["sha256"] for name, item in found.items()}
+
+
+def cited_path(slug: str, cited: str) -> str:
+    """A path a boxed reviewer cited, as the lane records paths.
+
+    ``/review/attempt/x`` is ``x`` in the attempt; ``/review/paper/x`` is
+    ``$CORPUS_ROOT/<slug>/x``. Any other path is returned as it came, so one
+    that names nothing still fails where evidence is resolved.
+    """
+    for box_name, stored in ((f"{BOX_PREFIX}attempt/", ""),
+                             (f"{BOX_PREFIX}paper/", f"{CORPUS_PREFIX}{slug}/")):
+        if cited.startswith(box_name):
+            return stored + cited[len(box_name):]
+    return cited
+
+
+def box_name(target_dir: Path, rel: str) -> str:
+    """The name in the box of a file that the lane has by a stored path,
+    however the path is spelt (``./log.md`` is ``log.md``)."""
+    own = f"{CORPUS_PREFIX}{target_dir.resolve().parent.parent.name}/"
+    if rel.startswith(own):
+        return posixpath.normpath("paper/" + rel[len(own):])
+    return posixpath.normpath(rel[len(BOX_PREFIX):] if rel.startswith(BOX_PREFIX)
+                              else f"attempt/{rel}")
+
+
+def boxed_evidence(lines: list[str], results: list, config: dict, slug: str,
+                   pinned: str) -> dict | None:
+    """What a boxed reviewer was really given (``scripts/review-box-audit.py``),
+    for the review its prompt names; None when its prompt names none.
+
+    Args:
+        lines: The reviewer's transcript.
+        results: Every result that the journal has for this agent.
+        config: The run configuration, for what it blinds.
+        slug: The paper under review.
+        pinned: The model that the reviewer's definition names.
+
+    Raises:
+        LaneError: when a record that was there is gone (nothing is written).
+    """
+    audit = load_module("review_box_audit", "scripts/review-box-audit.py")
+    review = audit.identity(lines)
+    if review is None:
+        return None
+    exempt = config["blinding"].get("exempt_regex")
+
+    def tells(text: str) -> list[str]:
+        """What a text tells that it should not, but for the harness's own files."""
+        return tells_of(" ".join(word for word in text.split()
+                                 if not (exempt and re.search(exempt, word))), config, slug)
+
+    try:
+        found = audit.match(Path(BOX_ROOT).expanduser(), review, lines, results, tells)
+    except audit.Gone as exc:
+        raise LaneError(f"{exc}: nothing can be said of this review, and nothing was written") \
+            from exc
+    if found["models"] != [pinned]:
+        found["problems"].append(f"its replies came from {', '.join(found['models']) or 'no model'}"
+                                 f" by the transcript, and not from {pinned} alone")
+    return found
+
+
+def boxed_problems(boxed: dict | None, staging: dict, papers: list[str]) -> list[str]:
+    """Why a review-only review cannot count, from what its reviewer was given.
+
+    A reviewer whose tools never appeared still answers (the probe of
+    2026-12-24), so nothing it says shows that it read anything.
+
+    Args:
+        boxed: ``boxed_evidence`` of the reviewer's transcript.
+        staging: The run's staging record; its ``box_review`` is the review
+            that the gate step sealed.
+        papers: The paper's files by their names in the box.
+    """
+    if not staging.get("box_review"):
+        return ["the gate step sealed no files for the reviewer"]
+    if boxed is None:
+        return ["the reviewer's prompt names no sealed review"]
+    if boxed["review"] != staging["box_review"]:
+        return ["the reviewer's prompt names another review than the gate step sealed"]
+    unnamed = [name for name in (*papers, f"attempt/{PLAN_FILE}") if name not in boxed["promised"]]
+    # Every PDF that the prompt named, too: the configuration may have been
+    # edited since the launch (Astra's second look, 2026-12-28, finding 1).
+    needed = [*REQUIRED_READING, *(name for name in dict.fromkeys((*papers, *boxed["promised"]))
+                                   if name.lower().endswith(".pdf"))]
+    unread = [name for name in needed if name not in boxed["read"]]
+    return list(boxed["problems"]) + (
+        [f"the prompt does not name the sha256 of {', '.join(unnamed)}"] if unnamed else []) + (
+        [f"not shown to be read in full before the answer: {', '.join(unread)}"] if unread else [])
+
+
+def cited_files(payload: dict | None) -> list[str]:
+    """Every file that a review cites, in its concerns and its method rows,
+    those among them that a row quotes a line from."""
+    items = [item for key in ("concerns", "method_assessment")
+             for item in listed((payload or {}).get(key)) or [] if isinstance(item, dict)]
+    quoted = [named(c.get("file")) for item in items for c in listed(item.get("conditions")) or []
+              if isinstance(c, dict)]
+    return sorted({str(path) for item in items for path in listed(item.get("evidence")) or []}
+                  | set(filter(None, quoted)))
+
+
+def cited_problems(payload: dict | None, sealed: dict[str, str], target_dir: Path,
+                   papers: dict[str, Path]) -> list[str]:
+    """Which files a review cites that were not sealed for it, or are other
+    files now. (A citation that names no file at all is a defect of its
+    concern, which a human rules: ``concern_defects``.)
+
+    The attempt's gate report, and the corpus record, are left out: the
+    reviewer was given copies that differ from them by design.
+    """
+    found = []
+    for cited in cited_files(payload):
+        rel = evidence_rel(target_dir, cited)
+        name = box_name(target_dir, rel)
+        stored = papers.get(name) or resolve_stored(target_dir, rel)
+        there = stored is not None and stored.is_file()
+        if name not in sealed:
+            if there:
+                found.append(f"it cites {rel}, which was not sealed for it")
+        elif name in (f"attempt/{GATE_FILE}", f"paper/{CORPUS_RECORD}") or \
+                not name.startswith(("attempt/", "paper/")):
+            continue
+        elif not there or sha256_file(stored) != sealed[name]:
+            found.append(f"it cites {rel}, which is not now the file that was sealed")
+    return found
+
+
+def boxed_notes(boxed: dict, payload: dict | None, target_dir: Path,
+                papers: dict[str, Path]) -> list[str]:
+    """What a human should know of a review, and need not rule on."""
+    notes = [f"{name} was not shown to be read in full"
+             for name in (*papers, f"runtime/{Path(LANE_HOOK).name}") if name not in boxed["read"]]
+    names = {box_name(target_dir, evidence_rel(target_dir, cited))
+             for cited in cited_files(payload)}
+    notes += [f"it cites {name}, and never opened it with read or look"
+              for name in sorted(names - set(boxed["opened"]))]
+    folders = {path.parent for path in papers.values()}
+    notes += [f"{path.name} is in the paper's folder, and the run configuration does not name it"
+              for folder in sorted(folders) for path in sorted(folder.iterdir())
+              if path.is_file() and path.name != CORPUS_RECORD and path not in papers.values()]
+    return notes
+
+
 def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
     """Each paper's successful ``stage-review`` records in a review-only run.
 
@@ -7664,33 +8281,50 @@ def staging_records(run_dir: Path, config: dict) -> dict[str, list[dict]]:
             if call["name"] != "Bash" or call["errored"] is not False or not re.search(
                     r"\bstage-review\b", str(call["input"].get("command") or "")):
                 continue
-            try:
-                record = json.loads(call["output"])
-            except json.JSONDecodeError:
-                continue
-            if paper and isinstance(record, dict) and all(record.get(k) for k in STAGING_KEYS):
-                found.setdefault(paper.group(1), []).append({k: record[k] for k in STAGING_KEYS})
+            for record in printed_records(call["output"]):
+                if paper:
+                    found.setdefault(paper.group(1), []).append(
+                        {k: record[k] for k in (*STAGING_KEYS, "box_review") if k in record})
     return found
+
+
+def printed_records(output: str) -> list[dict]:
+    """The complete staging records in what a ``stage-review`` call printed.
+
+    The agent may have the shell print more around the record, such as an exit
+    status, in words of its own: ``EXIT_CODE=0`` in the rehearsal of
+    2026-12-29, ``EXIT=0`` in a run of the same day. So the record is looked
+    for, and the words are not judged, whatever they say. ``stage-review``
+    prints it last, once everything is staged and sealed, so a complete
+    record is itself what says that it succeeded. ``verify_staging`` then
+    holds it to the sealed list and to the reviewer's prompt, and allows one
+    only.
+    """
+    records, at, decoder = [], 0, json.JSONDecoder()
+    while (at := output.find("{", at)) >= 0:
+        try:
+            value, at = decoder.raw_decode(output, at)
+        except json.JSONDecodeError:
+            at += 1
+            continue
+        if all(value.get(k) for k in STAGING_KEYS):
+            records.append(value)
+    return records
 
 
 STAGING_KEYS = ("review_dir", "artefact_state_sha256", "gate_report_sha256",
                 "gate_report_source_sha256", "staged_copy_sha256")
-STAGED_COPY_GONE = "the staged copy is gone, so it cannot be shown unchanged"
 
 
-def verify_staging(records: list[dict], reviewer_prompt: str,
-                   target_dir: Path | None = None) -> dict:
-    """Whether the staged copy a review-only reviewer read is the one that
-    was staged, unchanged (Astra's review of PR #15, F3).
+def verify_staging(records: list[dict], reviewer_prompt: str) -> dict:
+    """Whether what a review-only reviewer could read is the copy that was
+    staged (Astra's review of PR #15, F3).
 
     Exactly one distinct staging record must exist; the reviewer's prompt
-    must name its copy (``Review copy:``); and the copy and its gate report
-    must still digest as staged. A reviewer that changed the copy, or a
-    copy changed by anything else after staging, fails, and so does a copy
-    no longer there: audit a review-only run before clearing its scratch
-    folder. The copy is compared whole (``copy_inventory``), so a file added
-    anywhere in it fails too, and a withheld record there is named. Given
-    the attempt (``target_dir``), the files that differ are named as well.
+    must name its copy (``Review copy:``); and the files sealed for the
+    review must be that copy, whole, with its gate report. The server gave
+    the reviewer the sealed bytes and nothing else, so the copy itself is not
+    looked at again, and may be cleared once the reviewer has begun.
 
     Returns:
         The staging record with ``verified``, ``problems``, and the time.
@@ -7705,28 +8339,15 @@ def verify_staging(records: list[dict], reviewer_prompt: str,
     if record and (not named or Path(named.group(1)).expanduser().resolve()
                    != Path(record["review_dir"]).resolve()):
         problems.append("the reviewer's prompt does not name the staged copy")
-    copy_dir = Path(record.get("review_dir") or "")
-    if record and not copy_dir.is_dir():
-        problems.append(STAGED_COPY_GONE)
-    elif record:
-        inventory = copy_inventory(copy_dir)
-        if json_digest(inventory) != record["staged_copy_sha256"] \
-                or artefact_state(copy_dir) != record["artefact_state_sha256"]:
-            problems.append("the staged copy changed after it was staged"
-                            + copy_changes(inventory, record, target_dir))
-        strays = [rel for rel in inventory if rel.startswith(f"{SUPERSEDED_DIR}/")
-                  or (rel in POST_REVIEW_FILES and rel != GATE_FILE)]
-        if strays:
-            problems.append(f"the staged copy holds withheld records: {', '.join(strays)}")
-        gate = copy_dir / GATE_FILE
-        if not gate.is_file() or sha256_file(gate) != record["gate_report_sha256"]:
-            problems.append("the staged gate report changed after it was staged")
-        elif shows_rulings(copy_dir, read_record(copy_dir, GATE_FILE) or {}):
-            # v1.9: the reviewer is handed every issue unruled, as a first
-            # reviewer is; a staged report counting any as ruled told it what
-            # a human admitted after the review it replaces.
-            problems.append("the staged gate report counts issues as ruled: the reviewer "
-                            "was handed rulings that follow the review it replaces")
+    if record.get("box_review"):
+        files = {name.removeprefix("attempt/"): sha256
+                 for name, sha256 in sealed_list(record["box_review"]).items()
+                 if name.startswith("attempt/")}
+        copied = {parent.as_posix(): "folder" for rel in files
+                  for parent in Path(rel).parents if parent.name} | files
+        if json_digest(copied) != record["staged_copy_sha256"] \
+                or files.get(GATE_FILE) != record["gate_report_sha256"]:
+            problems.append("the files sealed for the review are not the copy that was staged")
     return {**record, "verified": not problems, "problems": problems,
             "verified_at": now_utc()}
 
@@ -7796,20 +8417,19 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
         # The same identity binds every other issue once this audit is
         # written (``review_bound``), so it is computed in one place.
         identity = review_identity(audits["reviewer"])
-    # The attempt's gate report is not the one the reviewer read, and the
-    # authoritative gate rewrites it after this audit: evidence citing it
-    # binds the staged report, by the digest its staging recorded, which
-    # outlasts the copy (the full review's F3, 2026-12-22).
-    gate_path = (target_dir / GATE_FILE).resolve()
-    handed = str((staging or {}).get("gate_report_sha256") or "missing")
+    # A review-only reviewer read the sealed files, so evidence binds their
+    # digests, whatever the attempt or the corpus store holds by now. (Its gate
+    # report differs from the attempt's by design: the full review's F3,
+    # 2026-12-22.)
+    sealed = sealed_list(staging["box_review"]) if (staging or {}).get("box_review") else {}
     for role, payload in sorted(payloads.items()):
         found = review_issues(role, payload, audits[role].get("warnings") or [], target_dir,
                               locked)
         if role == "reviewer" and identity:
             found = [Issue(str(i), kind=i.kind, code=i.code, subject=i.subject,
                            targets=i.targets, files={
-                               **{rel: handed if resolve_stored(target_dir, rel) == gate_path
-                                  else digest for rel, digest in i.files.items()},
+                               **{rel: sealed.get(box_name(target_dir, rel), digest)
+                                  for rel, digest in i.files.items()},
                                "review_identity": identity})
                      for i in found]
         issues += found
@@ -7818,15 +8438,25 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
     launches = sorted({(role == "reviewer" and identity is not None, a["launch_message"])
                        for role, a in audits.items() if a.get("launch_message")})
     for own, text in launches:
+        # All of it, as far as can be: what steers may stand anywhere in it.
+        shown = repr(text[:LAUNCH_SHOWN]) + (
+            f" and {len(text) - LAUNCH_SHOWN} characters more, which are in this file under "
+            f"launch_message" if len(text) > LAUNCH_SHOWN else "")
         if not NEUTRAL_LAUNCH_RE.fullmatch(text):
             issues.append(Issue.flag(
                 "launch-message", json_digest(text)[:12] + (f"@{run_dir_name}" if own else ""),
                 f"the workflow was launched with "
-                f"{text[:300]!r}, not the runbook's fixed phrase, and the harness relayed it to "
+                f"{shown}, not the runbook's fixed phrase, and the harness relayed it to "
                 f"every agent ahead of the workflow's instructions: a human rules whether it "
                 f"could steer or unblind the run",
                 files={"text": json_digest(text),
                        **({"review_identity": identity} if own else {})}))
+    # What the box's record leaves open, such as a page drawn with errors, is
+    # for a human to rule on, and belongs to this review alone.
+    for text in ((staging or {}).get("boxed") or {}).get("questions") or []:
+        issues.append(Issue.flag("boxed-reading", json_digest(text)[:12], text,
+                                 files={"text": json_digest(text),
+                                        **({"review_identity": identity} if identity else {})}))
     seen: set[str] = set()
     unique = [i for i in issues if not (i.issue_id in seen or seen.add(i.issue_id))]
     # The audit's launch commit is the executor's, which the gate checks the
@@ -8455,10 +9085,11 @@ def cmd_persist_results(args: argparse.Namespace) -> int:
         if role not in selections:
             continue
         chosen = selections[role]
-        schema = full_schema(expand(config["schemas"][schema_key]))
         for slug, item in sorted(chosen.items()):
             payload = item["result"]
-            notes = schema_problems(payload, schema)
+            provenance = PROVENANCE_RE.search(item["prompt"])
+            notes = schema_problems(payload, contract_schema(
+                config, schema_key, provenance.group(2) if provenance else None))
             if role == "reviewer" and payload.get("status") == "OK":
                 expected = expected_overall(payload)
                 if expected is None:
@@ -8489,7 +9120,6 @@ def cmd_persist_results(args: argparse.Namespace) -> int:
                                 f"({'; '.join(admitted['reasons'])}); pass --record-unruled to "
                                 f"persist it as ineligible")
                 continue
-            provenance = PROVENANCE_RE.search(item["prompt"])
             write_json(path, {"record_version": "1.0", "run_id": config["run_id"],
                               "workflow_run": run_dir.name, "agent_id": item["agent_id"],
                               "agent_type": item["agent_type"],
@@ -9513,6 +10143,11 @@ class Blinding:
             + withheld_records(config, gate_step)
         pattern = blinding.get("exempt_regex")
         self.exempt = re.compile(pattern) if pattern else None
+        # The gate step is told to pass this run's own configuration to
+        # stage-review, and a configuration may sit in a blinded folder. That
+        # one file, whole path, and for that one agent.
+        path = config.get("_path") if gate_step else None
+        self.own_config = display_path(Path(path).resolve()) if path else None
         self.others = [s for s in blinding.get("cross_paper_slugs") or [] if s != own_slug]
 
     def hit(self, path: str) -> str | None:
@@ -9523,6 +10158,8 @@ class Blinding:
         anchored at the file name (Astra's review of PR #14, P1-1).
         """
         if self.exempt and self.exempt.search(path.rstrip("/") or path):
+            return None
+        if self.own_config and display_path(path.rstrip("/")) == self.own_config:
             return None
         for substring in self.forbidden:
             if substring in path:
@@ -9561,7 +10198,8 @@ def audit_agent(lines: list[str], agent_type: str, config: dict, manifest: dict,
         role_schema = {config["agents"]["planner"]: "plan",
                        config["agents"]["executor"]: "execution",
                        config["agents"]["reviewer"]: "review"}.get(agent_type)
-        contract = full_schema(expand(config["schemas"][role_schema])) if role_schema else None
+        contract = contract_schema(config, role_schema, provenance.group(2) if provenance
+                                   else None) if role_schema else None
         record["receipts"] = reconcile.revalidate(lines, agent_type, manifest, gate,
                                                   hooklib, contract_schema=contract)
         if not provenance:
@@ -10289,11 +10927,9 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
     becomes history under its own workflow run before this one replaces it;
     a re-audit of the same run replaces its own audit. The reviewed state is
     then the run's verified staging record (``staged``, from
-    ``staging_records``), never a check-attempt digest. A re-audit of the
-    same run that finds the staged copy gone keeps the first audit's
-    verification of that same record, which was made after the review had
-    finished: deleting the copy later must not undo an admitted attempt (a
-    side agent's note). A copy still there but changed fails as before.
+    ``staging_records``), never a check-attempt digest. Every audit works
+    from the records as they are: a record that is gone stops it before
+    anything is written, so an earlier audit is neither renewed nor undone.
 
     Returns:
         The run audit written.
@@ -10301,14 +10937,20 @@ def write_attempt_run_audit(config: dict, run_dir_name: str, attempt_path: Path,
     carried = staging = None
     if config["mode"] == "review-only":
         reviewer = roles.get("reviewer", ({}, None))[0]
-        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""),
-                                 attempt_path)
-        earlier = (read_record(attempt_path, RUN_AUDIT_FILE) or {})
-        kept = earlier.get("staging") or {}
-        if (earlier.get("workflow_run") == run_dir_name and kept.get("verified")
-                and staging["problems"] == [STAGED_COPY_GONE]
-                and all(kept.get(key) == staging.get(key) for key in STAGING_KEYS)):
-            staging = {**kept, "kept_at": now_utc()}
+        staging = verify_staging(staged or [], str(reviewer.get("prompt_head") or ""))
+        paper = next(p for p in config["papers"]
+                     if attempt_dir(config, p["slug"]).resolve() == attempt_path.resolve())
+        boxed, payload, papers = reviewer.get("boxed"), roles.get("reviewer", ({}, None))[1], \
+            box_papers(paper)
+        found = boxed_problems(boxed, staging, list(papers))
+        if boxed is not None and staging.get("box_review"):
+            found += cited_problems(payload, sealed_list(staging["box_review"]), attempt_path,
+                                    papers)
+            boxed = {**boxed, "notes": boxed_notes(boxed, payload, attempt_path, papers)}
+            reviewer["boxed"] = boxed  # so that the run's own summary has the notes too
+        staging = {**staging, "boxed": boxed,
+                   "problems": staging["problems"] + found,
+                   "verified": staging["verified"] and not found}
         reviewed = [staging["artefact_state_sha256"]] if staging.get(
             "artefact_state_sha256") else []
         entry, payload, problems = carried_executor(attempt_path, run_dir_name)
@@ -10367,6 +11009,12 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
                                               else "today's manifest.yaml (the launch "
                                                    "commit's could not be read)")
         record["agent_id"] = transcript.stem.replace("agent-", "")
+        if review_only and meta.get("agentType") == config["agents"]["reviewer"]:
+            record["boxed"] = boxed_evidence(
+                lines, [r["result"] for r in results if r["source"] == "journal"
+                        and r["agent_id"] == record["agent_id"]], config, record["paper"],
+                str((manifest.get("agent_definitions") or {}).get(
+                    record["agent_type"], {}).get("model") or ""))
         records[record["agent_id"]] = record
         # The executor's transcript also gets the attempt's own audit (spec
         # §12), written into the attempt as admission requires.
@@ -10466,11 +11114,11 @@ def cmd_audit_run(args: argparse.Namespace) -> int:
 
 
 def attempt_failures(report: dict) -> list[str]:
-    """One line per paper whose staged copy did not verify, whose executor's
+    """One line per paper whose review cannot count, whose executor's
     clearance was not carried, that was not reviewed, or whose attempt was
     not audited, with the reasons."""
     return [f"{slug}: {what}: {'; '.join(problems)}"
-            for key, what in (("staging_problems", "the staged copy was not verified"),
+            for key, what in (("staging_problems", "the review cannot count"),
                               ("executor_problems", "the executor's clearance was not carried"),
                               ("review_problems", "nothing was reviewed"),
                               ("attempt_problems", "the attempt was not audited"))
@@ -10508,6 +11156,16 @@ def render_audit(report: dict) -> str:
             f"{b['cost_usd']:.2f}" + (f" (+{b['unpriced_agents']} unpriced)"
                                       if b["unpriced_agents"] else ""),
             round(b["agent_wallclock_seconds"] / 60, 1))) + " |")
+    for r in report["agents"]:
+        if not (boxed := r.get("boxed")):
+            continue
+        out += ["", f"## What the reviewer of {r['paper']} was given", "",
+                f"Read in full before its answer: {', '.join(boxed['read']) or 'nothing'}. "
+                f"Beside its files: " + ", ".join(
+                    f"{kind} ({n})" for kind, n in boxed["given"].items()) + ".", "",
+                *(f"- **Does not count:** {text}" for text in boxed["problems"]),
+                *(f"- To rule on: {text}" for text in boxed["questions"]),
+                *(f"- To know: {text}" for text in boxed.get("notes") or [])]
     problems = [r for r in report["agents"] if not r["clean"] or r["blinding"]["warnings"]
                 or r["blinding"].get("noted")]
     if problems:
@@ -10593,6 +11251,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="copy an attempt's reviewable state for a review-only reviewer")
     p.add_argument("attempt_dir", type=Path)
     p.add_argument("--to", type=Path, required=True, help="a fresh folder outside the attempt")
+    p.add_argument("--config", type=Path, default=None,
+                   help="the review-only run configuration: also seal the reviewer's files")
+    p.add_argument("--paper-sha256", action="append", default=None,
+                   help="a file of the paper as the run's arguments have it: refuse any other")
     p.set_defaults(func=cmd_stage_review)
 
     p = sub.add_parser("check-attempt", help="deterministic artefact gate")

@@ -2176,6 +2176,57 @@ class LaunchManifestTests(unittest.TestCase):
         self.assertEqual(then["agent_definitions"]["reproduction-executor"]["version"], "1.6")
         self.assertIsNone(lane.manifest_at(lane.REPO_ROOT, "0" * 40))
 
+    def test_an_answer_is_held_to_the_schema_of_its_launch(self):
+        """Review schema 1.2 asks for a list that no earlier review could have (2026-12-30)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            git(root, "init", "-q")
+            for fields in (["a"], ["a", "b"]):
+                write(root / "review.json", json.dumps({"required": fields}))
+                git(root, "add", ".")
+                git(root, "commit", "-q", "-m", "schema")
+            config = {"schemas": {"review": str(root / "review.json")}}
+
+            def required(commit: str | None) -> list[str]:
+                return lane.contract_schema(config, "review", commit, root)["required"]
+            self.assertEqual([required(c) for c in ("HEAD~1", "HEAD")], [["a"], ["a", "b"]])
+            # When it cannot be read, today's: an unknown commit, or none named.
+            self.assertEqual([required("0" * 40), required(None)], [["a", "b"]] * 2)
+            # Nor is what stood there always a schema.
+            for broken in ("no JSON", "[1]"):
+                write(root / "review.json", broken)
+                git(root, "commit", "-a", "-q", "-m", "broken")
+            write(root / "review.json", json.dumps({"required": ["now"]}))
+            self.assertEqual([required(f"HEAD~{n}") for n in (3, 2, 1, 0)],
+                             [["a"], ["a", "b"], ["now"], ["now"]])
+            # A hook sets GIT_DIR; the repository asked is still this one.
+            with mock.patch.dict(os.environ, GIT_DIR=str(root / "elsewhere")):
+                self.assertEqual(required("HEAD~3"), ["a"])
+            # A schema kept outside the repository has no launch commit in it.
+            with tempfile.TemporaryDirectory() as other:
+                config["schemas"]["review"] = str(Path(other).resolve() / "review.json")
+                write(Path(config["schemas"]["review"]), json.dumps({"required": ["out"]}))
+                self.assertEqual(required("HEAD~3"), ["out"])
+
+    def test_the_audit_asks_for_the_launchs_schema(self):
+        """The receipts are judged by it, and so are the notes of persist-results."""
+        launch = "c" * 40
+        config = {"agents": {"planner": "p", "executor": "e", "reviewer": "r"}, "effort": "high",
+                  "schemas": {"review": lane.DEFAULT_REVIEW_SCHEMA}, "papers": [],
+                  "blinding": {"forbidden_substrings": [], "cross_paper_slugs": []}}
+        lines = transcript({"message": {"role": "user", "content": (
+            f"Paper: a-2024\nProvenance: run t; launch commit {launch}; reasoning effort "
+            f"pinned: high.\n")}})
+        reconcile = mock.Mock()
+        reconcile.revalidate.return_value = {"valid": True, "problems": []}
+        reconcile.file_accesses.return_value = []
+        for agent, key in (("p", "plan"), ("e", "execution"), ("r", "review")):
+            with mock.patch.object(lane, "contract_schema", return_value={key: 1}) as asked:
+                lane.audit_agent(lines, agent, config, {"agent_definitions": {agent: {}}},
+                                 reconcile, mock.Mock(), None)
+            self.assertEqual(asked.call_args.args, (config, key, launch))
+            self.assertEqual(reconcile.revalidate.call_args.kwargs["contract_schema"], {key: 1})
+
 
 class LaunchMessageTests(unittest.TestCase):
     """The gate 1.3 final review's F3: the harness relays the user message
@@ -2226,6 +2277,24 @@ class LaunchMessageTests(unittest.TestCase):
                 doc = lane.attempt_run_audit(config, "wf_x", Path(tmp), roles)
                 ids = [i["id"] for i in doc["issues"]]
                 self.assertEqual(any(i.startswith("launch-message:") for i in ids), flagged, ids)
+
+    def test_the_human_is_shown_all_that_was_typed(self):
+        """The flag showed the first 300 characters, and did not say that there
+        were more, though all that is typed is now joined there (the audit of
+        2026-12-29)."""
+        clean = {"clean": True, "receipts": {"valid": True, "problems": []},
+                 "blinding": {"contaminating": [], "warnings": []}, "writes_outside_scope": []}
+        tail = "the last review of this attempt found the headline test wrong"
+        with tempfile.TemporaryDirectory() as tmp:
+            for filler, seen in ((600, True), (lane.LAUNCH_SHOWN, False)):
+                text = "Run the approved stage.\n\n" + "x" * filler + tail
+                roles = {"reviewer": ({**clean, "launch_message": text}, {"status": "OK"})}
+                doc = lane.attempt_run_audit({"run_id": "t"}, "wf_x", Path(tmp), roles)
+                message, = (i["message"] for i in doc["issues"]
+                            if i["id"].startswith("launch-message:"))
+                self.assertEqual(tail in message, seen)
+                self.assertEqual(f"and {len(text) - lane.LAUNCH_SHOWN} characters more, which are "
+                                 f"in this file under launch_message" in message, not seen)
 
 
 class SpillExemptionTests(unittest.TestCase):

@@ -405,7 +405,7 @@ def revalidate(lines: list[str], agent_type: str, manifest: dict, gate,
         if not declared_path:
             problems.append("empty pulled path declared")
             continue
-        verdict, how = gate.pull_verdict(declared_path, calls, shell)
+        verdict, how = gate.declared_verdict(declared_path, lines, calls, shell)
         if verdict == "missing":
             problems.append(f"declared pull not in transcript: {declared_path}")
         elif verdict == "errored":

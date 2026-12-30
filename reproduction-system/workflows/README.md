@@ -223,47 +223,83 @@ follow the main runbook, with these differences:
    first.
 2. **API gate**, then run the workflow as in step 4. Launch from a fresh
    session after any change to agent definitions, hooks, or workflow
-   scripts. The prompt scan (step 3) has one expected hit: the gate step's
+   scripts. The reviewer is `adversarial-reviewer-boxed`, and its session is
+   started, in this repository's trusted folder, with
+   `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --settings '{"includeGitInstructions": false, "autoCompactEnabled": false}'`:
+   without that, the reviewer is offered a second model to consult, is
+   given Git's status with the latest commit titles, and may have a long
+   conversation shortened, so that what it read is no longer in front of it.
+   **Everything typed in that session reaches the reviewer,** and the gate
+   step, not only the message that starts the workflow (Claude Code 2.1.358,
+   the rehearsal of 2026-12-29). So start it fresh, and type nothing but
+   `Run the approved stage.` What the session has to know (the workflow's path,
+   the arguments' file, and to start it once) goes on the command line, with
+   `--append-system-prompt-file`, which is not passed on (seen in six agents of
+   six, 2026-12-29). Anything else that was typed is a flag to
+   rule on.
+   The prompt scan (step 3) has one expected hit: the gate step's
    prompt names the attempt's `gate-report.json`, which that step may read
    and the reviewer may not.
 3. In the workflow, the gate step runs `check-attempt` with the
    **executor's** launch commit, since the sealed run records are checked
-   against it, and then `stage-review <attempt> --to <review folder>`.
+   against it, and then `stage-review <attempt> --to <review folder>
+   --config <run configuration> --paper-sha256 <each of the paper's files>`.
    That copies the reviewable state and the gate report, checks the copy's
    digest against the attempt's, and prints the staging record, so the
-   harness records the copy the reviewer was handed. The reviewer reads
-   only the copy, named in its prompt as `Review copy:`. The executor's
+   harness records the copy the reviewer was handed. With `--config` it also
+   seals the reviewer's files: the copy, the paper and its supplements, the
+   hook the runs loaded, the instruments, and `openpyxl`. It prints the
+   review's identity (`box_review`), without which the workflow starts no
+   reviewer. It refuses any other file of the paper than the run's
+   arguments name. The reviewer reads those files through `scripts/review-box.py`
+   and can open nothing else. The verdict rules go in without their
+   examples, which name the study's papers. A review can be opened once, so
+   a retry needs a fresh staging. The executor's
    report, the earlier review, the rulings, the audits, and the
    adjudicated result are withheld. So is anything derived from the
    rulings: the copied gate report's admitted coverage is recomputed with
    no rulings (lane v1.9), so the reviewer meets every issue unruled, as a
    first reviewer does, and never learns what a human admitted with the
    replaced review in hand. The attempt's own gate report keeps the ruled
-   figure for the operator, so it is blinded from the reviewer, in the
-   prompt and in the audit; only the gate step may read it. The withheld
-   records are blinded inside the copy too, where none should be. Staging
+   figure for the operator, so it is kept from the reviewer, and the audit
+   checks; only the gate step may read it. The reviewer's prompt no longer
+   lists what is blinded, since it cannot open any of it and the list would
+   say what exists. Staging
    refuses a gate report that records another plan or authors'-code
    manifest than the attempt's own.
-4. **Audit** as in step 11, **before clearing the scratch folder**, and
-   **before the authoritative gate** (the reverse of steps 10 and 11). The
-   run audit (1.2) carries the executor's clearance from the attempt's
-   earlier run audit, which moves to `superseded/<its workflow run>/`. The
-   reviewed state is the successful staging record's, never a
-   `check-attempt` digest, and the audit re-hashes the staged copy and its
-   gate report and checks the reviewer was handed that copy; admission
-   needs it verified. The copy is compared whole, so a file added anywhere
-   in it fails, and the first few files that were added, changed, or removed
-   are named. Only the compiled `.pyc` files that Python leaves in a
-   `__pycache__` folder are let pass, since a reviewer may compile a script
-   to check that it parses. It also fails a staged gate report whose admitted
-   coverage is not exactly the one computed with no rulings. When any of
-   this fails, or the executor's clearance cannot be carried, or a
+4. **Audit** as in step 11, **before the authoritative gate** (the reverse of
+   steps 10 and 11). The run audit (1.2) carries the executor's clearance
+   from the attempt's earlier run audit, which moves to
+   `superseded/<its workflow run>/`. The reviewed state is the successful
+   staging record's, never a `check-attempt` digest, and the audit checks
+   that the files sealed for the reviewer are that copy, whole; admission
+   needs it verified. The staged copy itself is not looked at again, so the
+   scratch folder may be cleared once the workflow has finished.
+   The audit then matches four records (`scripts/review-box-audit.py`; the
+   rule is `wiki/planning/what-counts-as-read.md`), since a reviewer whose
+   tools never appeared would still answer: the sealed list, the server's
+   own record, the reviewer's transcript, and the journal. It fails a review
+   whose answer is not the journal's, whose calls do not all agree with the
+   server's record, that used or was offered another tool, or that had a
+   reply from another model. It fails one that was not shown to have had in
+   front of it, when it answered, the whole of the plan, the gate report,
+   the comparison, its two instruments, and every page of the paper. And it
+   fails one that cites a file it was not given, or one that has changed
+   since. **Whatever else the reviewer was given** (instruction files, Git's
+   status, what the operator typed, the instructions of other servers) is one
+   `boxed-reading` flag to rule on, with a list of what to look at; a page
+   drawn with errors is another. The words themselves stay in the transcript. The summary also says what needs no ruling, such as a
+   supplement that was not read. Claude Code restarts an agent whose output
+   stalls, from the same prompt; a review restarted that way fails the
+   audit, or escalates, and has to be staged and launched again. When any
+   of this fails, or the executor's clearance cannot be carried, or a
    configured paper has no reviewer result, `audit-run` names the paper and
    the reasons, in the report and on the terminal, prints `clean: False`,
-   and returns 1. A later re-audit of the same run that finds
-   the copy gone keeps that first verification, so the scratch folder may be
-   cleared once this audit has passed; a copy still there but changed
-   fails.
+   and returns 1.
+   **Never clear `~/.local/state/llmr-review-box`.** The first audit writes
+   down the sha256 of the records there, and every later audit is held to
+   them. If one is gone, the audit stops and writes nothing: the earlier
+   audit stays as it was.
 5. **Authoritative gate** as in step 10, with the executor's launch
    commit, **after the audit**. This audit makes the new review the review
    of record, and the gate's admitted coverage reads the rulings through
