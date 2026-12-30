@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
 """Deterministic orchestration helpers for the agentic reproduction lane.
 
-**Version:** 1.9
+**Version:** 1.10
+
+v1.10 (2026-12-30) boxes the reviewer of a review-only run and checks its
+comparison with the plan. ``stage-review`` seals the list of files that the
+reviewer may open, which it can reach only through ``scripts/review-box.py``;
+the run audit matches what it says it read with the box's own record
+(``scripts/review-box-audit.py``; rule in ``wiki/planning/what-counts-as-read.md``)
+and lists what else it was given, for a human to rule. Since review schema
+1.2 each method row quotes the plan's conditions beside the lines that carry
+them out, and ``condition_defects`` checks the quotations. An answer is held
+to the schema of its own launch commit (``contract_schema``). Known limits:
+``wiki/planning/boxed-reviewer-known-limits.md``.
 
 v1.9 (2026-10-31) keeps a review-only review independent of the review it
 replaces (Shawn, 2026-10-31). Information moves one way, from execution to
