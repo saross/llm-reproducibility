@@ -174,7 +174,8 @@ duty.
   a malformed row; any other row's flag says what is wrong with its list.
   Reviews by earlier definitions have no list, and are read as before.
   Tightened on 2026-12-30, after two audits: the plan itself is no source for
-  what was done; a method of several sentences needs more than one condition;
+  what was done; a method of several sentences needs more than one condition,
+  and the same one twice is one (2026-12-31);
   a quotation cannot stop inside a number, nor `...` join two lines that are
   far apart; a bare number that stands at several places covers none of them;
   and a method that cannot be read is said to be so. An answer is held to the

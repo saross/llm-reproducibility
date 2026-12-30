@@ -2192,6 +2192,21 @@ class LaunchManifestTests(unittest.TestCase):
             self.assertEqual([required(c) for c in ("HEAD~1", "HEAD")], [["a"], ["a", "b"]])
             # When it cannot be read, today's: an unknown commit, or none named.
             self.assertEqual([required("0" * 40), required(None)], [["a", "b"]] * 2)
+            # Nor is what stood there always a schema.
+            for broken in ("no JSON", "[1]"):
+                write(root / "review.json", broken)
+                git(root, "commit", "-a", "-q", "-m", "broken")
+            write(root / "review.json", json.dumps({"required": ["now"]}))
+            self.assertEqual([required(f"HEAD~{n}") for n in (3, 2, 1, 0)],
+                             [["a"], ["a", "b"], ["now"], ["now"]])
+            # A hook sets GIT_DIR; the repository asked is still this one.
+            with mock.patch.dict(os.environ, GIT_DIR=str(root / "elsewhere")):
+                self.assertEqual(required("HEAD~3"), ["a"])
+            # A schema kept outside the repository has no launch commit in it.
+            with tempfile.TemporaryDirectory() as other:
+                config["schemas"]["review"] = str(Path(other).resolve() / "review.json")
+                write(Path(config["schemas"]["review"]), json.dumps({"required": ["out"]}))
+                self.assertEqual(required("HEAD~3"), ["out"])
 
     def test_the_audit_asks_for_the_launchs_schema(self):
         """The receipts are judged by it, and so are the notes of persist-results."""
@@ -2205,11 +2220,12 @@ class LaunchManifestTests(unittest.TestCase):
         reconcile = mock.Mock()
         reconcile.revalidate.return_value = {"valid": True, "problems": []}
         reconcile.file_accesses.return_value = []
-        with mock.patch.object(lane, "contract_schema", return_value={"then": 1}) as asked:
-            lane.audit_agent(lines, "r", config, {"agent_definitions": {"r": {}}}, reconcile,
-                             mock.Mock(), None)
-        self.assertEqual(asked.call_args.args, (config, "review", launch))
-        self.assertEqual(reconcile.revalidate.call_args.kwargs["contract_schema"], {"then": 1})
+        for agent, key in (("p", "plan"), ("e", "execution"), ("r", "review")):
+            with mock.patch.object(lane, "contract_schema", return_value={key: 1}) as asked:
+                lane.audit_agent(lines, agent, config, {"agent_definitions": {agent: {}}},
+                                 reconcile, mock.Mock(), None)
+            self.assertEqual(asked.call_args.args, (config, key, launch))
+            self.assertEqual(reconcile.revalidate.call_args.kwargs["contract_schema"], {key: 1})
 
 
 class LaunchMessageTests(unittest.TestCase):

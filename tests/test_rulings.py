@@ -37,6 +37,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -524,8 +525,19 @@ class RuleFlagsTests(unittest.TestCase):
                     config=self.config, run_dir=run, force=force, record_unruled=False))
             return json.loads((self.dir / lane.REVIEW_FILE).read_text())
 
-        saved = persist(new, False)
+        for agent in ("e1", "r2"):
+            path = new / f"agent-{agent}.jsonl"
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                "Paper: paper-a\\n", "Paper: paper-a\\n  Provenance: run t; launch commit "
+                + "c" * 40 + "; reasoning effort pinned: high.\\n", 1), encoding="utf-8")
+        with mock.patch.object(lane, "contract_schema", wraps=lane.contract_schema) as asked:
+            saved = persist(new, False)
         self.assertEqual((saved["workflow_run"], saved["agent_id"]), ("wf_new", "r2"))
+        # Each answer is held to its own schema at its launch, and what is wrong with
+        # it is kept.
+        self.assertEqual([call.args[1:] for call in asked.call_args_list],
+                         [("execution", "c" * 40), ("review", "c" * 40)])
+        self.assertTrue(any("schema violation" in n for n in saved["orchestrator_notes"]))
         reasons = " | ".join(saved["admission"]["reasons"])
         self.assertFalse(saved["admission"]["eligible"])
         self.assertIn("for workflow_run 'wf_old', not 'wf_new'", reasons)
@@ -896,10 +908,28 @@ class RowConditionTests(unittest.TestCase):
         for quote in (self.METHOD, "each frequency > 2 bigram"):
             self.assertIn("lists one condition for a comparison_method of 2 sentences",
                           self.issues([condition(quote)])["method-unassessed:T01"])
+            # Said twice it is still one, and in a row that is no "yes" too.
+            twice = [condition(quote), condition(quote, "round(x, 2) == boxed")]
+            self.assertIn("lists one condition", self.issues(twice)["method-unassessed:T01"])
+            twice[1]["plan"] = quote.replace("'", "’").replace(" ", "  ")
+            self.assertIn("lists one condition", self.issues(
+                twice, "unable_to_verify")["method-unverified:T01"])
         halves = [condition(part) for part in self.METHOD.split(". ")]
         self.assertEqual(self.issues(halves), {})
         one = {"as_planned": "yes", "conditions": [condition("Compare all 63 cells by value")]}
         self.assertEqual(lane.condition_defects(one, self.dir, "Compare all 63 cells by value"), [])
+
+    def test_where_a_sentence_ends(self):
+        """Two methods of the plans held so far were taken for one sentence (2026-12-31)."""
+        for method, sentences in (
+                ("Compare, read-only. (i) Look up S1. (ii) Look up the map. (iii) Plot", 4),
+                ("Draw it (with the package they used). k is checked by hand", 2),
+                ("Compare the cells. (The rest is by eye)", 2), ("Compare to 2. Then plot", 2),
+                ("Compare the cells (all). Then plot", 2), ("Run 'a'. Then plot", 2),
+                ("Run `a`. Then plot", 2), ('Run "a". Then plot', 2),
+                ("The cells of Fig. 3b, i.e. all, and approx. (as before) ten", 1),
+                ("Compare the 2.5 and v1.2 cells", 1)):
+            self.assertEqual(len(lane.SENTENCE_RE.split(method)), sentences, method)
 
     def test_the_plan_does_not_show_what_was_done(self):
         """Every condition of a plan stands word for word in the plan."""
@@ -923,6 +953,8 @@ class RowConditionTests(unittest.TestCase):
             write(self.dir / lane.PLAN_FILE, plan)
             self.assertIn("comparison_method for it cannot be read",
                           self.issues(self.GOOD)["method-unassessed:T01"], plan)
+            self.assertIn("comparison_method for it cannot be read", self.issues(
+                self.GOOD, "no")["method-deviation:reviewer:T01"], plan)
 
     def test_a_target_with_no_row_is_told_through_the_review(self):
         found = {i["id"] for i in lane.issue_records(lane.review_issues(
@@ -1010,8 +1042,12 @@ class RowConditionTests(unittest.TestCase):
                       "both motifs [...] 130", "both motifs [ … ] 130", "to 2 dp....",
                       "code unmodi..."):
             self.assertTrue(spans(quote), quote)
-        for quote in ("", " ", "...", "130 ... both motifs", "both motifs ... 131", "Frequency"):
+        for quote in ("", " ", "...", "130 ... both motifs", "both motifs ... 131", "Frequency",
+                      "both motifs .. 130", "A read-only ... 130 ... frequency"):
             self.assertEqual(spans(quote), [], quote)
+        # In the plan the limit on what is left out does not hold.
+        self.assertEqual(self.issues([
+            condition("Run the authors' code ... to 2 dp"), *self.GOOD]), {})
         # What is left out is not covered.
         self.assertIn("passes over 1 number(s)", self.issues([
             condition("Run the authors' code ... each frequency"),
@@ -1024,6 +1060,8 @@ class RowConditionTests(unittest.TestCase):
                 ("d[d$freq > 2.5, ]", "d$freq > 2", "d$freq > 2.5"),
                 ("d[d$freq > 1,224]", "d$freq > 1", "d$freq > 1,224"),
                 ("d[d$p < 1e-5, ]", "d$p < 1", "d$p < 1e-5"),
+                ("d[d$n < 1e5, ]", "d$n < 1", "d$n < 1e5"),
+                ("d[d$n < 1E+5, ]", "d$n < 1", "d$n < 1E+5"),
                 ("125 cells, by name", "25 cells", "125 cells"),
                 ("0.25 of the cells", "25 of the", "0.25 of the"),
                 ("1,224 of the cells", "224 of the", "1,224 of the")):
@@ -1032,7 +1070,9 @@ class RowConditionTests(unittest.TestCase):
                 self.assertTrue(lane.quoted_spans(whole + tail, source), source)
         # A list of numbers may be quoted from any of them, and a name to its last sign.
         for source, quote in (("x <- c(1,2,3)", "2,3)"), ("x <- c(1,2,3)", "x <- c(1"),
-                              ("plot(fig5b)", "plot(fig5"), ("to 2. Then", "to 2")):
+                              ("plot(fig5b)", "plot(fig5"), ("to 2. Then", "to 2"),
+                              ("x <- c(1,2000)", "2000)"), ("x <- c(1,2000)", "x <- c(1"),
+                              ("d <- read.csv(f)", "csv(f)"), ("plot(fig5b)", "plot(fig")):
             self.assertTrue(lane.quoted_spans(quote, source), quote)
 
     def test_two_lines_do_not_make_one(self):
@@ -1046,8 +1086,37 @@ class RowConditionTests(unittest.TestCase):
         self.assertIn("is not in far.R", said("keep <- d[d$freq > 2 ... , ]"))
         self.assertIn("too short", said("k ... e ... d"))
         self.assertEqual(said("keep <- ... > 25, ]"), "")
+        # A human is told of the limit where it may be the reason, and only there.
+        self.assertIn("stand more than 200 characters apart", said("keep <- d[ ... e$n > 2, ]"))
+        self.assertNotIn("apart", said("keep <- e[e$n > 2, ]"))
         # The nearest place is not always the first.
         self.assertEqual(said("x <- 1 ... other <- e"), "")
+
+    def test_how_much_may_be_left_out(self):
+        def found(quote: str, source: str) -> bool:
+            return bool(lane.quoted_spans(quote, source, lane.LONGEST_GAP))
+        for left_out, there in ((200, True), (201, False)):
+            source = "keep" + "x" * left_out + "> 25, ] <- end" + "y" * 50
+            for end in ("> 25", "> 25, ] <- end"):
+                self.assertEqual(found(f"keep ... {end}", source), there, (left_out, end))
+            self.assertFalse(found("keep ... > 2", source), left_out)  # the 2 of 25
+        # Each gap has the limit, and each part comes after the one before it.
+        chain = "first" + "x" * 150 + "second" + "x" * 150 + "third"
+        self.assertTrue(found("first ... second ... third", chain))
+        self.assertFalse(found("first ... third", chain))
+        self.assertFalse(found("first ... third ... second", chain))
+        # In a plan nothing is too far, and every place of one part is given.
+        self.assertTrue(lane.quoted_spans("first ... third", chain))
+        self.assertEqual(len(lane.quoted_spans("xx-1 ...", "xx-1, xx-1, xx-1")), 3)
+
+    def test_a_large_file_is_searched_in_time(self):
+        """A quotation with a wrong end took minutes in a real file of 672 kB (2026-12-31)."""
+        source = '"BE1", 2.5, 6666666667 ' * 6_000
+        began = time.monotonic()
+        for quote in ('"B ... not in the file', '"B ... 666666666'):
+            self.assertEqual(lane.quoted_spans(quote, source, lane.LONGEST_GAP), [])
+        # It takes 0.04 seconds, and to the end of the file each time about eight.
+        self.assertLess(time.monotonic() - began, 2)
 
     def test_a_bare_number_that_stands_twice_covers_neither(self):
         method = "Keep each frequency > 2, and compare the 130 cells to 2 dp"
@@ -1058,6 +1127,9 @@ class RowConditionTests(unittest.TestCase):
         self.assertIn("passes over 2 number(s)", missed("2", "130")[0])
         self.assertIn("passes over 2 number(s)", missed("2 ... 130 ... 2")[0])
         self.assertEqual(missed("frequency > 2", "130", "2 dp"), [])
+        method = "Keep > 2 in A and > 2 in B"  # a sign beside it is no word
+        self.assertIn("passes over 2 number(s)", missed("> 2")[0])
+        self.assertEqual(missed("> 2 in A", "> 2 in B"), [])
 
     def test_a_number_may_begin_with_its_point(self):
         for method in ("Keep results with p < .05 only", "Print by '%.4f' only"):

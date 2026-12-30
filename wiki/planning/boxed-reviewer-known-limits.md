@@ -71,15 +71,21 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
   four harmless departures that are really there, so expect more rulings.
   **What the lane still cannot tell:** whether a quoted line does what the condition asks, and whether a condition without a number was left out. Of the 104 targets planned so far, 24 have no number in their method; there the list rests on the
   reviewer alone, but for its needing more than one condition where the method has several sentences.
-- **C8. What two audits of the lists found, and was left open** (30 December; the rest is repaired). The one real review by v1.5 came to no harm by any of them:
-  - A number written as a word ("at least two of") is not looked for: 51 in 32 of the 104 methods, and the only numbers in five. That review met one, and quoted it unprompted.
+- **C8. What three audits of the lists found, and was left open** (30 and 31 December; the rest is repaired). The three real reviews by v1.5 came to no harm by any of them. One row drew a needless remark (below, "not compared"):
+  - A number written as a word ("at least two of") is not looked for: 51 in 32 of the 104 methods, and the only numbers in five. The first of those reviews met one, and quoted it unprompted.
   - A report that repeats the plan's words can be quoted as if it showed what was done. The plan itself cannot.
-  - `...` can still join two lines of a script that stand within 200 characters of each other.
+  - `...` can still join two lines of a script that stand within 200 characters of each other, and a chain of them two that are further apart. The reviewer is not told of the 200, so an honest quotation with more left out
+    costs a ruling; the flag now names the limit. None of the 221 lines quoted in the three reviews used `...`.
   - A file named with a line number (`compare.R:3`), or a letter that a JSON file writes as a code (`\u00f8`), is not found, and a human is asked.
   - A file name that holds a null character, or begins with `~` and an unknown user, stops the audit. It fails loudly.
   - A departure whose list has the wrong shape is flagged as an unassessed row, without its text. The launch schema prevents such a list.
   - A plan can say what is *not* done ("are not compared"). No line carries that out. A reviewer that agrees and quotes none is told that its list is faulty, so an honest "as planned" row can cost a ruling. No review is lost. Seen once in
     three reviews by v1.5, on a row that needed a ruling anyway. By a rough search of words, 6 of the 141 distinct methods in the plans have such a sentence.
+  - The whole method and any small part of it count as two conditions. Honest reviewers do quote across the end of a sentence (10 of 224 quotations), so the lane does not forbid it.
+  - An abbreviation before a capital ("vs. Kongemose", "Fig. S2") counts as the end of a sentence, so a method of one sentence that is quoted whole can cost a ruling. None of the planned methods has one.
+  - Refused, though honest, and not seen yet: `list(...)` in R, too short once it is cut at its dots; a file named in backticks; and the first part of `100,200,300`, when it is cut after the 200.
+  - `persist-plans` and the check of a review's rows still go by today's schema. That matters only when a schema is tightened between a launch and the saving or auditing of its answers.
+  - When the schema of the launch cannot be read, today's is used, and nobody is told. That happens if an audit runs in a clone that lacks the launch commit. It is the stricter side, for as long as schemas only get stricter.
 - **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again. Five papers could mean about a
   hundred, by extrapolation.
 - **C3. The reviewer of an ordinary run (execute mode) is not boxed.** It has general tools and a list of what is forbidden. In December four reviews each found a hole in that list.
@@ -101,6 +107,6 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
 
 ## E. To do before the pull request
 
-- `manifest.yaml` still gives the lane as 1.9, and the review workflow as 1.1.
+- [x] `manifest.yaml` still gave the lane as 1.9, and the review workflow as 1.1 (done on 30 December).
 - The repository runs its whole suite at every commit, one test after another. It takes about two minutes. `tests/test_run_container.py` has to run in one piece: one of its tests looks
   for leftover containers anywhere on the machine.

@@ -10,8 +10,9 @@ the run audit matches what it says it read with the box's own record
 (``scripts/review-box-audit.py``; rule in ``wiki/planning/what-counts-as-read.md``)
 and lists what else it was given, for a human to rule. Since review schema
 1.2 each method row quotes the plan's conditions beside the lines that carry
-them out, and ``condition_defects`` checks the quotations. An answer is held
-to the schema of its own launch commit (``contract_schema``). Known limits:
+them out, and ``condition_defects`` checks the quotations. The run audit and
+``persist-results`` hold an answer to the schema of its own launch commit
+(``contract_schema``). Known limits:
 ``wiki/planning/boxed-reviewer-known-limits.md``.
 
 v1.9 (2026-10-31) keeps a review-only review independent of the review it
@@ -7226,12 +7227,16 @@ LEFT_OUT_RE = re.compile(r"\s*(?:\[\s*)?(?:\.{3,}|…)(?:\s*\])?\s*")
 #: "freq > 25", nor in "freq > 2.5", "1,224" does not hold "224", nor "1e-5" "1".
 NUMBER_STARTS = r"(?<![\d.])(?!(?<=\d,)\d{3}(?!\d))"
 NUMBER_ENDS = r"(?!\d|\.\d|,\d{3}(?!\d)|[eE][-+]?\d)"
-#: Where one sentence of a plan's method ends and the next begins.
-SENTENCE_RE = re.compile(r"(?<=[a-z0-9)\"'`])\.\s+(?=[A-Z])")
+#: Where one sentence of a plan's method ends and the next begins: before a
+#: capital, "(The", or "(ii)", and after a bracket before a small letter too
+#: ("(the package they used). k is checked").
+SENTENCE_RE = re.compile(r"(?<=[a-z0-9)\"'`])\.\s+(?=\(?[A-Z]|\([ivx]+\))"
+                         r"|(?<=\))\.\s+(?=[a-z])")
 SAME_SIGNS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-",
                             "\u2011": "-", "\u00a0": " "})
 SHORTEST_QUOTE = 6  # characters: less than that would be found in any file
-LONGEST_GAP = 200  # characters that ``...`` may leave out of a line of code
+LONGEST_GAP = 200  # characters that each ``...`` may leave out of what a file says
+LOOK_AHEAD = 8  # characters after a quotation that NUMBER_ENDS may have to see
 #: What shows a plan, and not that anything was done.
 NOT_CARRIED_OUT = (PLAN_FILE, PLAN_VIEW_FILE, APPROVAL_FILE)
 
@@ -7263,10 +7268,10 @@ def quoted_spans(quote: Any, source: str, gap: int | None = None) -> list[tuple[
     quotation never begins or ends inside a number. Returns every place it
     stands in, or [] when it does not.
     """
-    def places(part: str, at: int = 0) -> Iterator[tuple[int, int]]:
+    def places(part: str, at: int = 0, end: int = len(source)) -> Iterator[tuple[int, int]]:
         pattern = ((NUMBER_STARTS if part[0].isdigit() else "") + re.escape(part)
                    + (NUMBER_ENDS if part[-1].isdigit() else ""))
-        return ((m.start(), m.end()) for m in re.compile(pattern).finditer(source, at))
+        return ((m.start(), m.end()) for m in re.compile(pattern).finditer(source, at, end))
 
     quote = in_plain_signs(quote)
     whole = list(places(quote)) if quote else []
@@ -7278,8 +7283,12 @@ def quoted_spans(quote: Any, source: str, gap: int | None = None) -> list[tuple[
     for first in places(parts[0]):
         spans = [first]
         for part in parts[1:]:
-            span = next(places(part, spans[-1][1]), None)
-            if span is None or (gap is not None and span[0] - spans[-1][1] > gap):
+            at = spans[-1][1]
+            # No further than the gap: to the end of a large file, from each
+            # place of the first part, took minutes (an audit, 2026-12-31).
+            end = len(source) if gap is None else at + gap + len(part) + LOOK_AHEAD
+            span = next(places(part, at, end), None)
+            if span is None or (gap is not None and span[0] - at > gap):
                 break
             spans.append(span)
         else:
@@ -7349,15 +7358,18 @@ def condition_defects(row: dict, target_dir: Path | None, method: str | None) ->
             elif max(map(len, LEFT_OUT_RE.split(in_plain_signs(line)))) < SHORTEST_QUOTE:
                 defects.append(f"the line quoted for “{shown}” is too short to be found")
             elif not quoted_spans(line, texts[rel], LONGEST_GAP):
-                defects.append(f"the line quoted for “{shown}” is not in {name}")
+                apart = (f", or its parts stand more than {LONGEST_GAP} characters apart"
+                         if LEFT_OUT_RE.search(in_plain_signs(line)) else "")
+                defects.append(f"the line quoted for “{shown}” is not in {name}{apart}")
     missed = [m for m in PLAN_NUMBER_RE.finditer(method or "")
               if not any(start <= m.start() and m.end() <= end for start, end in covered)]
     if missed:
         places = "; ".join(f"“{method[max(0, m.start() - 30):m.end() + 20]}”" for m in missed[:3])
         defects.append(f"it passes over {len(missed)} number(s) of the plan's comparison_method: "
                        f"{places}")
+    # The same quotation twice is one condition (an audit, 2026-12-31).
     sentences = len(SENTENCE_RE.split(method or ""))
-    if len(conditions) == 1 and sentences > 1:
+    if len({in_plain_signs(c.get("plan")) for c in conditions}) == 1 and sentences > 1:
         defects.append(f"it lists one condition for a comparison_method of {sentences} sentences")
     answers = {str(c.get("same")) for c in conditions}
     if row.get("as_planned") == "yes" and answers - {"yes"}:
