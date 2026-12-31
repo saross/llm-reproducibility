@@ -194,13 +194,14 @@ duty.
   so the retired obligation's duty cannot lapse; attempt 04 (gate 1.3.1,
   reviewer v1.3) keeps its ruled obligation.
 - **An inferred rule** (`inferred_rule_issues`, lane 1.11, 2026-12-31). A
-  credited target whose plan says that its rule was inferred is
-  `inferred-rule:<target>`, whatever the reviewer found, and the flag quotes
+  credited target whose plan says that its rule was inferred, in the target's
+  own entry or by stating Q5's `printed-inputs` as anything but
+  `not-applicable`, is `inferred-rule:<target>`, whatever the reviewer found, and the flag quotes
   what the plan states of Q5's condition on the inputs. The reviewer pilot's
   reviewer had read the rule and raised nothing on attempt 04's T17. A
   plan's own statement does not settle it: attempt 05 claimed credit for the
   same rule, and Shawn refused it (2026-10-21). A target that the plan marks
-  not creditable is not asked about. The larger fix proposed that day, the
+  not creditable, by any rule, is not asked about. The larger fix proposed that day, the
   lineage of each input, is not built.
 - **Fixture.** On a copy of attempt 04, rows restating the v1.3 reviewer's
   findings flag T01, T03, T04, and T12 each on its own target, marked

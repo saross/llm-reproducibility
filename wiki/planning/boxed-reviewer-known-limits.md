@@ -88,8 +88,8 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
   - When the schema of the launch cannot be read, today's is used, and nobody is told. That happens if an audit runs in a clone that lacks the launch commit. It is the stricter side, for as long as schemas only get stricter.
 - **C9. A credit that the study's own rules forbid can pass, and nobody be asked** (31 December, the pilot). Attempt 04's T17 applies a rule inferred from Table 3 to the deposited data, and invariant 2 does not credit that. October's
   reviewer raised it, and Shawn excluded the target. Reviewer v1.5 had read the invariant in full, quoted the plan's own words that the rule is inferred, and called the row as planned, which it is. The method rows compare the script with
-  the plan, and not the plan with the invariants. **Since lane 1.11 the run audit asks** about every credited target whose plan says that its rule was inferred, and quotes what the plan states of the inputs. Of the 104 planned
-  targets 7 say so. **What is left:** a plan that rests on an inferred rule and does not say so.
+  the plan, and not the plan with the invariants. **Since lane 1.11 the run audit asks** about every credited target whose plan says that its rule was inferred, in the target's own entry or by the condition that the plan
+  states of rule Q5, and quotes what the plan states of the inputs. That is 8 of the 104 planned targets. **What is left:** a plan that rests on an inferred rule and says so in neither place.
   In the same review a line that compares numbers was quoted for "visually", and called the same (T01 and T04, not credited): that is C7.
 - **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again, and v1.5 finds more: 28 in the pilot. Five papers could mean
   well over a hundred, by extrapolation.

@@ -1779,14 +1779,16 @@ def target_records(target_dir: Path) -> dict[str, dict]:
         comparison = json.loads((target_dir / COMPARISON_FILE).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
-    return {str(t.get("target_id")): t for t in comparison.get("targets") or []
-            if isinstance(t, dict)}
+    # A malformed record fails the gate; it must not stop the audit as well.
+    targets = comparison.get("targets") if isinstance(comparison, dict) else None
+    return {str(t.get("target_id")): t for t in listed(targets) or [] if isinstance(t, dict)}
 
 
 def reproduced_record(record: dict | None) -> bool:
     """Whether a target's comparison record counts as reproduced."""
+    outcome = (record or {}).get("outcome")
     return bool(record) and record.get("testable") is not False \
-        and record.get("outcome") in REPRODUCED_OUTCOMES
+        and isinstance(outcome, str) and outcome in REPRODUCED_OUTCOMES
 
 
 def comparison_values() -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -7584,13 +7586,15 @@ def method_issues(payload: dict, locked: list[str] | None,
 
 #: A plan's word for a rule that the paper does not give ("inference" is a word of statistics).
 INFERRED_RE = re.compile(r"\binfer(?:s|red|ring)?\b", re.IGNORECASE)
-INFERRED_RULE = "Q5"  # the lodged rule that says when such a rule is credited
-INFERRED_INPUTS = "inputs-from-authors-code"  # and its condition on that
+INFERRED_RULE = "Q5"  # the lodged rule that says when such a rule is credited:
+INFERRED_FORMULA = "printed-inputs"  # its condition on a formula that was inferred,
+INFERRED_INPUTS = "inputs-from-authors-code"  # and the one on what goes into it
 
 
 def inferred_rule_issues(target_dir: Path) -> list[Issue]:
     """A flag on each credited target whose plan says that its rule was
-    inferred.
+    inferred: in the target's own entry, or by stating the lodged rule's
+    condition on an inferred formula as anything but not applicable.
 
     In the reviewer pilot (2026-12-31) the plan of herskind T17 said so, and
     the reviewer, who had read the lodged rule on that in full, called the
@@ -7600,38 +7604,47 @@ def inferred_rule_issues(target_dir: Path) -> list[Issue]:
     the plan of attempt 05 claimed credit for the same rule on inputs that
     are deposited data, and Shawn refused it (2026-10-21). So the flag quotes
     what the plan states, and a human rules with the run in hand. A target
-    that the plan itself marks not creditable is never credited, and is not
-    asked about.
+    that the plan itself excludes (``plan_exclusions``) is never credited,
+    and is not asked about.
     """
     plan = (read_record(target_dir, PLAN_FILE) or {}).get("plan")
     if not isinstance(plan, dict):
         return []
-    applied = {str(a.get("target_id")): a for entry in listed(plan.get("rules_applied")) or []
-               if isinstance(entry, dict) and entry.get("rule_id") == INFERRED_RULE
-               for a in listed(entry.get("applications")) or [] if isinstance(a, dict)}
+    excluded = set().union(*plan_exclusions(plan).values())
+    stated = {str(a.get("target_id")): {c.get("condition_id"): c
+                                        for c in listed(a.get("conditions")) or []
+                                        if isinstance(c, dict)}
+              for entry in listed(plan.get("rules_applied")) or []
+              if isinstance(entry, dict) and entry.get("rule_id") == INFERRED_RULE
+              for a in listed(entry.get("applications")) or [] if isinstance(a, dict)}
     records = target_records(target_dir)
     issues = []
     for target in listed(plan.get("verification_targets")) or []:
         if not isinstance(target, dict):
             continue
-        tid, record = str(target.get("target_id")), records.get(str(target.get("target_id")))
-        said = [(text, m) for text in map(in_plain_signs, target.values())
-                if (m := INFERRED_RE.search(text))]
-        application = applied.get(tid) or {}
-        if not said or application.get("credit") == "not-creditable" \
-                or not reproduced_record(record):
+        tid = str(target.get("target_id"))
+        record, conditions = records.get(tid), stated.get(tid, {})
+        if tid in excluded or not reproduced_record(record):
             continue
-        text, m = said[0]
-        states = next((f"it states of those inputs: {c.get('holds')}, “{c.get('evidence')}”"
-                       for c in listed(application.get("conditions")) or []
-                       if isinstance(c, dict) and c.get("condition_id") == INFERRED_INPUTS),
-                      "it states nothing of those inputs")
+        formula, inputs = conditions.get(INFERRED_FORMULA), conditions.get(INFERRED_INPUTS)
+        said = next((text[max(0, m.start() - 80):m.end() + 80]
+                     for text in map(in_plain_signs, target.values())
+                     if (m := INFERRED_RE.search(text))), None)
+        if said is None and formula and formula.get("holds") != "not-applicable":
+            said = in_plain_signs(formula.get("evidence"))[:160]
+        if said is None:
+            continue
+        states = "The plan states nothing of those inputs"
+        if inputs:
+            states = (f"The plan states of those inputs: {inputs.get('holds')}, "
+                      f"“{inputs.get('evidence')}”")
         issues.append(Issue.flag(
             "inferred-rule", tid, f"{tid}: the approved plan says that a rule for it was "
-            f"inferred (“{text[max(0, m.start() - 80):m.end() + 80]}”). By {INFERRED_RULE} "
-            f"such a rule is credited only where its inputs come from executing the authors' "
-            f"code; {states}. A human rules whether its credit stands",
-            targets=[tid], files={"planned": json_digest([target, application]),
+            f"inferred (“{said}”). By {INFERRED_RULE} such a rule is credited only where its "
+            f"inputs come from executing the authors' code, and a value that the code only "
+            f"loads from a deposited file does not count as one (the registrant's reading, "
+            f"2026-10-21). {states}. A human rules whether its credit stands",
+            targets=[tid], files={"planned": json_digest([target, conditions]),
                                   "record": json_digest(record)}))
     return issues
 
