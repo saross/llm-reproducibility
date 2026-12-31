@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Deterministic orchestration helpers for the agentic reproduction lane.
 
-**Version:** 1.10
+**Version:** 1.11
+
+v1.11 (2026-12-31) asks a human about a credited target whose plan says that
+its rule was inferred (``inferred_rule_issues``). The run audit asks,
+whatever the reviewer found, and whatever the plan states of the lodged rule.
 
 v1.10 (2026-12-30) boxes the reviewer of a review-only run and checks its
 comparison with the plan. ``stage-review`` seals the list of files that the
@@ -1775,14 +1779,16 @@ def target_records(target_dir: Path) -> dict[str, dict]:
         comparison = json.loads((target_dir / COMPARISON_FILE).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
-    return {str(t.get("target_id")): t for t in comparison.get("targets") or []
-            if isinstance(t, dict)}
+    # A malformed record fails the gate; it must not stop the audit as well.
+    targets = comparison.get("targets") if isinstance(comparison, dict) else None
+    return {str(t.get("target_id")): t for t in listed(targets) or [] if isinstance(t, dict)}
 
 
 def reproduced_record(record: dict | None) -> bool:
     """Whether a target's comparison record counts as reproduced."""
+    outcome = (record or {}).get("outcome")
     return bool(record) and record.get("testable") is not False \
-        and record.get("outcome") in REPRODUCED_OUTCOMES
+        and isinstance(outcome, str) and outcome in REPRODUCED_OUTCOMES
 
 
 def comparison_values() -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -7578,6 +7584,71 @@ def method_issues(payload: dict, locked: list[str] | None,
     return issues
 
 
+#: A plan's word for a rule that the paper does not give ("inference" is a word of statistics).
+INFERRED_RE = re.compile(r"\binfer(?:s|red|ring)?\b", re.IGNORECASE)
+INFERRED_RULE = "Q5"  # the lodged rule that says when such a rule is credited:
+INFERRED_FORMULA = "printed-inputs"  # its condition on a formula that was inferred,
+INFERRED_INPUTS = "inputs-from-authors-code"  # and the one on what goes into it
+
+
+def inferred_rule_issues(target_dir: Path) -> list[Issue]:
+    """A flag on each credited target whose plan says that its rule was
+    inferred: in the target's own entry, or by stating the lodged rule's
+    condition on an inferred formula as anything but not applicable.
+
+    In the reviewer pilot (2026-12-31) the plan of herskind T17 said so, and
+    the reviewer, who had read the lodged rule on that in full, called the
+    row as planned and raised nothing: the target would have been credited,
+    and nobody asked. Since gate 1.3.2 a plan states each condition of the
+    rule (``rule_problems``), but no check can say that a statement is true:
+    the plan of attempt 05 claimed credit for the same rule on inputs that
+    are deposited data, and Shawn refused it (2026-10-21). So the flag quotes
+    what the plan states, and a human rules with the run in hand. A target
+    that the plan itself excludes (``plan_exclusions``) is never credited,
+    and is not asked about.
+    """
+    plan = (read_record(target_dir, PLAN_FILE) or {}).get("plan")
+    if not isinstance(plan, dict):
+        return []
+    excluded = set().union(*plan_exclusions(plan).values())
+    stated = {str(a.get("target_id")): {c.get("condition_id"): c
+                                        for c in listed(a.get("conditions")) or []
+                                        if isinstance(c, dict)}
+              for entry in listed(plan.get("rules_applied")) or []
+              if isinstance(entry, dict) and entry.get("rule_id") == INFERRED_RULE
+              for a in listed(entry.get("applications")) or [] if isinstance(a, dict)}
+    records = target_records(target_dir)
+    issues = []
+    for target in listed(plan.get("verification_targets")) or []:
+        if not isinstance(target, dict):
+            continue
+        tid = str(target.get("target_id"))
+        record, conditions = records.get(tid), stated.get(tid, {})
+        if tid in excluded or not reproduced_record(record):
+            continue
+        formula, inputs = conditions.get(INFERRED_FORMULA), conditions.get(INFERRED_INPUTS)
+        said = next((text[max(0, m.start() - 80):m.end() + 80]
+                     for text in map(in_plain_signs, target.values())
+                     if (m := INFERRED_RE.search(text))), None)
+        if said is None and formula and formula.get("holds") != "not-applicable":
+            said = in_plain_signs(formula.get("evidence"))[:160]
+        if said is None:
+            continue
+        states = "The plan states nothing of those inputs"
+        if inputs:
+            states = (f"The plan states of those inputs: {inputs.get('holds')}, "
+                      f"“{inputs.get('evidence')}”")
+        issues.append(Issue.flag(
+            "inferred-rule", tid, f"{tid}: the approved plan says that a rule for it was "
+            f"inferred (“{said}”). By {INFERRED_RULE} such a rule is credited only where its "
+            f"inputs come from executing the authors' code, and a value that the code only "
+            f"loads from a deposited file does not count as one (the registrant's reading, "
+            f"2026-10-21). {states}. A human rules whether its credit stands",
+            targets=[tid], files={"planned": json_digest([target, conditions]),
+                                  "record": json_digest(record)}))
+    return issues
+
+
 def review_issues(role: str, payload: dict | None, warnings: list[dict],
                   target_dir: Path | None = None,
                   locked: list[str] | None = None) -> list[Issue]:
@@ -8425,6 +8496,8 @@ def attempt_run_audit(config: dict, run_dir_name: str, target_dir: Path,
     for role, payload in sorted(payloads.items()):
         found = review_issues(role, payload, audits[role].get("warnings") or [], target_dir,
                               locked)
+        if role == "reviewer":  # asked with its review in hand, whatever it found
+            found += inferred_rule_issues(target_dir)
         if role == "reviewer" and identity:
             found = [Issue(str(i), kind=i.kind, code=i.code, subject=i.subject,
                            targets=i.targets, files={

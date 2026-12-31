@@ -1309,6 +1309,125 @@ class RowConditionTests(unittest.TestCase):
                 self.assertIn(words, " ".join(text.split()), name)
 
 
+class InferredRuleTests(unittest.TestCase):
+    """A credit that rests on an inferred rule is put to a human, whatever the
+    reviewer says (the reviewer pilot, 2026-12-31: herskind T17)."""
+
+    SAYS = "Count the objects with two of the motifs. This rule is inferred from Table 3."
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def flags(self, outcome: str = "EXACT_MATCH", applied=(), **target) -> list[dict]:
+        """The flags on a plan with one target, T01, and one that says nothing."""
+        target = {"target_id": "T01", "comparison_method": self.SAYS, **target}
+        write(self.dir / lane.PLAN_FILE, json.dumps({"plan": {
+            "rules_applied": applied, "verification_targets": [
+                target, {"target_id": "T02", "comparison_method": "Compare by value"}]}}))
+        write(self.dir / lane.COMPARISON_FILE, json.dumps({"targets": [
+            {"target_id": t, "outcome": outcome} for t in ("T01", "T02")]}))
+        return lane.issue_records(lane.inferred_rule_issues(self.dir))
+
+    def test_a_credited_target_is_asked_about(self):
+        for outcome in lane.REPRODUCED_OUTCOMES:
+            flag, = self.flags(outcome)
+            self.assertEqual((flag["id"], flag["kind"], flag["targets"]),
+                             ("inferred-rule:T01", "flag", ["T01"]))
+            self.assertIn("This rule is inferred from Table 3", flag["message"])
+        for outcome in ("PAPER_ERROR", "MINOR_DISCREPANCY", "CANNOT_COMPARE"):
+            self.assertEqual(self.flags(outcome), [], outcome)
+
+    def test_wherever_the_plan_says_it(self):
+        for said in ("We infer the cut-off", "INFERRED", "inferring it", "The text infers this"):
+            self.assertTrue(self.flags(comparison_method="Compare", tolerance=said), said)
+        for other in ("Bayesian inference", "inferential tests", "Compare by value", None, 3):
+            self.assertEqual(self.flags(comparison_method=other), [], other)
+
+    def test_what_the_plan_states_of_the_rule_is_quoted_and_never_settles_it(self):
+        """Attempt 05 stated the condition, and wrongly (Shawn, 2026-10-21)."""
+        def rule(credit: str, rule_id: str = "Q5", target: str = "T01", **more) -> list[dict]:
+            return [{"rule_id": rule_id, "applications": [
+                {"target_id": target, "credit": credit, "conditions": [
+                    {"condition_id": "no-authors-code", "holds": "yes", "evidence": "none"},
+                    {"condition_id": "inputs-from-authors-code", "holds": "yes",
+                     "evidence": "read by PART 1"}], **more}]}]
+        flag, = self.flags(applied=rule("creditable"))
+        self.assertIn("of those inputs: yes, “read by PART 1”", flag["message"])
+        # What the plan denies itself is never credited.
+        for rule_id in ("Q5", "R2"):  # by any rule, as the gate reads it
+            self.assertEqual(self.flags(applied=rule("not-creditable", rule_id)), [])
+        nothing = "states nothing of those inputs"
+        for applied in (rule("not-creditable", target="T02"), rule("creditable", "R1"), [], None,
+                        "Q5", ["Q5"], [{"rule_id": "Q5"}], rule("creditable", conditions=3),
+                        [{"rule_id": "Q5", "applications": ["T01"]}]):
+            flag, = self.flags(applied=applied)
+            self.assertIn(nothing, flag["message"], applied)
+        prints = {self.flags(applied=a)[0]["fingerprint"] for a in ([], rule("creditable"))}
+        self.assertEqual(len(prints), 2)
+
+    def test_the_rules_own_condition_says_it_too(self):
+        """Attempt 05 calls T14's rule inferred in its risks, and not in its entry: a fresh
+        reader found that the first version of this check missed it."""
+        def stated(holds: str) -> list[dict]:
+            return [{"rule_id": "Q5", "applications": [
+                {"target_id": "T01", "credit": "creditable", "conditions": [
+                    {"condition_id": "printed-inputs", "holds": holds,
+                     "evidence": "on the printed bars it gives 5"}]}]}]
+        for holds in ("yes", "unknown", "no"):
+            flag, = self.flags(comparison_method="A pre-stated reading", applied=stated(holds))
+            self.assertIn("inferred (“on the printed bars it gives 5”)", flag["message"])
+        self.assertEqual(self.flags(comparison_method="A lookup",
+                                    applied=stated("not-applicable")), [])
+
+    def test_it_is_asked_whatever_became_of_the_review(self):
+        """In an execute run, with a review, an escalation, or no answer at all."""
+        clean = {"clean": True, "receipts": {"valid": True, "problems": []},
+                 "blinding": {"contaminating": [], "warnings": []}, "writes_outside_scope": []}
+        self.flags()
+        for review in (review_payload(), {"status": "ESCALATE"}, None):
+            doc = lane.attempt_run_audit({"run_id": "t"}, "wf_x", self.dir, {
+                "executor": (clean, {"status": "OK"}), "reviewer": (clean, review)})
+            self.assertIn("inferred-rule:T01", [i["id"] for i in doc["issues"]], review)
+
+    def test_a_malformed_comparison_asks_nothing(self):
+        self.flags()
+        for broken in ("[]", "null", '"x"', '{"targets": 3}', '{"targets": ["T01"]}',
+                       '{"targets": [{"target_id": "T01", "outcome": ["EXACT_MATCH"]}]}'):
+            write(self.dir / lane.COMPARISON_FILE, broken)
+            self.assertEqual(lane.inferred_rule_issues(self.dir), [], broken)
+
+    def test_a_ruling_lapses_with_the_plan_or_the_outcome(self):
+        prints = {self.flags(*given, **more)[0]["fingerprint"] for given, more in (
+            ((), {}), (("WITHIN_PRECISION",), {}), ((), {"tolerance": "exact"}))}
+        self.assertEqual(len(prints), 3)
+
+    def test_a_plan_that_cannot_be_read_asks_nothing(self):
+        """The gate fails such an attempt, and the audit must not crash on it."""
+        self.assertEqual(lane.inferred_rule_issues(self.dir), [])
+        for plan in ("no JSON", "{}", '{"plan": 3}', '{"plan": {"verification_targets": ["T01"]}}'):
+            write(self.dir / lane.PLAN_FILE, plan)
+            self.assertEqual(lane.inferred_rule_issues(self.dir), [], plan)
+
+    def test_the_plans_held_so_far(self):
+        """What would be asked, were every target credited. T17 of attempt 04 and T15 of
+        attempt 05 are the same inferred rule, and Shawn has refused both."""
+        attempts = (REPO_ROOT / "studies" / "open-science-compliance" / "outputs"
+                    / "herskind-riede-2024" / "reproduction")
+        for attempt, ids in (("attempt-03", ["T12", "T20"]), ("attempt-04", ["T17"]),
+                             ("attempt-05", ["T06", "T11", "T13", "T14", "T15"])):
+            record = json.loads((attempts / attempt / lane.PLAN_FILE).read_text(encoding="utf-8"))
+            write(self.dir / lane.PLAN_FILE, json.dumps(record))
+            write(self.dir / lane.COMPARISON_FILE, json.dumps({"targets": [
+                {"target_id": t["target_id"], "outcome": "EXACT_MATCH"}
+                for t in record["plan"]["verification_targets"]]}))
+            found = lane.inferred_rule_issues(self.dir)
+            self.assertEqual([i.subject for i in found], ids, attempt)
+        self.assertIn("inputs: yes, “Presence columns are read from `data` created by executing "
+                      "the authors' PART 1.”", str(found[-1]))
+
+
 class MethodRowTests(unittest.TestCase):
     """The reviewer's per-target method rows (gate 1.3.2, criterion 2).
 
