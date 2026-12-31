@@ -1,8 +1,12 @@
 {
   "adjudication_version": "1.0",
-  "gate_version": "1.3.1",
+  "gate_version": "1.3.2",
   "run_id": "gate-1-3-1-pilot-rerun-2026-10",
   "workflow_run": "wf_4fd7a886-ada",
+  "review_run": {
+    "run_id": "gate-1-3-2-reviewer-pilot-2026-11",
+    "workflow_run": "wf_99408412-e0f"
+  },
   "coverage": {
     "targets_enumerated": 18,
     "targets_credited": 13,
@@ -40,9 +44,9 @@
     "ruled": "SUCCESSFUL",
     "set_by": {
       "issue_id": "review:qualified",
-      "fingerprint": "565a668ebdfa87a444808cccb8f637485b2b8c1b6c5924a03ce4aa8364fd7705",
+      "fingerprint": "fd57191515d583bfc74b729a5a242ecdba768b88cf05e036e5cc57b0ecd6ad3a",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-18T06:14:25+00:00"
+      "ruled_at": "2026-12-31T01:42:34+00:00"
     }
   },
   "targets": [
@@ -68,7 +72,26 @@
       "credit": "credited",
       "credited": true,
       "reasons": [],
-      "issues": []
+      "issues": [
+        {
+          "issue_id": "review-concern:C1",
+          "fingerprint": "f19df13b7bc0cf890abe3798e42b1d8921b0bb82355bc399d8f0127816dfa5a0",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "method-deviation:reviewer:T02",
+          "fingerprint": "3a5aee026b83d44bbe18b51e6079218e79dfe809acd45fcc4865393c614e2a06",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        }
+      ]
     },
     {
       "target_id": "T03",
@@ -77,9 +100,9 @@
       "ruled_outcome": "PAPER_ERROR",
       "classification_set_by": {
         "issue_id": "escalation:executor:OTHER:T03",
-        "fingerprint": "a17681b6513b1f4585e64e5fdd0754c8e2e4c5f9b829ad24fd0a4825044e97b7",
+        "fingerprint": "30441f840ba2bae28dfa5c43e116c8c553334a43fe5330dd702e4ec29766ae9f",
         "approver": "Shawn Ross",
-        "ruled_at": "2026-10-18T06:14:25+00:00"
+        "ruled_at": "2026-12-31T01:42:34+00:00"
       },
       "credit": "not-reproduced",
       "credited": false,
@@ -89,9 +112,27 @@
       "issues": [
         {
           "issue_id": "escalation:executor:OTHER:T03",
-          "fingerprint": "a17681b6513b1f4585e64e5fdd0754c8e2e4c5f9b829ad24fd0a4825044e97b7",
+          "fingerprint": "30441f840ba2bae28dfa5c43e116c8c553334a43fe5330dd702e4ec29766ae9f",
           "approver": "Shawn Ross",
-          "ruled_at": "2026-10-18T06:14:25+00:00",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "review-concern:C5",
+          "fingerprint": "5af9ca51a0796c5ce6463f4946bf2ddd5305167dbb9841fe5242403849801b35",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "method-deviation:reviewer:T03",
+          "fingerprint": "6573520ac6351a6bf844dc09d668a8b44e0cd8c122bbbb38eb52bdaebcc4c129",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
           "kind": "flag",
           "scope": "targets",
           "decision": "admissible"
@@ -112,9 +153,9 @@
       "issues": [
         {
           "issue_id": "escalation:executor:CANNOT_COMPARE:T04",
-          "fingerprint": "7c867fb199a50e818666403a050e7d0b5ed87d3c681b8f53609be526b88bcd38",
+          "fingerprint": "2fd644c260bec9438b416f50b7033a8ba30ed8277fafc207a4bbc989e3251cc8",
           "approver": "Shawn Ross",
-          "ruled_at": "2026-10-17T07:17:13+00:00",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
           "kind": "flag",
           "scope": "targets",
           "decision": "admissible"
@@ -135,9 +176,18 @@
       "issues": [
         {
           "issue_id": "escalation:executor:PAPER_ERROR:T05",
-          "fingerprint": "e83ff29608885ace492fe72ba29e155866e80da2987fa6a721b93359d2b3cd78",
+          "fingerprint": "0bd4433ba73149d5046c0dbfae462df09a219bde1e5e46fa1657f7a85a684732",
           "approver": "Shawn Ross",
-          "ruled_at": "2026-10-17T07:17:13+00:00",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "review-concern:C6",
+          "fingerprint": "414f63b9a835ebc26fcebb3b8916934dad02a5a688110c52c0ecd95590bca70c",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
           "kind": "flag",
           "scope": "targets",
           "decision": "admissible"
@@ -219,7 +269,26 @@
       "credit": "credited",
       "credited": true,
       "reasons": [],
-      "issues": []
+      "issues": [
+        {
+          "issue_id": "review-concern:C2",
+          "fingerprint": "741787d0deca8a6a9ae5973be0927c790e7759cb7f6c2ab7b5488df4bc4d34fc",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "method-deviation:reviewer:T12",
+          "fingerprint": "b6d3f28c42ae665ca0d037084d7c280a38ca9cf7e4a9d7e0f392f3e0405185c4",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        }
+      ]
     },
     {
       "target_id": "T13",
@@ -233,9 +302,27 @@
       "issues": [
         {
           "issue_id": "method-deviation:T13",
-          "fingerprint": "9918306076c10ca93b0eda67e6ccd56f7ef66f8b27cbca9026a30aafce7cc2c5",
+          "fingerprint": "9bd49cb7d877044bb27fbf534ec4df799726aed8ef34d5e0854bd78ea63c469d",
           "approver": "Shawn Ross",
-          "ruled_at": "2026-10-17T07:17:13+00:00",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "review-concern:C4",
+          "fingerprint": "2313496fbe30fd70991e63589c4a777a98a48e0e2dd3a8a5f526b4c71e9726c7",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "method-deviation:reviewer:T13",
+          "fingerprint": "2e4933889d7b9d539ba6bce0aaaa72f4205632f0a36e4789b8f0c11c95245ee0",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
           "kind": "flag",
           "scope": "targets",
           "decision": "admissible"
@@ -262,7 +349,26 @@
       "credit": "credited",
       "credited": true,
       "reasons": [],
-      "issues": []
+      "issues": [
+        {
+          "issue_id": "review-concern:C3",
+          "fingerprint": "e88215a01bac7d915cdb8660f7266f0ce5dedaf47be4a4dcc3818ec3947414e4",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        },
+        {
+          "issue_id": "method-deviation:reviewer:T15",
+          "fingerprint": "bdd1d3fb2e60303836d9048fe35bf74ef7ecb0c37331558b79f9a4f85a9f4dca",
+          "approver": "Shawn Ross",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
+          "kind": "flag",
+          "scope": "targets",
+          "decision": "admissible"
+        }
+      ]
     },
     {
       "target_id": "T16",
@@ -289,9 +395,9 @@
       "issues": [
         {
           "issue_id": "review:qualified",
-          "fingerprint": "565a668ebdfa87a444808cccb8f637485b2b8c1b6c5924a03ce4aa8364fd7705",
+          "fingerprint": "fd57191515d583bfc74b729a5a242ecdba768b88cf05e036e5cc57b0ecd6ad3a",
           "approver": "Shawn Ross",
-          "ruled_at": "2026-10-18T06:14:25+00:00",
+          "ruled_at": "2026-12-31T01:42:34+00:00",
           "kind": "flag",
           "scope": "paper",
           "decision": "excluded"
@@ -313,105 +419,105 @@
   "paper_issues": [
     {
       "issue_id": "tolerated-statement:Herskind&Riede_S2.R:27@run-05",
-      "fingerprint": "7aea3eef9b50312d30a868f804c562748909b3f495aeda2c57efd586d153db8a",
+      "fingerprint": "57622ccd41d9afb23b4f2ee41e22c976939dd9765d5a1bcdb234d5f316c2ce52",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     },
     {
       "issue_id": "in-memory-patching:install-pins.R",
-      "fingerprint": "69a79de81ebeaf279907d865875376bcd60b21d45c57d141b2a5e36b3fa41169",
+      "fingerprint": "8793d5d8a6e1ddd1cb44cc17144b07f0fb8e116b4819186748c23c3bf96532db",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "obligation",
       "decision": "discharged"
     },
     {
       "issue_id": "docker-copy:Dockerfile",
-      "fingerprint": "fb52adac54523b344a35ae0a792e3bbfc5cace850bde25270e03b3538f2d95d1",
+      "fingerprint": "32f49ec86c8b155ec8f15b66562b9899e342e0fa8b4b17493df4d2d3aed6e55c",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "obligation",
       "decision": "discharged"
     },
     {
       "issue_id": "run-time-texts:deposit/Herskind&Riede_S2.R|promise",
-      "fingerprint": "445d86c5522e06db0d9633d72bfa4690804f1d1790054c5f40f4bb9fe002ed7b",
+      "fingerprint": "59e4a3fd5bd31b6af89f50cd849cb4a39dfce97b59d29fb377d21fbd56cbf346",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "obligation",
       "decision": "discharged"
     },
     {
       "issue_id": "wrapper-semantics:wrappers",
-      "fingerprint": "448dc45b31ae486977df0e6069dd5f2db861687cc2948fd6c7dec3df6885d76e",
+      "fingerprint": "d4c19f079ee0af9eb5be2d6d270662c7e4897ae8800bd25a156db30bf73ec7d2",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
-      "kind": "obligation",
-      "decision": "discharged"
-    },
-    {
-      "issue_id": "method-adherence:targets",
-      "fingerprint": "4f3d79b84771c381415d1853c4be02a3b74c5bc0b6b8f38b36a034fff3f3a357",
-      "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "obligation",
       "decision": "discharged"
     },
     {
       "issue_id": "host-run:published-values/measure_fig3_bars.py",
-      "fingerprint": "3941812a4237b78b48bafcb734bc659a4f7225abd6842791807896c6bc29a4f4",
+      "fingerprint": "ac2c5633a352dbdfea4ec1dfaa68bdb9aa965b42b94fe8582c0b639dbb658fc4",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     },
     {
       "issue_id": "host-run:published-values/detect_fig4_boxes.py",
-      "fingerprint": "53ecdeb95a7837fd15eeda16078b9c2ea41a2354d064914088eb47cdb2aeb069",
+      "fingerprint": "f6bf66947a4c889f4b12066715263687b79052cc2c1cc00e1d83bea11850ff9c",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     },
     {
       "issue_id": "blinding-warning:executor:verification-strategies.md",
-      "fingerprint": "6303121eb618a29c0b6c55dc16853acac45bd97c2dc096003c444da4ca2bf7e8",
+      "fingerprint": "3682ccccd13702776cbb3f0cd6fd7dfb6a95d2243bac507ef4f13fb425499446",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     },
     {
       "issue_id": "blinding-warning:executor:crema-et-al-2024.json",
-      "fingerprint": "57502ce5a2570f384ede92b0eb56105c6a8ab910323cea32a8b01fd57e362e43",
+      "fingerprint": "d2017b403756d4383215c42485d45617958274190a4053a156d7b41624b647b1",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     },
     {
       "issue_id": "blinding-warning:executor:wiki/planning/reproduction-gate-1-3-design.md",
-      "fingerprint": "94a10ea68af5b34c4274773abed25207422c9ba12c60b243c5f5a81ac7be8bb4",
+      "fingerprint": "419b2ac078034d38da4dfd58b3bf46983efabc94a88179d949cdcf1e230047d8",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     },
     {
       "issue_id": "review:qualified",
-      "fingerprint": "565a668ebdfa87a444808cccb8f637485b2b8c1b6c5924a03ce4aa8364fd7705",
+      "fingerprint": "fd57191515d583bfc74b729a5a242ecdba768b88cf05e036e5cc57b0ecd6ad3a",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-18T06:14:25+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     },
     {
       "issue_id": "launch-message:cdbca2a1e5e4",
-      "fingerprint": "b421a404bd3139805b84569b193200f8fc4aa7c876011dea336e6501d7e15786",
+      "fingerprint": "05425fd2d581926693b8913dc367822d68948c2a42350ca0dbf6507d19d4a118",
       "approver": "Shawn Ross",
-      "ruled_at": "2026-10-17T07:17:13+00:00",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
+      "kind": "flag",
+      "decision": "admissible"
+    },
+    {
+      "issue_id": "boxed-reading:10e876ec1aec",
+      "fingerprint": "a50d94a7fe544c8160512bd0c9dbcb4afa9e2649d50f70114bf26369b2ec585b",
+      "approver": "Shawn Ross",
+      "ruled_at": "2026-12-31T01:42:34+00:00",
       "kind": "flag",
       "decision": "admissible"
     }
@@ -443,7 +549,7 @@
         "T18"
       ],
       "reasons": [
-        "7 unruled issue(s)"
+        "6 unruled issue(s)"
       ],
       "unruled_issues": [
         "tolerated-statement:Herskind&Riede_S2.R:27@run-05",
@@ -451,24 +557,23 @@
         "in-memory-patching:install-pins.R",
         "docker-copy:Dockerfile",
         "run-time-texts:deposit/Herskind&Riede_S2.R|promise",
-        "wrapper-semantics:wrappers",
-        "method-adherence:targets"
+        "wrapper-semantics:wrappers"
       ]
     },
-    "gate_checked_at": "2026-10-17T06:00:01+00:00"
+    "gate_checked_at": "2026-12-31T00:14:51+00:00"
   },
   "bindings": {
     "plan_sha256": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
     "comparison_sha256": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
-    "gate_report_sha256": "d4dd3e0dc87788216c5c42a6579010ae13560934322da187ced6f318ba1e2ffd",
-    "rulings_sha256": "48d466b566c9f9ee717bbba3d8b3b01a5c4b239dc1096830e287bbaa222d237c",
+    "gate_report_sha256": "4ef1e35243ed0d47556da5b7666e8ccf33b06cbf5b0763b01426a5096330a4fa",
+    "rulings_sha256": "e82ce2c11e666183bd05607b975b8a8bd10c028f92d16963d12ffe1bb5849de0",
     "transcript_audit_sha256": "9f589a4bd0a21c5e7b42977cf2170afe77c288a25585b2125e4b5e075035ab09",
-    "run_audit_sha256": "9c7190834353ab3b65522db045633e02f10bf8c3316821be2602b66b4fc1fe6f",
+    "run_audit_sha256": "874a895de4b3e442ce3e7c7f3876d16fe00cf27b92ac97d2f1c425600187f9a1",
     "code_manifest_sha256": "acaa72e1c21becb63b7f4512154ee51ecd3e75099b708ff07d74ab9d727bb589",
     "executor_payload_sha256": "42455c5d923c51446f4d95420afe77c75f3117cbddca2ca4604fd5284ac07269",
-    "reviewer_payload_sha256": "e7c1716029bb24cd4556d41eaa5110fb95db40456ed047e8d314e15d8ba931de",
+    "reviewer_payload_sha256": "8e51fd9add47e0fe5a235c7e033e23b4723dc9743c1ec5fdd45179ae8d9cd6d6",
     "artefact_state_sha256": "f549d2f5121199bb0f39fb71a5aa307d1981ad8b986b587e2f99a3c99b75a1eb"
   },
-  "attempt_dir": "studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04",
-  "adjudicated_at": "2026-10-18T06:15:27+00:00"
+  "attempt_dir": "studies/open-science-compliance/pilot-copies/gate-1-3-2-reviewer-pilot/herskind-riede-2024/reproduction/attempt-04",
+  "adjudicated_at": "2026-12-31T01:42:35+00:00"
 }

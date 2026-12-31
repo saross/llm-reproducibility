@@ -2,8 +2,8 @@
 
 **Prepared:** 2026-10-30 (Claude, Opus 5.5). **Brought up to date:** 2026-12-30
 (Claude, Opus 5.6), for the boxed reviewer, its definition v1.5, and amd2. What the
-earlier version said is in this file's Git history. **Status:** not approved and not
-launched. Shawn approves at the Application Programming Interface (API) gate.
+earlier version said is in this file's Git history. **Status:** approved at the Application
+Programming Interface (API) gate, and run, on 2026-12-31: `results-2026-12-31.md`.
 
 **In one paragraph.** One fresh reviewer re-reviews attempt 04 of Herskind and Riede
 (2024), on a labelled copy, without knowing what the earlier review said. It can open only
@@ -92,8 +92,8 @@ Attempt 03 has 20 targets, and attempt 04 has 18.
 5. **A changed method that nobody had declared was missed** (2026-12-29). Shawn chose the
    principled fix: reviewer v1.5 must show its comparison with the plan, and not only its result.
 6. **The lane's check of those comparisons had gaps** (two fresh agents, 2026-12-30). Repaired
-   the same day (`cbcb38d`, `0924d15`); what was left open is limit C8. The repairs have been
-   checked by their author, by program, and by nobody else yet.
+   the same day (`cbcb38d`, `0924d15`); what was left open is limit C8. A fresh agent
+   checked the repairs on 2026-12-31 and found three faults more, repaired in `2b2e648`.
 
 ## Launch checklist, on amd2
 
@@ -101,9 +101,9 @@ Attempt 03 has 20 targets, and attempt 04 has 18.
 
 - [x] 2026-12-30 The two trial runs of v1.5 on the repaired code, one on each doctored copy, are
       done and read. Both faults were noticed, and both audits are clean.
-- [ ] The branch `design/reviewer-readable-inputs` is merged, with Shawn's yes to the push,
-      to the pull request, and to the merge.
-- [ ] Shawn has read this file, and `wiki/planning/boxed-reviewer-known-limits.md`.
+- [x] 2026-12-31 The branch `design/reviewer-readable-inputs` is merged (#20), with Shawn's yes
+      to the push, to the pull request, and to the merge.
+- [x] 2026-12-31 Shawn has read this file, and `wiki/planning/boxed-reviewer-known-limits.md`.
 
 **Preparation (Claude, no model)**
 

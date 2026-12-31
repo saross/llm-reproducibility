@@ -1,8 +1,8 @@
 {
-  "gate_version": "1.3.1",
-  "checked_at": "2026-10-17T06:00:01+00:00",
-  "attempt_dir": "studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04",
-  "plan_file": "studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/reproduction-plan.json",
+  "gate_version": "1.3.2",
+  "checked_at": "2026-12-31T00:14:51+00:00",
+  "attempt_dir": "studies/open-science-compliance/pilot-copies/gate-1-3-2-reviewer-pilot/herskind-riede-2024/reproduction/attempt-04",
+  "plan_file": "studies/open-science-compliance/pilot-copies/gate-1-3-2-reviewer-pilot/herskind-riede-2024/reproduction/attempt-04/reproduction-plan.json",
   "plan_sha256": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
   "locked_targets": 18,
   "verdict": "pass",
@@ -21,8 +21,7 @@
     "install-pins.R can patch functions in memory (body, formals, trace, assignInNamespace, unlockBinding, or <<-): confirm it changes no function of the authors' code",
     "Dockerfile copies attempt files into the image: confirm the run executes the mounted, checked tree and not the image's copy",
     "run-05: 107 text(s) built at run time and evaluated in deposit/Herskind&Riede_S2.R, with no calling function (a promise, as in a dplyr data mask), match no original, no chunk of an original document, and no tool expression or package template: confirm what they ran. The texts: \"A1 == 1 & A24 == 1\"; \"A1 == 1 & A24 == 1 & ANT == 1\"; \"A1 == 1 & A24 == 1 & B10 == 1\"; \"A1 == 1 & A24 == 1 & B10 == 1 & ANT == 1\"; \"A1 == 1 & A24 == 1 & B10 == 1 & C1 == 1\"; \"A1 == 1 & A24 == 1 & B12 == 1 & ANT == 1\"; \"A1 == 1 & A24 == 1 & B2 == 1\"; \"A1 == 1 & A24 == 1 & B2 == 1 & C1 == 1\"; \"A1 == 1 & A24 == 1 & B2 == 1 & H1 == 1\"; \"A1 == 1 & A24 == 1 & C1 == 1\"; \"A1 == 1 & A24 == 1 & D5 == 1\"; \"A1 == 1 & A24 == 1 & D5 == 1 & ANT == 1\"; \"A1 == 1 & A24 == 1 & F5 == 1 & H1 == 1\"; \"A1 == 1 & A24 == 1 & H1 == 1\"; \"A1 == 1 & A3 == 1 & C1 == 1 & G1 == 1\"; \"A1 == 1 & ANT == 1\"; \"A1 == 1 & B10 == 1\"; \"A1 == 1 & B10 == 1 & B12 == 1\"; \"A1 == 1 & B10 == 1 & C1 == 1\"; \"A1 == 1 & B10 == 1 & C1 == 1 & E1 == 1\"; \"A1 == 1 & B12 == 1 & ANT == 1\"; \"A1 == 1 & B2 == 1\"; \"A1 == 1 & B2 == 1 & C1 == 1\"; \"A1 == 1 & B2 == 1 & C1 == 1 & G1 == 1\"; \"A1 == 1 & C1 == 1\"; \"A1 == 1 & C1 == 1 & C5 == 1 & G1 == 1\"; \"A1 == 1 & C1 == 1 & E1 == 1 & F14 == 1\"; \"A1 == 1 & C1 == 1 & F12 == 1 & G1 == 1\"; \"A1 == 1 & C1 == 1 & F13 == 1\"; \"A1 == 1 & C1 == 1 & F13 == 1 & G1 == 1\"; \"A1 == 1 & C1 == 1 & F14 == 1\"; \"A1 == 1 & C1 == 1 & F14 == 1 & G1 == 1\"; \"A1 == 1 & C1 == 1 & F5 == 1\"; \"A1 == 1 & C1 == 1 & G1 == 1\"; \"A1 == 1 & C1 == 1 & G1 == 1 & H1 == 1\"; \"A1 == 1 & C1 == 1 & H1 == 1\"; \"A1 == 1 & D33 == 1 & H1 == 1\"; \"A1 == 1 & D5 == 1 & ANT == 1\"; \"A1 == 1 & E1 == 1 & F14 == 1\"; \"A1 == 1 & F13 == 1 & G1 == 1\"; \"A1 == 1 & F5 == 1\"; \"A1 == 1 & G1 == 1\"; \"A1 == 1 & G1 == 1 & G7 == 1\"; \"A1 == 1 & G1 == 1 & H1 == 1\"; \"A1 == 1 & H1 == 1\"; \"A24 == 1 & ANT == 1\"; \"A24 == 1 & B10 == 1\"; \"A24 == 1 & B10 == 1 & ANT == 1\"; \"A24 == 1 & B10 == 1 & C1 == 1\"; \"A24 == 1 & B12 == 1 & ANT == 1\"; \"A24 == 1 & C1 == 1\"; \"A24 == 1 & C1 == 1 & G1 == 1 & H1 == 1\"; \"A24 == 1 & D5 == 1 & ANT == 1\"; \"A3 == 1 & C1 == 1 & G1 == 1\"; \"A3 == 1 & C1 == 1 & G1 == 1 & H1 == 1\"; \"B10 == 1 & C1 == 1\"; \"B10 == 1 & F38 == 1\"; \"B10 == 1 & F5 == 1 & F12 == 1\"; \"B12 == 1 & ANT == 1\"; \"B13 == 1 & E1 == 1\"; \"B2 == 1 & B10 == 1\"; \"B2 == 1 & B10 == 1 & F5 == 1\"; \"B2 == 1 & C1 == 1\"; \"B4 == 1 & C1 == 1 & F12 == 1\"; \"B4 == 1 & F12 == 1\"; \"C1 == 1 & C12 == 1 & C13 == 1\"; \"C1 == 1 & C12 == 1 & G1 == 1\"; \"C1 == 1 & C4 == 1 & C12 == 1\"; \"C1 == 1 & C4 == 1 & C5 == 1\"; \"C1 == 1 & C4 == 1 & C5 == 1 & C12 == 1\"; \"C1 == 1 & C5 == 1 & C12 == 1\"; \"C1 == 1 & C5 == 1 & G1 == 1\"; \"C1 == 1 & E1 == 1 & F14 == 1\"; \"C1 == 1 & F12 == 1\"; \"C1 == 1 & F12 == 1 & F13 == 1\"; \"C1 == 1 & F12 == 1 & F13 == 1 & G1 == 1\"; \"C1 == 1 & F13 == 1 & G1 == 1\"; \"C1 == 1 & F15 == 1 & G1 == 1\"; \"C1 == 1 & F5 == 1\"; \"C1 == 1 & G1 == 1\"; \"C1 == 1 & G1 == 1 & G2 == 1\"; \"C1 == 1 & G1 == 1 & H1 == 1\"; \"C1 == 1 & G2 == 1\"; \"C1 == 1 & H1 == 1\"; \"C12 == 1 & C13 == 1\"; \"C4 == 1 & C12 == 1\"; \"C4 == 1 & C5 == 1\"; \"C4 == 1 & C5 == 1 & C12 == 1\"; \"C5 == 1 & C12 == 1\"; \"C5 == 1 & C13 == 1\"; \"C5 == 1 & D7 == 1\"; \"D15 == 1 & G1 == 1 & G2 == 1\"; \"D3 == 1 & ZOO == 1\"; \"D5 == 1 & ANT == 1\"; \"E1 == 1 & E5 == 1\"; \"E1 == 1 & F12 == 1\"; \"E1 == 1 & F14 == 1\"; \"E1 == 1 & F5 == 1 & F12 == 1\"; \"E4 == 1 & E5 == 1\"; \"F12 == 1 & F13 == 1\"; \"F12 == 1 & F13 == 1 & G1 == 1\"; \"F14 == 1 & F35 == 1\"; \"G1 == 1 & G2 == 1\"; \"G1 == 1 & H1 == 1\"; \"I1 == 1 & I13 == 1\"; \"I1 == 1 & I5 == 1\"; \"I5 == 1 & I13 == 1\"",
-    "wrapper semantics are not verified by the gate: its line-overlap check is a heuristic, so the reviewer confirms that each wrapper only mechanises the authors' code (paths, seeds, capture)",
-    "the gate checks counts, not methods: the reviewer compares each target's executed comparison method and tolerance with the approved plan's wording, and names every departure, declared or not"
+    "wrapper semantics are not verified by the gate: its line-overlap check is a heuristic, so the reviewer confirms that each wrapper only mechanises the authors' code (paths, seeds, capture)"
   ],
   "coverage": {
     "targets_enumerated": 18,
@@ -50,7 +49,7 @@
       "T18"
     ],
     "reasons": [
-      "7 unruled issue(s)"
+      "6 unruled issue(s)"
     ],
     "unruled_issues": [
       "tolerated-statement:Herskind&Riede_S2.R:27@run-05",
@@ -58,10 +57,10 @@
       "in-memory-patching:install-pins.R",
       "docker-copy:Dockerfile",
       "run-time-texts:deposit/Herskind&Riede_S2.R|promise",
-      "wrapper-semantics:wrappers",
-      "method-adherence:targets"
+      "wrapper-semantics:wrappers"
     ]
   },
+  "review_binding": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451",
   "issues": [
     {
       "id": "tolerated-statement:Herskind&Riede_S2.R:27@run-05",
@@ -69,6 +68,7 @@
       "code": "tolerated-statement",
       "subject": "Herskind&Riede_S2.R:27@run-05",
       "targets": [],
+      "scope": "paper",
       "files": {
         "original": "6760ccb30ecc1de7c280bc1e0fa182e5",
         "outcome": "ed855dc43e3e9922035d4c63f6a03a751f8e3427c50603271ec78fe066c333dc"
@@ -84,6 +84,7 @@
       "targets": [
         "T13"
       ],
+      "scope": "targets",
       "files": {
         "record": "6425ab89bec24d875e33a1970e471dc919174ce1dad4ac1c6d0a5fd3d0ea4346"
       },
@@ -96,6 +97,7 @@
       "code": "in-memory-patching",
       "subject": "install-pins.R",
       "targets": [],
+      "scope": "paper",
       "files": {
         "install-pins.R": "c64a428dec9a25ea17529ac26a1bcf43e09ce4bb1970358b5f8a9d621f7ced34"
       },
@@ -108,6 +110,7 @@
       "code": "docker-copy",
       "subject": "Dockerfile",
       "targets": [],
+      "scope": "paper",
       "files": {
         "Dockerfile": "a26118d47cf53a267ddda127406bb27f4444e33a752b6c4cbdcc950814979c3f"
       },
@@ -120,6 +123,7 @@
       "code": "run-time-texts",
       "subject": "deposit/Herskind&Riede_S2.R|promise",
       "targets": [],
+      "scope": "paper",
       "files": {
         "deposit/Herskind&Riede_S2.R": "6760ccb30ecc1de7c280bc1e0fa182e5",
         "text:03fdad3a8e8eb06e0bf1bc323780d3d6": "03fdad3a8e8eb06e0bf1bc323780d3d6",
@@ -239,6 +243,7 @@
       "code": "wrapper-semantics",
       "subject": "wrappers",
       "targets": [],
+      "scope": "paper",
       "files": {
         "Dockerfile": "a26118d47cf53a267ddda127406bb27f4444e33a752b6c4cbdcc950814979c3f",
         "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
@@ -251,26 +256,13 @@
       },
       "fingerprint": "448dc45b31ae486977df0e6069dd5f2db861687cc2948fd6c7dec3df6885d76e",
       "message": "wrapper semantics are not verified by the gate: its line-overlap check is a heuristic, so the reviewer confirms that each wrapper only mechanises the authors' code (paths, seeds, capture)"
-    },
-    {
-      "id": "method-adherence:targets",
-      "kind": "obligation",
-      "code": "method-adherence",
-      "subject": "targets",
-      "targets": [],
-      "files": {
-        "plan": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
-        "comparison": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8"
-      },
-      "fingerprint": "4f3d79b84771c381415d1853c4be02a3b74c5bc0b6b8f38b36a034fff3f3a357",
-      "message": "the gate checks counts, not methods: the reviewer compares each target's executed comparison method and tolerance with the approved plan's wording, and names every departure, declared or not"
     }
   ],
   "launch_commit": "6b1850554def6a563d82a5409dd821f56b4cb1d4",
   "eligible_for_current_gate": true,
   "code_integrity": {
     "status": "flagged",
-    "manifest": "studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/authors-code-manifest.json",
+    "manifest": "studies/open-science-compliance/pilot-copies/gate-1-3-2-reviewer-pilot/herskind-riede-2024/reproduction/attempt-04/authors-code-manifest.json",
     "manifest_sha256": "acaa72e1c21becb63b7f4512154ee51ecd3e75099b708ff07d74ab9d727bb589",
     "originals": 4,
     "executed": [
