@@ -696,6 +696,8 @@ class ReviewOnlyTests(unittest.TestCase):
                         <= listed)
         self.assertIn("review-concern:C1", listed)
         self.assertTrue(any(i.startswith("escalation:executor:") for i in listed))
+        # Attempt 04's plan says that T17's rule was inferred. No review need raise it.
+        self.assertIn("inferred-rule:T17", listed)
         # Rule what the queue lists, and nothing it does not.
         self.rule([i for i in queue["issues"] if i["status"] == "unruled"])
         self.assertEqual(self.human_queue(relayed)[1]["unruled"], 0)
