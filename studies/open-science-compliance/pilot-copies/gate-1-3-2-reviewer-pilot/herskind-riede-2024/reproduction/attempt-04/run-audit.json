@@ -1,9 +1,9 @@
 {
-  "run_audit_version": "1.1",
-  "audited_at": "2026-10-17T06:38:48+00:00",
-  "run_id": "gate-1-3-1-pilot-rerun-2026-10",
-  "workflow_run": "wf_4fd7a886-ada",
-  "attempt_dir": "studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04",
+  "run_audit_version": "1.2",
+  "audited_at": "2026-12-31T00:14:40+00:00",
+  "run_id": "gate-1-3-2-reviewer-pilot-2026-11",
+  "workflow_run": "wf_99408412-e0f",
+  "attempt_dir": "studies/open-science-compliance/pilot-copies/gate-1-3-2-reviewer-pilot/herskind-riede-2024/reproduction/attempt-04",
   "launch_commit": "6b1850554def6a563d82a5409dd821f56b4cb1d4",
   "plan_sha256": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
   "reviewed_state_sha256": "f549d2f5121199bb0f39fb71a5aa307d1981ad8b986b587e2f99a3c99b75a1eb",
@@ -12,6 +12,18 @@
   ],
   "artefact_state_sha256": "f549d2f5121199bb0f39fb71a5aa307d1981ad8b986b587e2f99a3c99b75a1eb",
   "roles": {
+    "reviewer": {
+      "agent_id": "ad7f668d8218e7128",
+      "agent_type": "adversarial-reviewer-boxed",
+      "clean": true,
+      "problems": [],
+      "warnings": [],
+      "launch_message": "Run the approved stage.",
+      "payload_sha256": "8e51fd9add47e0fe5a235c7e033e23b4723dc9743c1ec5fdd45179ae8d9cd6d6",
+      "run_id": "gate-1-3-2-reviewer-pilot-2026-11",
+      "workflow_run": "wf_99408412-e0f",
+      "launch_commit": "bf8e943e2b9364ebf71e84d40d685e6b361f9d38"
+    },
     "executor": {
       "agent_id": "a23bd74af4155b907",
       "agent_type": "reproduction-executor",
@@ -38,19 +50,147 @@
         }
       ],
       "launch_message": "go",
-      "payload_sha256": "42455c5d923c51446f4d95420afe77c75f3117cbddca2ca4604fd5284ac07269"
-    },
-    "reviewer": {
-      "agent_id": "a2ca872e445fcd031",
-      "agent_type": "adversarial-reviewer",
-      "clean": true,
-      "problems": [],
-      "warnings": [],
-      "launch_message": "go",
-      "payload_sha256": "e7c1716029bb24cd4556d41eaa5110fb95db40456ed047e8d314e15d8ba931de"
+      "payload_sha256": "42455c5d923c51446f4d95420afe77c75f3117cbddca2ca4604fd5284ac07269",
+      "run_id": "gate-1-3-1-pilot-rerun-2026-10",
+      "workflow_run": "wf_4fd7a886-ada",
+      "launch_commit": "6b1850554def6a563d82a5409dd821f56b4cb1d4",
+      "cleared_state_sha256": "f549d2f5121199bb0f39fb71a5aa307d1981ad8b986b587e2f99a3c99b75a1eb",
+      "carried_from": {
+        "workflow_run": "wf_4fd7a886-ada",
+        "run_audit_sha256": "9c7190834353ab3b65522db045633e02f10bf8c3316821be2602b66b4fc1fe6f"
+      }
     }
   },
   "missing_roles": [],
+  "staging": {
+    "artefact_state_sha256": "f549d2f5121199bb0f39fb71a5aa307d1981ad8b986b587e2f99a3c99b75a1eb",
+    "box_review": "1ecae48435240c754f8611925a314415a1b716ee5a2f87834ffb43cf93bf19ff",
+    "gate_report_sha256": "4d084ef1871cfbca74e64b2362df5f8edec9f324ebf534a867447606f06f917c",
+    "gate_report_source_sha256": "e90ea5ce39219de873cf6a7ed43faf51185fcfadc9beaefdebf83b2c910f2b99",
+    "review_dir": "/home/shawn/scratch/llmr-runs/gate-1-3-2-reviewer-pilot-2026-11/herskind-riede-2024/review",
+    "staged_copy_sha256": "02f15aadd449427d9b816ef6f20ea049383ada6ccc79943f62d36e2871afe743",
+    "verified": true,
+    "problems": [],
+    "verified_at": "2026-12-31T00:14:40+00:00",
+    "boxed": {
+      "review": "1ecae48435240c754f8611925a314415a1b716ee5a2f87834ffb43cf93bf19ff",
+      "problems": [],
+      "questions": [
+        "the reviewer was given 3 other thing(s) before its answer; look at each in its transcript: auto_mode_rules, 2677 bytes at row 8, sha256 af4f0695f1f21cac, WHICH MENTIONS agent-mail/; queued_command, 180 bytes at row 1, sha256 1799ae01765c4d60; mcp_instructions_delta, 9951 bytes at row 24, sha256 d90ff139bbf1751a"
+      ],
+      "read": [
+        "attempt/Dockerfile",
+        "attempt/comparisons/compare.py",
+        "attempt/comparisons/comparison-report.md",
+        "attempt/comparisons/comparison.json",
+        "attempt/deposit/Herskind&Riede_S2.R",
+        "attempt/environment.md",
+        "attempt/gate-report.json",
+        "attempt/install-pins.R",
+        "attempt/log.md",
+        "attempt/outputs/run-05/files/captured/aid-T01-map.png",
+        "attempt/outputs/run-05/files/deposit/artefact_type_chronology.png",
+        "attempt/outputs/run-05/stdout.log",
+        "attempt/plan-approval.json",
+        "attempt/published-values/README.md",
+        "attempt/reproduction-plan.json",
+        "attempt/run-analysis.R",
+        "attempt/run.sh",
+        "attempt/verification-aids.R",
+        "instruments/adversarial-review-framework.md",
+        "instruments/coverage-rules.md",
+        "instruments/invariants.md",
+        "instruments/verdicts-and-precision-without-examples.md",
+        "paper/vor.pdf",
+        "runtime/hook.R",
+        "runtime/littler-shim.sh",
+        "runtime/r-shim.sh"
+      ],
+      "opened": [
+        "attempt/Dockerfile",
+        "attempt/comparisons/compare.py",
+        "attempt/comparisons/comparison-report.md",
+        "attempt/comparisons/comparison.json",
+        "attempt/deposit/Herskind&Riede_S2.R",
+        "attempt/environment.md",
+        "attempt/gate-report.json",
+        "attempt/install-pins.R",
+        "attempt/log.md",
+        "attempt/outputs/run-05/files/captured/aid-T01-map.png",
+        "attempt/outputs/run-05/files/deposit/artefact_type_chronology.png",
+        "attempt/outputs/run-05/stdout.log",
+        "attempt/plan-approval.json",
+        "attempt/published-values/README.md",
+        "attempt/reproduction-plan.json",
+        "attempt/run-analysis.R",
+        "attempt/run.sh",
+        "attempt/verification-aids.R",
+        "instruments/adversarial-review-framework.md",
+        "instruments/coverage-rules.md",
+        "instruments/invariants.md",
+        "instruments/verdicts-and-precision-without-examples.md",
+        "paper/vor.pdf",
+        "runtime/hook.R",
+        "runtime/littler-shim.sh",
+        "runtime/r-shim.sh"
+      ],
+      "promised": {
+        "attempt/reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "paper/vor.pdf": "5c60cc3d6fce9f297c44fc62384e0caada1251416066d872ea020feec145fad0"
+      },
+      "tools_offered": [
+        "StructuredOutput",
+        "mcp__review-box__look",
+        "mcp__review-box__more",
+        "mcp__review-box__read",
+        "mcp__review-box__run"
+      ],
+      "models": [
+        "claude-opus-5-5"
+      ],
+      "given": {
+        "a word on its answer": 1,
+        "auto_mode_rules": 1,
+        "credential_org": 1,
+        "date": 1,
+        "environment": 1,
+        "hook_additional_context": 1,
+        "hook_success": 1,
+        "mcp_instructions_delta": 1,
+        "model": 1,
+        "prompt_snapshot": 2,
+        "queued_command": 1,
+        "session_context": 1,
+        "structured_output": 1,
+        "the prompt": 1
+      },
+      "calls": 56,
+      "stopped": 0,
+      "records": {
+        "the server's record": "52d6ad86d7a7e596b95edcf21e3c9573508b6d83dfffc5fbb17b4b31d2da7479",
+        "the transcript": "2ccce319b442e0d12066b446ff6cb42fece8b5d063c3497ad902864961f18ba3",
+        "the journal's result": "8e51fd9add47e0fe5a235c7e033e23b4723dc9743c1ec5fdd45179ae8d9cd6d6"
+      },
+      "notes": [
+        "it cites attempt/comparisons/t01-fig2-bars.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t03-boxes-vs-lookup.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t04-fig5.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t05-table1.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t06-table2.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t07-table3.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t08-s3-cells.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t09-t18-named-values.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t16-cluster-pairs.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t17-cluster-objects-vs-table3.csv, and never opened it with read or look",
+        "it cites attempt/comparisons/t18-artefact-types.csv, and never opened it with read or look",
+        "it cites attempt/deposit/Herskind&Riede_S3.xlsx, and never opened it with read or look",
+        "it cites attempt/outputs/run-05/files/captured/aid-T09-object-count.csv, and never opened it with read or look",
+        "it cites attempt/outputs/run-05/files/captured/aid-T10-max-motifs.csv, and never opened it with read or look",
+        "it cites attempt/outputs/run-05/files/captured/aid-T13-unigram-top.csv, and never opened it with read or look",
+        "it cites attempt/outputs/run-05/files/deposit/Bigrams.csv, and never opened it with read or look"
+      ]
+    }
+  },
   "issues": [
     {
       "id": "escalation:executor:PAPER_ERROR:T05",
@@ -60,6 +200,7 @@
       "targets": [
         "T05"
       ],
+      "scope": "targets",
       "files": {
         "escalation": "d6fba26f10828a8fac418ba3bc04179e3746503c19ac9da7d2b668f9d1b7aaa3"
       },
@@ -74,6 +215,7 @@
       "targets": [
         "T03"
       ],
+      "scope": "targets",
       "files": {
         "escalation": "e34924d1bf70aca667a35be6aa15e2cbd342b795546e58dd1308b26a29551bf0"
       },
@@ -88,6 +230,7 @@
       "targets": [
         "T04"
       ],
+      "scope": "targets",
       "files": {
         "escalation": "a8f2c84935cd824048c314952f647e09e399d1ac8c719d07a8d8d3296e7db785"
       },
@@ -100,6 +243,7 @@
       "code": "blinding-warning",
       "subject": "executor:verification-strategies.md",
       "targets": [],
+      "scope": "paper",
       "files": {
         "warning": "17c9a790979dc5b7f24fb99d6669054fb510815dc5baa3787336e3a0c2018478"
       },
@@ -112,6 +256,7 @@
       "code": "blinding-warning",
       "subject": "executor:crema-et-al-2024.json",
       "targets": [],
+      "scope": "paper",
       "files": {
         "warning": "7706a9e98393697c4934337159b5264eeb40520d42aa6c3ab46a4ceef274af9e"
       },
@@ -124,6 +269,7 @@
       "code": "blinding-warning",
       "subject": "executor:wiki/planning/reproduction-gate-1-3-design.md",
       "targets": [],
+      "scope": "paper",
       "files": {
         "warning": "b8807abf40b2418520ff2b01c9e69e8d5d2020179cb5103d99982a86893dbfd2"
       },
@@ -131,16 +277,242 @@
       "message": "FLAG: blinded path named in command output (review): sed -n 1,80p scripts/reproduction-lane.py; sed -n 195,240p scripts/reproduction-lane.py; sed -n 6123,6390p scripts/reproduction-lane.py"
     },
     {
+      "id": "review-concern:C1",
+      "kind": "flag",
+      "code": "review-concern",
+      "subject": "C1",
+      "targets": [
+        "T02"
+      ],
+      "scope": "targets",
+      "files": {
+        "concern": "2e217bd5ee7904ba6404db4854b1c8bb6ee8f0d95a58aae8915cc20eb9bb0645",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
+        "comparisons/comparison.json": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "f19df13b7bc0cf890abe3798e42b1d8921b0bb82355bc399d8f0127816dfa5a0",
+      "message": "FLAG: the reviewer's methodological_soundness concern C1 on T02: T02's comparison leaves out two conditions of the approved comparison_method, and the departure is undeclared (method_as_planned is true). (1) 'Cross-check the PMI labels against the S3 sheets' is done by no line of compare.py. (2) 'compare the six saved panels' is narrowed to citing the PNG hashes, with no recorded comparison of them. The reviewer checked all 128 published 4-decimal labels agains (a human resolves it before the result enters study data)"
+    },
+    {
+      "id": "review-concern:C2",
+      "kind": "flag",
+      "code": "review-concern",
+      "subject": "C2",
+      "targets": [
+        "T12"
+      ],
+      "scope": "targets",
+      "files": {
+        "concern": "39e7ffa9616c4b1b0e975ab2d9965495efd1adf99d04a3ff82aba9a584263166",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
+        "deposit/Herskind&Riede_S2.R": "487a00a09db92b484dac136f13a5745a3a2ac699c3a01cfccf528d4d550a8720",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "741787d0deca8a6a9ae5973be0927c790e7759cb7f6c2ab7b5488df4bc4d34fc",
+      "message": "FLAG: the reviewer's methodological_soundness concern C2 on T12: T12's plan reads the identities and frequencies 'From the authors' bigrams table (S2 Part 3) sorted by observed frequency'. compare.py reads the Part 8 export Bigrams.csv instead. That file comes from the Part 5 recomputation and is filtered to observed_freq > 2, so the input is narrower and different. The departure is undeclared. The outcome is not affected, because the top three bigrams (44, 44, (a human resolves it before the result enters study data)"
+    },
+    {
+      "id": "review-concern:C3",
+      "kind": "flag",
+      "code": "review-concern",
+      "subject": "C3",
+      "targets": [
+        "T15"
+      ],
+      "scope": "targets",
+      "files": {
+        "concern": "148dcb5d36d2d0e5b32cc2672191e948676629bf8e07d08005f56380aa3bc35c",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
+        "outputs/run-05/files/deposit/Bigrams.csv": "7e934c8af96d81d676f6559af4337754aa5ea5f4c76df6b1a11f2990d8ecf91d",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "e88215a01bac7d915cdb8660f7266f0ce5dedaf47be4a4dcc3818ec3947414e4",
+      "message": "FLAG: the reviewer's methodological_soundness concern C3 on T15: T15's plan takes the maximum frequency 'from the authors' bigram table and the captured Fig. 3b data'. compare.py uses only the Fig. 3b plot totals (counts of bearing objects from createResultTable) and never reads the bigram table for this target. The input is narrower, and the departure is undeclared. The reviewer checked Bigrams.csv: observed_freq for the ten culture-exclusive Fig. 3b bigrams a (a human resolves it before the result enters study data)"
+    },
+    {
+      "id": "review-concern:C4",
+      "kind": "flag",
+      "code": "review-concern",
+      "subject": "C4",
+      "targets": [
+        "T13"
+      ],
+      "scope": "targets",
+      "files": {
+        "concern": "867903a0ed0cf483d94218a0324249b57b05fab8998651a41d6cea10a7f9de3a",
+        "comparisons/comparison.json": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "deposit/Herskind&Riede_S2.R": "487a00a09db92b484dac136f13a5745a3a2ac699c3a01cfccf528d4d550a8720",
+        "outputs/run-05/files/captured/aid-T13-unigram-top.csv": "5855e461cdd64c9deffb46c5ab19c182073314d277027836a8fa41344330d6f8",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "2313496fbe30fd70991e63589c4a777a98a48e0e2dd3a8a5f526b4c71e9726c7",
+      "message": "FLAG: the reviewer's methodological_soundness concern C4 on T13: T13 departs from its approved input, and the executor declared it. The plan's 'captured token_freqs' is local to the authors' ngramfunction() and cannot be captured without editing the authors' code (confirmed in S2.R). The aid used colSums(dfm(tokens(corpus))) on the authors' corpus, cross-checked against the authors' global freqs. Both give the top six A1, C1, G1, A24, B10, H1, with no tie at ra (a human resolves it before the result enters study data)"
+    },
+    {
+      "id": "review-concern:C5",
+      "kind": "flag",
+      "code": "review-concern",
+      "subject": "C5",
+      "targets": [
+        "T03"
+      ],
+      "scope": "targets",
+      "files": {
+        "concern": "1a3e27973f0fa4023529e0009bbf48c9340b91c6de29a5629307c31ca6c2e6c5",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/comparison.json": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
+        "comparisons/t03-boxes-vs-lookup.csv": "5d2779987deaf87e48e6bea20de01354d534f9fbfcd4e3b8b0ce99944b797e45",
+        "log.md": "3356516e067ce1812417f7c40964aa396757fd2067cfeef8ca09b953ce20f8fb",
+        "$CORPUS_ROOT/herskind-riede-2024/vor.pdf": "5c60cc3d6fce9f297c44fc62384e0caada1251416066d872ea020feec145fad0",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "5af9ca51a0796c5ce6463f4946bf2ddd5305167dbb9841fe5242403849801b35",
+      "message": "FLAG: the reviewer's confirmation_bias concern C5 on T03: T03 is classed MINOR_DISCREPANCY, against the approved tolerance. The tolerance requires 'Culture-exclusive box placement exact against the lookup' and allows MINOR_DISCREPANCY only for 'Differences caused only by unpublished GIMP styling'. The two disagreeing cells are content differences, not styling: C5-F13 is boxed Ertebolle but its single bearing object is Kongemose (confirmed on the page ima (a human resolves it before the result enters study data)"
+    },
+    {
+      "id": "review-concern:C6",
+      "kind": "flag",
+      "code": "review-concern",
+      "subject": "C6",
+      "targets": [
+        "T05"
+      ],
+      "scope": "targets",
+      "files": {
+        "concern": "bc6e616383049cb54b82c1131674876435c6576850bab733458e7ded1d675a10",
+        "comparisons/comparison-report.md": "2bf3d42d8b8ca096a4f7f7f0c3a5e5d5d0e7d722228a8132ec7faaf9e43487af",
+        "comparisons/comparison.json": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
+        "comparisons/t05-table1.csv": "43edf2bf1e4047e55fea7842bb0b99b3d964ae21390903901a9bf2afb3097413",
+        "deposit/Herskind&Riede_S3.xlsx": "1199acac5d1edb916dc4528d5e994295e206e798cb132e91c3be59cc9e328eed",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "414f63b9a835ebc26fcebb3b8916934dad02a5a688110c52c0ecd95590bca70c",
+      "message": "FLAG: the reviewer's confirmation_bias concern C6 on T05: T05's PAPER_ERROR is sound at tier 2 for the four bigram cells at frequencies 8, 7, 4 and 3: the reviewer confirmed S3 has 5, 9, 31 and 60, matching the reproduction and not Table 1. The other four cells (bigram and trigram frequencies 1 and 2) rest only on tier 3, which here is the reproduction's own output. The report says in advance that a rejected PAPER_ERROR 'would most likely be MINOR_DISCRE (a human resolves it before the result enters study data)"
+    },
+    {
+      "id": "method-deviation:reviewer:T02",
+      "kind": "flag",
+      "code": "method-deviation",
+      "subject": "reviewer:T02",
+      "targets": [
+        "T02"
+      ],
+      "scope": "targets",
+      "files": {
+        "row": "4b69a64b52076f77a8358fe0b5a0591743665d7ca5768dcab6e814a916daef29",
+        "record": "0594ee68f68fd3da741a42357ad08967e65699c9ef7b948e064a3071ef4f6dc3",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
+        "comparisons/comparison.json": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
+        "log.md": "3356516e067ce1812417f7c40964aa396757fd2067cfeef8ca09b953ce20f8fb",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "3a5aee026b83d44bbe18b51e6079218e79dfe809acd45fcc4865393c614e2a06",
+      "message": "FLAG: T02: the reviewer found the comparison departed from the approved plan (aspects: method; outcome affected: no; made after the published value was seen: yes): The S3 cross-check of the PMI labels is not done by any line of compare.py. The six saved PNG panels are only cited by hash, never compared. Neither is declared (method_as_planned is true). The reviewer's own check found all 128 published labels agree with S3 at 4 dp. [undeclared: the executor recorded it as planned] (a human rules on it; the original plan stands as approved)"
+    },
+    {
+      "id": "method-deviation:reviewer:T03",
+      "kind": "flag",
+      "code": "method-deviation",
+      "subject": "reviewer:T03",
+      "targets": [
+        "T03"
+      ],
+      "scope": "targets",
+      "files": {
+        "row": "f273a47a523b0b5c9ac15b07679fe216ca650e6cf0e080bcb864c04799811ee9",
+        "record": "da756541068e96d62d48d0d318987ae4eaa656236d8e0f251d8f37f3d1c2f565",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/comparison.json": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
+        "comparisons/t03-boxes-vs-lookup.csv": "5d2779987deaf87e48e6bea20de01354d534f9fbfcd4e3b8b0ce99944b797e45",
+        "log.md": "3356516e067ce1812417f7c40964aa396757fd2067cfeef8ca09b953ce20f8fb",
+        "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
+        "comparisons/comparison-report.md": "2bf3d42d8b8ca096a4f7f7f0c3a5e5d5d0e7d722228a8132ec7faaf9e43487af",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "6573520ac6351a6bf844dc09d668a8b44e0cd8c122bbbb38eb52bdaebcc4c129",
+      "message": "FLAG: T03: the reviewer found the comparison departed from the approved plan (aspects: classification; outcome affected: unknown; made after the published value was seen: yes): The comparison follows the plan, but the class does not. The tolerance requires exact box placement against the lookup and allows MINOR_DISCREPANCY only for GIMP styling. Two content mismatches (C5-F13 coloured wrongly, B1-B2 unboxed) were still classed MINOR_DISCREPANCY. Separately, the matrix-m ex [undeclared: the executor recorded it as planned] (a human rules on it; the original plan stands as approved)"
+    },
+    {
+      "id": "method-deviation:reviewer:T12",
+      "kind": "flag",
+      "code": "method-deviation",
+      "subject": "reviewer:T12",
+      "targets": [
+        "T12"
+      ],
+      "scope": "targets",
+      "files": {
+        "row": "3481de833139d1198a6a18d25b80b24508ac359fadecfb125ae2e7f4a122153f",
+        "record": "1feb538a8e81828b07a6be3394fa8c54cedecc263e056843c8f135be2d70a2f0",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
+        "deposit/Herskind&Riede_S2.R": "487a00a09db92b484dac136f13a5745a3a2ac699c3a01cfccf528d4d550a8720",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "b6d3f28c42ae665ca0d037084d7c280a38ca9cf7e4a9d7e0f392f3e0405185c4",
+      "message": "FLAG: T12: the reviewer found the comparison departed from the approved plan (aspects: inputs; outcome affected: no; made after the published value was seen: yes): The input is the Part 8 export Bigrams.csv, which is filtered to observed_freq > 2 and comes from the Part 5 recomputation, not the Part 3 bigrams table the plan names. The departure is undeclared. The top three (44, 44, 28) are unaffected by the filter. [undeclared: the executor recorded it as planned] (a human rules on it; the original plan stands as approved)"
+    },
+    {
+      "id": "method-deviation:reviewer:T13",
+      "kind": "flag",
+      "code": "method-deviation",
+      "subject": "reviewer:T13",
+      "targets": [
+        "T13"
+      ],
+      "scope": "targets",
+      "files": {
+        "row": "a0d95a75f243efe445b4c06d51d1149d048b8b2321eb3ba832aa79c138c67780",
+        "record": "6425ab89bec24d875e33a1970e471dc919174ce1dad4ac1c6d0a5fd3d0ea4346",
+        "comparisons/comparison.json": "177b66690e11b68e28a9f1fd9d9438d6e7d11c9ad264afe2ba486a179824d2b8",
+        "verification-aids.R": "32cb0da2a7ad08c343fdfbca10a1e43147285d6f07f64507eb617bc9d4be1a1c",
+        "outputs/run-05/files/captured/aid-T13-unigram-top.csv": "5855e461cdd64c9deffb46c5ab19c182073314d277027836a8fa41344330d6f8",
+        "log.md": "3356516e067ce1812417f7c40964aa396757fd2067cfeef8ca09b953ce20f8fb",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "2e4933889d7b9d539ba6bce0aaaa72f4205632f0a36e4789b8f0c11c95245ee0",
+      "message": "FLAG: T13: the reviewer found the comparison departed from the approved plan (aspects: inputs; outcome affected: no; made after the published value was seen: yes): Declared. token_freqs is local to ngramfunction() and cannot be captured without editing the authors' code. The aid recomputes it with the same quanteda calls on the authors' corpus and cross-checks it against the authors' global freqs. Both give the same top six, with no tie at rank 6. [declared by the executor too] (a human rules on it; the original plan stands as approved)"
+    },
+    {
+      "id": "method-deviation:reviewer:T15",
+      "kind": "flag",
+      "code": "method-deviation",
+      "subject": "reviewer:T15",
+      "targets": [
+        "T15"
+      ],
+      "scope": "targets",
+      "files": {
+        "row": "f85e4acc7e34461da046d727c6cfe2b04d97f5a8258f9292fc847cf9bac62baf",
+        "record": "28f78586a9bca29ef9bc761c510e46aa3d14b644da05e2101d122f8851e3d7dd",
+        "reproduction-plan.json": "6837cf60785a9b7a1d99ee048b9a5cfc78a00324af15741930aff884b800553d",
+        "comparisons/compare.py": "028fd448e254e7310a56c88f37a17353ec285667fa1284dc10f58ad036d666cf",
+        "outputs/run-05/files/deposit/Bigrams.csv": "7e934c8af96d81d676f6559af4337754aa5ea5f4c76df6b1a11f2990d8ecf91d",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "bdd1d3fb2e60303836d9048fe35bf74ef7ecb0c37331558b79f9a4f85a9f4dca",
+      "message": "FLAG: T15: the reviewer found the comparison departed from the approved plan (aspects: inputs; outcome affected: no; made after the published value was seen: yes): Only the captured Fig. 3b data is used. The authors' bigram table, which the plan also names, is not read for this target. The departure is undeclared. The reviewer's check of Bigrams.csv gives the same maximum, 5 (C4 C5). [undeclared: the executor recorded it as planned] (a human rules on it; the original plan stands as approved)"
+    },
+    {
       "id": "review:qualified",
       "kind": "flag",
       "code": "review",
       "subject": "qualified",
       "targets": [],
+      "scope": "paper",
       "files": {
-        "review": "4f97b802e558ec6a14ca68012dd1ecd62dcdcf006a896dfc4af596ce5870f29c"
+        "review": "f6772e8e3b97204a4b412ed477a7afcf1d0f01e60c14e1d5d297752dcdef4185",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
       },
-      "fingerprint": "565a668ebdfa87a444808cccb8f637485b2b8c1b6c5924a03ce4aa8364fd7705",
-      "message": "FLAG: the adversarial review is QUALIFIED (concerns: confirmation_bias, methodological_soundness; supports the verdict: True): a human resolves each concern before the result enters study data"
+      "fingerprint": "fd57191515d583bfc74b729a5a242ecdba768b88cf05e036e5cc57b0ecd6ad3a",
+      "message": "FLAG: the adversarial review is QUALIFIED (concerns C1, C2, C3, C4, C5, C6, each its own issue; supports the verdict: True): a human rules the verdict"
     },
     {
       "id": "launch-message:cdbca2a1e5e4",
@@ -148,11 +520,26 @@
       "code": "launch-message",
       "subject": "cdbca2a1e5e4",
       "targets": [],
+      "scope": "paper",
       "files": {
         "text": "cdbca2a1e5e496bb4115ba35d19bfac361e6e4ba638e74c6a0552cd8c80c7795"
       },
       "fingerprint": "b421a404bd3139805b84569b193200f8fc4aa7c876011dea336e6501d7e15786",
       "message": "FLAG: the workflow was launched with 'go', not the runbook's fixed phrase, and the harness relayed it to every agent ahead of the workflow's instructions: a human rules whether it could steer or unblind the run"
+    },
+    {
+      "id": "boxed-reading:10e876ec1aec",
+      "kind": "flag",
+      "code": "boxed-reading",
+      "subject": "10e876ec1aec",
+      "targets": [],
+      "scope": "paper",
+      "files": {
+        "text": "10e876ec1aec0e2a14691c2ffadffcba2979ba569777cf07a68f942313f6a18a",
+        "review_identity": "f0368a654393cbb3252aa572bc0478ca55a7914594320ece15f347f0bef01451"
+      },
+      "fingerprint": "a50d94a7fe544c8160512bd0c9dbcb4afa9e2649d50f70114bf26369b2ec585b",
+      "message": "FLAG: the reviewer was given 3 other thing(s) before its answer; look at each in its transcript: auto_mode_rules, 2677 bytes at row 8, sha256 af4f0695f1f21cac, WHICH MENTIONS agent-mail/; queued_command, 180 bytes at row 1, sha256 1799ae01765c4d60; mcp_instructions_delta, 9951 bytes at row 24, sha256 d90ff139bbf1751a"
     }
   ]
 }

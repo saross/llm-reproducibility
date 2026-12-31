@@ -86,8 +86,12 @@ is what matters. **Left as it is:** a message that cannot be identified raises a
   - Refused, though honest, and not seen yet: `list(...)` in R, too short once it is cut at its dots; a file named in backticks; and the first part of `100,200,300`, when it is cut after the 200.
   - `persist-plans` and the check of a review's rows still go by today's schema. That matters only when a schema is tightened between a launch and the saving or auditing of its answers.
   - When the schema of the launch cannot be read, today's is used, and nobody is told. That happens if an audit runs in a clone that lacks the launch commit. It is the stricter side, for as long as schemas only get stricter.
-- **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again. Five papers could mean about a
-  hundred, by extrapolation.
+- **C9. A credit that the study's own rules forbid can pass, and nobody be asked** (31 December, the pilot). Attempt 04's T17 applies a rule inferred from Table 3 to the deposited data, and invariant 2 does not credit that. October's
+  reviewer raised it, and Shawn excluded the target. Reviewer v1.5 had read the invariant in full, quoted the plan's own words that the rule is inferred, and called the row as planned, which it is. The method rows compare the script with
+  the plan, and not the plan with the invariants. **Until something asks, a human must:** at the ruling on the verdict, look for credited targets whose rule was inferred. In 7 of the 104 planned targets the plan says so itself.
+  In the same review a line that compares numbers was quoted for "visually", and called the same (T01 and T04, not credited): that is C7.
+- **C2. The rulings are many.** Attempt 04 needed 19, and all were in its favour (14 admissible, 5 discharged). A review-only run asks for each again, and v1.5 finds more: 28 in the pilot. Five papers could mean
+  well over a hundred, by extrapolation.
 - **C3. The reviewer of an ordinary run (execute mode) is not boxed.** It has general tools and a list of what is forbidden. In December four reviews each found a hole in that list.
 - **C4. Claude Code changes often.** Keep one version from the rehearsal to the end of the pilot.
 - **C5. No program searches the attempt's own files for earlier results.** In attempts 03 and 04 seven and six of the files given to a reviewer name something blinded. Those read were

@@ -1,29 +1,33 @@
 {
   "record_version": "1.0",
-  "run_id": "gate-1-3-1-pilot-rerun-2026-10",
-  "workflow_run": "wf_4fd7a886-ada",
-  "agent_id": "a2ca872e445fcd031",
-  "agent_type": "adversarial-reviewer",
-  "launch_commit": "6b1850554def6a563d82a5409dd821f56b4cb1d4",
+  "run_id": "gate-1-3-2-reviewer-pilot-2026-11",
+  "workflow_run": "wf_99408412-e0f",
+  "agent_id": "ad7f668d8218e7128",
+  "agent_type": "adversarial-reviewer-boxed",
+  "launch_commit": "bf8e943e2b9364ebf71e84d40d685e6b361f9d38",
   "effort": "high",
-  "persisted_at": "2026-10-17T07:17:17+00:00",
+  "persisted_at": "2026-12-31T01:42:35+00:00",
   "orchestrator_notes": [],
   "admission": {
     "eligible": true,
-    "assessed_at": "2026-10-17T07:17:17+00:00",
+    "assessed_at": "2026-12-31T01:42:35+00:00",
     "reasons": [],
-    "gate_report_sha256": "d4dd3e0dc87788216c5c42a6579010ae13560934322da187ced6f318ba1e2ffd",
+    "gate_report_sha256": "4ef1e35243ed0d47556da5b7666e8ccf33b06cbf5b0763b01426a5096330a4fa",
     "bound": {
-      "run_id": "gate-1-3-1-pilot-rerun-2026-10",
-      "workflow_run": "wf_4fd7a886-ada",
+      "run_id": "gate-1-3-2-reviewer-pilot-2026-11",
+      "workflow_run": "wf_99408412-e0f",
       "roles": {
+        "reviewer": {
+          "run_id": "gate-1-3-2-reviewer-pilot-2026-11",
+          "workflow_run": "wf_99408412-e0f",
+          "agent_id": "ad7f668d8218e7128",
+          "payload_sha256": "8e51fd9add47e0fe5a235c7e033e23b4723dc9743c1ec5fdd45179ae8d9cd6d6"
+        },
         "executor": {
+          "run_id": "gate-1-3-1-pilot-rerun-2026-10",
+          "workflow_run": "wf_4fd7a886-ada",
           "agent_id": "a23bd74af4155b907",
           "payload_sha256": "42455c5d923c51446f4d95420afe77c75f3117cbddca2ca4604fd5284ac07269"
-        },
-        "reviewer": {
-          "agent_id": "a2ca872e445fcd031",
-          "payload_sha256": "e7c1716029bb24cd4556d41eaa5110fb95db40456ed047e8d314e15d8ba931de"
         }
       }
     }
@@ -31,170 +35,6 @@
   "payload": {
     "status": "OK",
     "paper_slug": "herskind-riede-2024",
-    "overall": "QUALIFIED",
-    "escalate_reason": null,
-    "artefacts_reviewed": [
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/reproduction-plan.json",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/plan-approval.json",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/Dockerfile",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/install-pins.R",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/run.sh",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/run-analysis.R",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/verification-aids.R",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/environment.md",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/log.md",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/authors-code-manifest.json",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/gate-report.json",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/comparison-report.md",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/comparison.json",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/compare.py",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/ (t01, t02, t03-large-boxes, t03-boxes-vs-lookup rows, t04, t05, t06, t07, t09-t18, t16, t17, t18 detail CSVs)",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/published-values/ (README.md and file hashes)",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/deposit/ (S2.R in full; S1, S3, README hashes; S3 sheets parsed)",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/ (stdout.log, captured aids, Bigrams/Trigrams/Quadrigrams.csv)",
-      "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/ (index.jsonl, build-01/build.json, run-01/pre.json, run-05 run/receipt/post/events/renviron)",
-      "/home/shawn/Code/llm-reproducibility/reproduction-system/runtime/hook.R (launch commit 6b18505)",
-      "/home/shawn/corpora/llm-reproducibility/herskind-riede-2024/vor.pdf",
-      "/home/shawn/corpora/llm-reproducibility/herskind-riede-2024/meta.json"
-    ],
-    "dimensions": {
-      "provenance": {
-        "verdict": "PASS",
-        "findings": [
-          "Hashes all match. The plan's sha256 6837cf60…553d equals plan-approval.json. The four deposit files match the md5s Zenodo publishes and the sha256s in the log. The paper PDF matches 5c60cc3d…fad0. run-05's receipt.json hashes match its seven sealed record files. The current run-analysis.R, verification-aids.R, run.sh, install-pins.R, and Dockerfile match the hashes recorded in run-05 post.json.",
-          "The published-values files were frozen before any run. Their sha256s in lane-records/run-01/pre.json (taken 05:37:27Z, before the first container) equal those in run-05/post.json and on disk now, so no transcription was edited after results were seen.",
-          "The authors' outputs are identical across runs 01-05: Bigrams/Trigrams/Quadrigrams.csv, table1/table2 captures, fig3-reproduced.csv, and the PNGs carry the same sha256 in every run's outputs record in gate-report.json. Choosing run-05 as the credited run therefore could not cherry-pick an authors' result.",
-          "Container isolation is confirmed from run.json argv: --network none, --user 1000:1000, and mounts of only the work copy and the read-only lane files. No host library is mounted. The run_file LOAD is /project/deposit/Herskind&Riede_S2.R (33,834 bytes), and the decoded events.log shows 133 STMT and 133 EVAL events. The only non-ok EVAL is statement 8 (line 27, font_import), status tolerated. There are no HOOKERR events, and RUNCTX shows no global functions and no extra search-path entries.",
-          "The lane hook was read in full rather than assumed neutral. reproduction-system/runtime/hook.R at launch commit 6b18505 hashes to 653914a6…33fc, which equals lane_files.hook.R in all five run.json records. Its tracers on source, sys.source, parse, and loadNamespace only emit events to /proc/1/fd/2 and write md5 temp files. It keeps its state in a base-parented environment, never touches .Random.seed, and writes nothing to stdout. Its run_file evaluates each top-level statement in globalenv and prints visible values as Rscript does. The differences (keep.source=TRUE, deferred warnings) are cosmetic for this script, which uses no parent.frame, .Last.value, or srcref logic. I judge it computation-neutral here.",
-          "Obligation in-memory-patching:install-pins.R is discharged. The script runs only inside docker build. Its only <<- assigns its own attempt_log, and it uses no body<-, formals<-, trace, assignInNamespace, or unlockBinding. No LOAD of install-pins.R appears in run-05, so it cannot touch any function of the authors' code.",
-          "Obligation docker-copy:Dockerfile is discharged. The only COPY is install-pins.R into /opt/llmr. The run executes the mounted /project tree (LOAD file /project/run-analysis.R; run_file /project/deposit/…S2.R), and the image's copy is never executed at run time. run-analysis.R copies only the build products package-inventory.csv and pin-attempts.csv out of /opt/llmr, as environment records.",
-          "Obligation run-time-texts (107 unmatched TEXTs) is discharged. Every listed text has the form '<motif> == 1 & …', which is exactly the filter_condition built by the authors' createResultTable (S2.R lines 367-368: paste(strsplit(skipgram,' ')…, '== 1', collapse=' & ')) and evaluated through parse(text=) inside dplyr::filter, so a promise caller is expected. The identities match Fig. 3 bars, for example 'B10 == 1 & F38 == 1' and 'C1 == 1 & C4 == 1 & C5 == 1 & C12 == 1'. They are the authors' own code paths, not injected code.",
-          "Obligation wrapper-semantics is discharged. run-analysis.R does only these things: checks S2.R's sha256, sets the default device to cairo png (needed because pdf() lacks 'Gill Sans MT'; ggsave opens its own device), sets the working directory to deposit/, calls run_file with tolerate=27L, and afterwards reads globals and ggplot_build data into captured/. It changes no parameter, filter, or step. verification-aids.R runs in a separate Rscript process after the authors' run, so nothing it defines can reach the authors' computation. compare.py, measure_fig3_bars.py, and detect_fig4_boxes.py are host-side comparison and transcription tooling that never touches the authors' run.",
-          "The tolerated statement (line 27, font_import(pattern='GIL')) only registers fonts. No later statement reads its return value, and the outputs that depend on fonts are appearance only, so crediting targets from a run in which it fired is consistent with the 2026-10-05 Q6 ruling.",
-          "Minor provenance note: the report and log cite 'the evidence pack' for version-1 S1 checksums (md5 307f2813…, 442,501 bytes) without a path. I traced these values to the non-blinded corpus-store meta.json, which records the Zenodo-published md5 of version 1. Version-1 data were not used for any value. This is not contamination, but the citation should name its file."
-        ]
-      },
-      "quantitative_claims": {
-        "verdict": "PASS",
-        "findings": [
-          "T05 (Table 1) transcription is correct against p. 4. The 8 mismatching cells are real. Bigrams at 8/7/4/3/2/1 are published as 6/8/32/59/154/1224 and reproduced as 5/9/31/60/153/1225 in stdout.log lines 50-69. Trigrams at 2/1 are 222/4094 against 221/4095. The header totals 230/1543/4422/8466 match.",
-          "I independently confirmed the PAPER_ERROR's tier-2 support. I parsed the deposited S3.xlsx bigrams sheet: 165 rows with distribution {44:2, 28:1, 22:1, 16:1, 15:2, 14:1, 13:2, 12:6, 10:5, 9:5, 8:5, 7:9, 6:14, 5:20, 4:31, 3:60}. That equals the reproduction and contradicts Table 1 at 8, 7, 4, and 3. The published-minus-reproduced pattern removes 3 bigram occurrences and 1 trigram occurrence, a coherent data-state difference rather than a typo.",
-          "One caveat on the PAPER_ERROR evidence: the four frequency-1 and frequency-2 cells rest on tier 3 (the authors' code run unmodified on the authors' data), which is the reproduction itself. The instrument admits this tier, but for those four cells it is not independent corroboration.",
-          "T06 values match: all 18 Table 2 values round (half up) to the published 2-dp figures, and the stdout summary() prints agree (for example Ertebølle max 4.0985 → 4.10; Maglemose 3rd quartile 0.9721 → 0.97).",
-          "T08 checks out: my parse of S3 and Bigrams.csv agrees on row counts (165/106/20) and on the frequency distributions. My recomputation of I5-I13 PMI, ln(3/(6×4/482)) = 4.098502572370765, matches the in-memory value and S3's 15-digit 4.09850257237077.",
-          "T12 checks out: in Bigrams.csv only A1-C1 and C1-G1 are at 44, and A1-G1 is uniquely at 28, so the third rank does not depend on how ties are ordered.",
-          "T02 spot checks agree: G1-G2 0.9526, A1-ANT 0.3098, and A24-C1 -0.1764 in Bigrams.csv equal the transcribed labels, and the Fig. 3b rows I checked against the rendered p. 5 agree (I5 I13 4.0985 … E1 F14 1.9584). I could not inspect all 128 labels at native resolution under the no-write constraint.",
-          "Headline-count inflation, presentation only: the total of 3,321 values (99.6% matched) includes checks that are true by construction. T05 counts 63 'frequency row present' checks, and T07 counts 10 Table 3 'figure' cells that are the lookup key itself. T16 is scored on 21 elements against the plan's declared 5 (a gate warning). All are plan-sanctioned or more stringent, and no target outcome depends on them.",
-          "T01 bar tolerance is generous: compare.py accepts at most 1 object of difference per segment, while the report gives the resolution as 3.2 px per object, so a 1-object difference should be resolvable. The published pixel measurements are themselves inconsistent (for axe, segments sum to 103 but the measured total is 102; for figurine, 10 against 11). T01 is uncredited anyway (MINOR_DISCREPANCY), so this does not affect coverage."
-        ]
-      },
-      "scope_completeness": {
-        "verdict": "PASS",
-        "findings": [
-          "All 18 locked targets T01-T18 appear in comparison.json and comparison-report.md, each with an outcome. The four uncredited targets (T01, T03, T04, T05) stay in the denominator: coverage 14/18 = 0.7778, consistent with gate-report.json coverage.",
-          "Display items against the paper: Fig. 1 (photographs) is excluded with a sound reason. Figs 2-5, Tables 1-3, and S3 are all targets. The named values (483 objects, 15 motifs and k=13, 44 and ~9%, A1-C1/C1-G1/A1-G1, the six frequent motifs, the 0/1/9 exclusivity counts, max 5, the C4/C5/C12/C13/D7 cluster, ten objects, antler axes) all match text on pp. 2-7.",
-          "Remaining exclusions (the literature chronology, the qualitative east/west reading, the radiocarbon date, and the 'nearly half' of Płonka) were raised by the planner and accepted in the approval note.",
-          "No selective reproduction was found. The hard, unscripted items (Fig. 4's 290 GIMP boxes, Fig. 5's pies and positions, the Fig. 2 map) were attempted with labelled aids rather than dropped. The Fig. 5 motif-extent patches were pre-declared CANNOT_COMPARE and counted against coverage.",
-          "The paper's 'conclusion-bearing' qualitative claim that C12 and C13 are more eastern and C4, C5, and D7 more western rests on the untested Fig. 5 extent patches, so that part of the paper's argument is unverified. This is correctly reflected as T04 partial."
-        ]
-      },
-      "confirmation_bias": {
-        "verdict": "CONCERN",
-        "findings": [
-          "The verdict is stated beyond what is admitted. comparison.json records verdict SUCCESSFUL without qualification, while comparison-report.md calls it 'provisional', and gate-report.json shows coverage_admitted 0/18 pending 7 unruled issues. The report also says the verdict would stand if the PAPER_ERROR ruling went the other way, which pre-judges a human decision.",
-          "T16 is scored on a favourable reading. The paper (p. 4) speaks of 'a cluster of the motifs exclusive to the Late Mesolithic Ertebølle cultural complex: C4, C5, C12, C13, and D7'. aid-T16-cluster-motifs.csv shows C5 on 1 Kongemose object and C12 on 1 Maglemose and 1 Kongemose object, so motif-level exclusivity fails. EXACT_MATCH rests on testing only pair-level exclusivity. The plan's method does prescribe pair-level testing, and the notes disclose the individual-motif facts, but a sceptical reader could score the stated claim as not reproduced. Three of the 10 'exclusive' pairs (C4-D7, C12-D7, C13-D7) rest on a single object.",
-          "T17 is credited through a generous reading of ruling Q5. The ≥2-of-5 cluster-motif selection rule is inferred from Table 3 and then checked against Table 3, which is partly circular. Q5 credits an inferred formula only where its inputs come from executing the authors' code, and here the inputs are S1 lookups. The approved plan pre-authorised the credit, but the Q5 wording does not clearly support it, so this needs a human ruling.",
-          "T03's two box mismatches fail the plan's tolerance ('Culture-exclusive box placement exact against the lookup'): C5-F13 is boxed Ertebølle but its S1 object is Kongemose, and B1-B2 is exclusive but unboxed. The plan reserved MINOR_DISCREPANCY for differences caused only by GIMP styling, and these two are content differences. MINOR is an executor judgement, disclosed and escalated, and the target is uncredited either way.",
-          "Taken alone, the core judgement is sound. The authors' code reproduces every value it computes, the authors' own S3 corroborates the reproduction over Table 1, and none of the departures above change the paper's conclusions."
-        ]
-      },
-      "methodological_soundness": {
-        "verdict": "CONCERN",
-        "findings": [
-          "Method adherence was checked word for word against the plan for every target. No departure from the plan was found for T02, T04 (pies), T05, T06, T07, T08, T09, T10, T11, T14, T15, and T18.",
-          "T13 departure (declared, method_as_planned false): token_freqs is local to ngramfunction() and cannot be captured, which I confirmed from S2.R lines 97-205. The aid recomputes colSums(dfm(tokens(corpus))) on the authors' final full-data corpus (reassigned at line 303) and cross-checks against the authors' global freqs. The decision came after the published value was seen (paper read 05:19; values transcribed 05:20-05:28; aids written 05:34-05:37) but before any comparison. It is low-risk because the recomputation involves no free choice. A human ruling is pending.",
-          "T12 departure (undeclared; method_as_planned is recorded as true): the plan says 'From the authors' bigrams table (S2 Part 3) sorted by observed frequency'. compare.py instead reads Bigrams.csv, the Part 8 fwrite export subset to observed_freq > 2. The result is unaffected (the top values are ≥ 28, with no tie at 28), but the record misstates adherence.",
-          "T01 departures (undeclared): the plan compares the bar panel 'visually'. Execution compares it numerically against pixel-measured published segments with an executor-chosen threshold of ≤ 1 object (compare.py line 318), which was written after the runs. The wrapper was extended between runs to export the ggplot layer data that the plan names.",
-          "T03 departures (undeclared): the box check covers all 1,176 axis pairs, not just the plotted cells, which is more stringent. A tolerance failure (non-exact box placement) is classified MINOR_DISCREPANCY although the tolerance does not provide for it. The matrix capture was changed to 17 digits after a comparison on run-04 had been seen, which was conservative: it turned 2 cells from apparent exact matches into WITHIN_PRECISION.",
-          "T04 departure (undeclared, benign): the 'visual' comparison of positions was operationalised as Spearman correlations (0.997 and 1.000) of published pixel positions against S1 longitude and latitude.",
-          "T16 departure: 21 elements were scored against the plan's n_values of 5, flagged by the gate. The method is otherwise as planned.",
-          "Iteration: compare.py's docstring names run-04, so comparisons were run on earlier runs before run-05 was credited. Between runs only the capture code and the aids changed (Matrix::colSums, coordinate parsing, layer-data export, 17-digit matrix), and the authors' outputs were byte-identical in every run. No change to what is computed is evident, but the record should state that comparisons were inspected before the final run.",
-          "Environment: rocker/r-ver:4.3.2 is a mutable tag. Only the local image id f0b4e058dcfa is recorded, repo_digests is empty, and apt is floating. The seven README pins built first time from CRAN tarballs (pin-attempts.csv, 0 fallbacks). Unspecified dependencies came from the 2024-04-03 Posit snapshot, which matches first online appearance. R 4.3.2 rather than the paper's 4.2.2 was approved.",
-          "Reference version is correct: the version of record was used, and Zenodo 10801706 was used under AP-12. The version-1 hypothesis for Table 1 is labelled untested and is not used for scoring."
-        ]
-      }
-    },
-    "spot_checks": [
-      {
-        "check": "Plan, deposit, paper, and build-log hashes",
-        "method": "sha256sum and md5sum on reproduction-plan.json, the four deposit files, build.log, and vor.pdf, compared with plan-approval.json, log.md, the plan materials, and the spawn prompt",
-        "result": "All match (plan 6837cf60…553d; S1 md5 0bcde6d1…; S2 487a00a0…; paper 5c60cc3d…fad0; build.log 4438e4dc…)"
-      },
-      {
-        "check": "Sealed run-05 records and current scripts",
-        "method": "Recomputed sha256 of run-05 record files against receipt.json; current wrapper, aids, published-values, and compare.py against run-05/post.json and gate-report.json",
-        "result": "All identical; published-values hashes also equal run-01 pre.json (taken before the first run)"
-      },
-      {
-        "check": "Lane hook binding",
-        "method": "git show 6b18505:reproduction-system/runtime/hook.R | sha256sum, compared with lane_files.hook.R in run-01 to run-05 run.json",
-        "result": "653914a6…33fc in all five runs; hook read in full and judged computation-neutral for this script"
-      },
-      {
-        "check": "Evaluator events in run-05",
-        "method": "Decoded events.log with Python (-I): counted events, listed LOAD, RUNCTX, HOOKERR, and non-ok EVAL",
-        "result": "133 STMT and 133 EVAL; only statement 8 (line 27, font_import) tolerated; 0 HOOKERR; RUNCTX shows no global functions and no extra search-path entries"
-      },
-      {
-        "check": "Table 1 PAPER_ERROR tier-2 support",
-        "method": "Parsed deposit S3.xlsx with openpyxl; tabulated observed_freq per sheet; compared with run-05 Bigrams.csv and stdout.log lines 50-69",
-        "result": "S3 bigrams 8:5, 7:9, 4:31, 3:60 equal the reproduction and differ from published 6/8/32/59; trigram and quadrigram freq≥3 distributions match Table 1"
-      },
-      {
-        "check": "PMI recomputation",
-        "method": "ln(observed/(f1*f2/482)) for I5-I13 from Bigrams.csv fields",
-        "result": "4.098502572370765 = in-memory value; S3 4.09850257237077 (15-digit rounding, as reported)"
-      },
-      {
-        "check": "T12 tie risk at rank 3",
-        "method": "Listed Bigrams.csv rows with observed_freq ≥ 22",
-        "result": "C1-G1 44, A1-C1 44, A1-G1 28, A1-A24 22; no tie at 28"
-      },
-      {
-        "check": "Table 2 transcription and reproduction",
-        "method": "Compared t06-table2.csv with the paper's Table 2 (p. 6) and the stdout.log summary() prints",
-        "result": "All 18 values agree at 2 dp"
-      },
-      {
-        "check": "Table 3 and named values transcription",
-        "method": "Compared t07-table3.csv and t09-t18-named-values.csv with paper pp. 2-7",
-        "result": "Transcriptions correct; T14's text lists 8 bigrams while stating 9, as reported; C5-C12 is the ninth Ertebølle-only bar in reproduced Fig. 3b"
-      },
-      {
-        "check": "T16 motif-level exclusivity",
-        "method": "Read aid-T16-cluster-motifs.csv",
-        "result": "C5 has 1 Kongemose object; C12 has 1 Maglemose and 1 Kongemose; only the pairs are Ertebølle-exclusive (3 pairs rest on a single object)"
-      },
-      {
-        "check": "Run-time TEXT obligation",
-        "method": "Compared the 107 texts in gate-report.json with S2.R createResultTable (lines 362-376)",
-        "result": "All have the authors' '<motif> == 1 & …' filter form; generated by the authors' code, not by a wrapper"
-      }
-    ],
-    "verdict_challenge": {
-      "executor_verdict": "SUCCESSFUL",
-      "reviewer_supports_verdict": true,
-      "rationale": "I support SUCCESSFUL with qualification. Every value the authors' unmodified script produces was reproduced exactly or within S3's storage precision: 128 Fig. 3 bars, 18 Table 2 values, 2,329 S3 cells, and the Fig. 4 matrix and axis order. The authors' own deposited S3 corroborates the reproduction rather than Table 1, so T05 is defensibly a paper (or data-version) error, not a reproduction failure. The uncredited targets are unscripted presentation layers (map basemap, GIMP boxes, Fig. 5 extent patches) and the escalated Table 1 cells, and no conclusion is contradicted. The verdict is still not final. It depends on human rulings on the T05 PAPER_ERROR, the T13 deviation, T17's credit under Q5, and the gate's 7 unruled issues (admitted coverage is currently 0/18). T16 holds only on a pair-level reading of 'exclusive', and a sceptic could argue PARTIAL because Fig. 5's extent patches, which carry the paper's east/west interpretation, cannot be reproduced. comparison.json should label the verdict provisional."
-    },
-    "recommendations": [
-      "Mark comparison.json's verdict as provisional, matching the report, and remove the report's statement that the verdict would stand under any PAPER_ERROR ruling; leave that to the human ruling.",
-      "Correct T12's method_as_planned to false, with the deviation 'Bigrams.csv (Part 8 export, observed_freq > 2) used instead of the Part 3 bigrams table; outcome unaffected'. Also declare the T01 numeric ≤1-object threshold, the T03 classification of a tolerance failure as MINOR, and T04's Spearman operationalisation as departures from the plan's wording.",
-      "Ask the registrant to rule on T17: Q5 credits an inferred formula only where its inputs come from executing the authors' code, and here the inputs are S1 lookups and the rule was inferred from the same Table 3 it is checked against.",
-      "Ask the registrant to rule on whether T16's 'motifs exclusive to … Ertebølle' is to be read at motif level (C5 and C12 then fail) or pair level (passes). Record that three of the ten exclusive pairs rest on a single object.",
-      "For T05, state explicitly that the frequency-1 and frequency-2 cells rest on tier 3 (the reproduction itself), and give the corpus-store meta.json path for the version-1 checksums instead of 'the evidence pack'.",
-      "Record in log.md that comparisons were run against run-04 (compare.py docstring) before run-05 was credited, and note that the authors' outputs were byte-identical in every run.",
-      "Pin the base image by digest (repo_digests is empty) in future builds; only the local image id f0b4e058dcfa is recorded."
-    ],
     "receipts": {
       "instrument_versions": {
         "pipeline-invariants": "1.1",
@@ -204,56 +44,825 @@
         "pipeline-invariants": "c70d484af7e75ec4",
         "adversarial-review-framework": "0f83c3181c5dbe00"
       },
-      "agent_version": "adversarial-reviewer v1.3",
+      "agent_version": "adversarial-reviewer-boxed v1.5",
       "model_id": "claude-opus-5-5",
       "pulled_files_read": [
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/reproduction-plan.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/comparison-report.md",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/log.md",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/environment.md",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/Dockerfile",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/run.sh",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/plan-approval.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/run-analysis.R",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/verification-aids.R",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/install-pins.R",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/authors-code-manifest.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/deposit/Herskind&Riede_S2.R",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/comparison.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/compare.py",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t05-table1.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t06-table2.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t09-t18-named-values.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t16-cluster-pairs.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t17-cluster-objects-vs-table3.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t18-artefact-types.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t03-large-boxes.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t04-fig5.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/comparisons/t01-fig2-bars.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/published-values/README.md",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/index.jsonl",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/build-01/build.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/run-01/pre.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/run-05/run.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/run-05/receipt.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/run-05/lane-renviron.txt",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/lane-records/run-05/post.json",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/aid-T09-object-count.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/aid-T10-max-motifs.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/aid-T13-unigram-top.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/aid-T16-cluster-motifs.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/aid-T01-map-extent.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/aid-T01-map-unplaced-by-chronology.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/aid-T01-map-chronology-counts.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/runtime-notes.txt",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/pin-attempts.csv",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/outputs/herskind-riede-2024/reproduction/attempt-04/outputs/run-05/files/captured/session-info.txt",
-        "/home/shawn/Code/llm-reproducibility/reproduction-system/runtime/hook.R",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/protocol/instruments/verdicts-and-precision.md",
-        "/home/shawn/Code/llm-reproducibility/studies/open-science-compliance/protocol/instruments/coverage-rules.md",
-        "/home/shawn/corpora/llm-reproducibility/herskind-riede-2024/vor.pdf",
-        "/home/shawn/corpora/llm-reproducibility/herskind-riede-2024/meta.json"
+        "/review/instruments/adversarial-review-framework.md",
+        "/review/instruments/invariants.md",
+        "/review/instruments/coverage-rules.md",
+        "/review/instruments/verdicts-and-precision-without-examples.md",
+        "/review/attempt/reproduction-plan.json",
+        "/review/attempt/gate-report.json",
+        "/review/attempt/comparisons/comparison.json",
+        "/review/attempt/comparisons/comparison-report.md",
+        "/review/attempt/comparisons/compare.py",
+        "/review/attempt/log.md",
+        "/review/attempt/environment.md",
+        "/review/attempt/plan-approval.json",
+        "/review/attempt/Dockerfile",
+        "/review/attempt/run.sh",
+        "/review/attempt/run-analysis.R",
+        "/review/attempt/verification-aids.R",
+        "/review/attempt/install-pins.R",
+        "/review/attempt/deposit/Herskind&Riede_S2.R",
+        "/review/attempt/outputs/run-05/stdout.log",
+        "/review/attempt/published-values/README.md",
+        "/review/runtime/hook.R",
+        "/review/runtime/r-shim.sh",
+        "/review/runtime/littler-shim.sh",
+        "/review/paper/vor.pdf",
+        "/review/attempt/outputs/run-05/files/captured/aid-T01-map.png",
+        "/review/attempt/outputs/run-05/files/deposit/artefact_type_chronology.png"
       ]
-    }
+    },
+    "artefacts_reviewed": [
+      "/review/paper/vor.pdf (all 9 pages viewed whole; crops of Fig. 3a and Fig. 4)",
+      "/review/attempt/reproduction-plan.json",
+      "/review/attempt/plan-approval.json",
+      "/review/attempt/gate-report.json",
+      "/review/attempt/comparisons/comparison.json",
+      "/review/attempt/comparisons/comparison-report.md",
+      "/review/attempt/comparisons/compare.py",
+      "/review/attempt/comparisons/summary.json and t*.csv detail files",
+      "/review/attempt/log.md",
+      "/review/attempt/environment.md",
+      "/review/attempt/Dockerfile",
+      "/review/attempt/install-pins.R",
+      "/review/attempt/run.sh",
+      "/review/attempt/run-analysis.R",
+      "/review/attempt/verification-aids.R",
+      "/review/attempt/authors-code-manifest.json",
+      "/review/attempt/deposit/Herskind&Riede_S2.R",
+      "/review/attempt/deposit/Herskind&Riede_S3.xlsx (parsed with openpyxl)",
+      "/review/attempt/published-values/* (README and all transcription CSVs; transcription scripts grepped)",
+      "/review/attempt/lane-records/run-01..run-05 (run.json, pre.json, post.json, outputs.json, receipt.json, events.log parsed)",
+      "/review/attempt/lane-records/build-01 (build.json, build.log grepped)",
+      "/review/attempt/outputs/run-05/stdout.log and captured/*.csv, aid-T01-map.png, artefact_type_chronology.png",
+      "/review/runtime/hook.R, r-shim.sh, littler-shim.sh"
+    ],
+    "dimensions": {
+      "provenance": {
+        "verdict": "PASS",
+        "findings": [
+          "Credited run run-05 (05:43:26-05:43:38 UTC, exit 0) ran in image sha256:d333d728... built from the attempt Dockerfile (build-01, sha a26118d4..., 0 fallbacks, 'all pins honoured: TRUE'), with --network none, --user 1000:1000, and the work copy bind-mounted at /project. All 52 run-05 output files hash to the values in lane-records/run-05/outputs.json; the comparison cites only run-05 outputs.",
+          "The 13 published-values files have the same sha256 in run-01 pre.json (05:37:27, before the first run) as they do now, so the transcriptions came before any reproduced value existed. The transcription scripts read only the published figure images.",
+          "hook.R sha256 653914a6... equals lane_files.hook.R in every run.json. I read the hook in full. run_file parses the authors' file and evaluates each top-level statement in order in the global environment, printing visible values. Its tracers only log. RUNCTX shows no global functions defined beforehand and no extra search-path entries. events.log has 133 STMT and 133 EVAL events: 132 ok and 1 tolerated (statement 8, S2.R line 27, font_import), with no HOOKERR.",
+          "Obligation (install-pins.R in-memory patching): the only match is `attempt_log[[...]] <<- data.frame(...)`, which appends to the script's own log list at build time. There is no body/formals/trace/assignInNamespace/unlockBinding, and the script runs only inside docker build. No function of the authors' code is changed.",
+          "Obligation (Dockerfile copies attempt files): the Dockerfile COPYs only install-pins.R into /opt/llmr. run.json shows the entry run.sh in the mounted /project. run-analysis.R checks the sha256 of /project/deposit/Herskind&Riede_S2.R before running it. events.log LOADs /project/deposit/Herskind&Riede_S2.R with md5 6760ccb3..., which is Zenodo's published md5. The run used the mounted, checked tree.",
+          "Obligation (107 run-time texts, promise caller): these are the strings built by the authors' createResultTable(): paste(strsplit(skipgram, \" \")[[1]], \"== 1\", collapse = \" & \"), evaluated through eval(parse(text = ...)) inside dplyr::filter, hence the promise caller. I rebuilt the set from the 107 unique skipgrams in captured/fig3-reproduced.csv, and it equals the gate's 107 texts exactly.",
+          "Obligation (wrapper semantics), checked line by line. run.sh only starts two Rscript processes. run-analysis.R sets the working directory, sets a cairo PNG default device (it receives only the authors' top-level print() calls; ggsave opens its own device), declares a tolerance on line 27 only, and captures objects afterwards without recomputing. verification-aids.R is a separate process doing read-only S1 lookups and documented quanteda/ggplot2 calls on saved authors' objects. compare.py compares numbers and strings only. None changes a parameter, filter or analysis step.",
+          "Flag (tolerated statement 8, line 27): font_import(pattern = 'GIL') only registers fonts. Every later use of 'Gill Sans MT' is a theme font family, so nothing that enters a result depends on it.",
+          "Minor: the comparison report's statement that the version-1 S1 differs (md5 307f2813..., 442,501 bytes 'in the evidence pack') rests on a file not in the attempt, so it cannot be verified from the artefacts. It is offered only as a possible cause, not as a scored value."
+        ]
+      },
+      "quantitative_claims": {
+        "verdict": "PASS",
+        "findings": [
+          "Table 1 transcription (published-values/table1-published.csv) agrees cell for cell with the Table 1 image on p. 4. The reproduced counts at outputs/run-05/stdout.log lines 50-69 agree with comparisons/t05-table1.csv. The 8 mismatched cells are as reported.",
+          "PAPER_ERROR tier-2 evidence checked independently: the S3 bigrams sheet has 5 bigrams at observed frequency 8, 9 at 7, 31 at 4 and 60 at 3. That matches the reproduction, not Table 1 (6, 8, 32, 59). S3's trigram counts at frequency 3 or more match Table 1.",
+          "Table 2: I recomputed type-7 quantiles, mean, min and max from captured/*_ksngram_subset.csv (106/129/113 rows, all observed_freq > 2). They give 3.1177/0.9721/0.7041/0.5583/0.2286/-1.0214 (Maglemose) etc. All 18 round to the printed values on p. 6.",
+          "S3 (T08): Bigrams.csv equals the S3 bigrams sheet with a maximum absolute difference of 0. An independent ln(obs/(a*b/482)) reproduces S3's PMI (for example I5-I13 4.098502572370765 vs 4.09850257237077), which confirms natural log and t = 482, as noted.",
+          "Fig. 3 (T02): I compared a crop of panel a with published-values/fig3-published.csv (for example A24 C1 -0.1764, A1 C1 composition 9/2/18/15). I also checked all 128 published 4-decimal labels against S3 PMI values formatted to 4 dp: 128/128 agree.",
+          "Fig. 4: the crop of p. 6 confirms a yellow (Ertebolle) box at C5-F13. The S1 lookup shows its single bearing object is Kongemose, as the report says. The T03 tally of 453/457 counts the 2 within-precision matrix cells as unmatched, which is conservative.",
+          "The totals in the report are arithmetically consistent: the per-target values_compared add up to 3,321 and the matched values to 3,309.",
+          "Minor: in T07 the 'figure' field is also the lookup key, so 10 of its 50 matches are true by construction. In T16 the five 'identity' checks only test that each motif occurs in a plotted pair. Neither changes an outcome."
+        ]
+      },
+      "scope_completeness": {
+        "verdict": "PASS",
+        "findings": [
+          "All 18 locked targets T01-T18 appear in comparison.json with an outcome. Coverage is 14/18, and the 4 uncredited targets (T01, T03, T04, T05) stay in the denominator, as invariant 3 and coverage-rules require.",
+          "Display items on the page images: Figs 1-5 and Tables 1-3, plus the S3 supplement. Fig. 1 (photographs) is excluded with a valid reason. Every other item has a target. The named-value exclusions ('nearly half', period dates, interpretive claims) were put to the approver and accepted (plan-approval.json).",
+          "T04's motif-extent patches were declared CANNOT_COMPARE before execution, and T04 is counted against coverage rather than dropped.",
+          "No easy-only selection: the authors' full script ran, and every output it produces was compared, including the Table 1 mismatch."
+        ]
+      },
+      "confirmation_bias": {
+        "verdict": "CONCERN",
+        "findings": [
+          "T03 is classed MINOR_DISCREPANCY although the approved tolerance says 'Culture-exclusive box placement exact against the lookup' and reserves MINOR_DISCREPANCY for 'Differences caused only by unpublished GIMP styling'. A wrongly coloured box (C5-F13) and a missing box (B1-B2) are content differences, not styling. The executor did escalate. T03 is not credited, so coverage is unchanged.",
+          "T03: the matrix-m export precision was changed (run-04 to run-05) after a comparison against S3 had been run (log.md, 05:40). This changes capture only, and the result is still 2 cells within precision, but the change was made after the published values had been seen.",
+          "T05: PAPER_ERROR is well supported at tier 2 for four bigram cells. The frequency-1 and frequency-2 cells rest only on tier 3, which here is the reproduction's own output. The report also says in advance that a rejected PAPER_ERROR 'would most likely be MINOR_DISCREPANCY, and the verdict would stand'. That is optimistic: the plan's tolerance for T05 is 0, and the instrument reads deterministic differences as a bug. The data-version explanation is untested.",
+          "The overall SUCCESSFUL verdict is reasonable (nearly all values reproduced, conclusions confirmed) but provisional on the T05 ruling. The report says so."
+        ]
+      },
+      "methodological_soundness": {
+        "verdict": "CONCERN",
+        "findings": [
+          "Environment: rocker/r-ver:4.3.2, with the seven README pins built from CRAN archive tarballs at their exact versions (pin-attempts.csv, package-inventory.csv, session-info.txt). Unspecified dependencies come from the 2024-04-03 Posit snapshot. The README pin of R 4.3.2 was chosen over the paper's 4.2.2 and accepted by the approver. The correct data version (Zenodo 10801706 per AP-12) was used, and md5s match.",
+          "The authors' S2.R ran byte-identical, and the wrapper boundaries were respected (see provenance). Re-runs 01-04 fixed mechanics only. The authors' outputs (Bigrams/Trigrams/Quadrigrams.csv, PNGs, stdout.log) have the same hashes in every run, so the choice of run is not cherry-picked.",
+          "T02: the plan's 'Cross-check the PMI labels against the S3 sheets' is not done by compare.py, and the six saved PNG panels are cited but not compared. This is undeclared: method_as_planned is true. My own check shows the outcome is unaffected (128/128).",
+          "T12: the plan names 'the authors' bigrams table (S2 Part 3)'. compare.py reads the Part 8 export Bigrams.csv, which is filtered to observed_freq > 2. This is undeclared. The outcome is unaffected because the top three are at 44/44/28.",
+          "T15: the plan takes the maximum 'from the authors' bigram table and the captured Fig. 3b data'. compare.py uses only the Fig. 3b data. This is undeclared. My check of Bigrams.csv also gives a maximum of 5 (C4 C5).",
+          "T13: a declared substitution. token_freqs is indeed local to ngramfunction() (S2.R), so the aid's colSums(dfm(tokens(corpus))) plus the authors' global freqs is a reasonable stand-in. Both give the same top six, with no tie at rank 6 (49 vs 36). It still needs a human ruling."
+        ]
+      }
+    },
+    "concerns": [
+      {
+        "concern_id": "C1",
+        "dimension": "methodological_soundness",
+        "scope": "targets",
+        "targets": [
+          "T02"
+        ],
+        "summary": "T02's comparison leaves out two conditions of the approved comparison_method, and the departure is undeclared (method_as_planned is true). (1) 'Cross-check the PMI labels against the S3 sheets' is done by no line of compare.py. (2) 'compare the six saved panels' is narrowed to citing the PNG hashes, with no recorded comparison of them. The reviewer checked all 128 published 4-decimal labels against S3 PMI values formatted to 4 dp, and 128/128 agree, so the EXACT_MATCH outcome is unaffected. It is still a departure from the approved method.",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/compare.py",
+          "comparisons/comparison.json"
+        ]
+      },
+      {
+        "concern_id": "C2",
+        "dimension": "methodological_soundness",
+        "scope": "targets",
+        "targets": [
+          "T12"
+        ],
+        "summary": "T12's plan reads the identities and frequencies 'From the authors' bigrams table (S2 Part 3) sorted by observed frequency'. compare.py reads the Part 8 export Bigrams.csv instead. That file comes from the Part 5 recomputation and is filtered to observed_freq > 2, so the input is narrower and different. The departure is undeclared. The outcome is not affected, because the top three bigrams (44, 44, 28) are well above the filter and Table 1 shows no tie at 28.",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/compare.py",
+          "deposit/Herskind&Riede_S2.R"
+        ]
+      },
+      {
+        "concern_id": "C3",
+        "dimension": "methodological_soundness",
+        "scope": "targets",
+        "targets": [
+          "T15"
+        ],
+        "summary": "T15's plan takes the maximum frequency 'from the authors' bigram table and the captured Fig. 3b data'. compare.py uses only the Fig. 3b plot totals (counts of bearing objects from createResultTable) and never reads the bigram table for this target. The input is narrower, and the departure is undeclared. The reviewer checked Bigrams.csv: observed_freq for the ten culture-exclusive Fig. 3b bigrams also peaks at 5 (C4 C5), so the outcome is unaffected.",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/compare.py",
+          "outputs/run-05/files/deposit/Bigrams.csv"
+        ]
+      },
+      {
+        "concern_id": "C4",
+        "dimension": "methodological_soundness",
+        "scope": "targets",
+        "targets": [
+          "T13"
+        ],
+        "summary": "T13 departs from its approved input, and the executor declared it. The plan's 'captured token_freqs' is local to the authors' ngramfunction() and cannot be captured without editing the authors' code (confirmed in S2.R). The aid used colSums(dfm(tokens(corpus))) on the authors' corpus, cross-checked against the authors' global freqs. Both give the top six A1, C1, G1, A24, B10, H1, with no tie at rank 6, so the outcome is unaffected. The substitution was decided after the published values were transcribed but before any reproduced value existed. A human ruling is needed because the approved plan stands as written.",
+        "evidence": [
+          "comparisons/comparison.json",
+          "reproduction-plan.json",
+          "deposit/Herskind&Riede_S2.R",
+          "outputs/run-05/files/captured/aid-T13-unigram-top.csv"
+        ]
+      },
+      {
+        "concern_id": "C5",
+        "dimension": "confirmation_bias",
+        "scope": "targets",
+        "targets": [
+          "T03"
+        ],
+        "summary": "T03 is classed MINOR_DISCREPANCY, against the approved tolerance. The tolerance requires 'Culture-exclusive box placement exact against the lookup' and allows MINOR_DISCREPANCY only for 'Differences caused only by unpublished GIMP styling'. The two disagreeing cells are content differences, not styling: C5-F13 is boxed Ertebolle but its single bearing object is Kongemose (confirmed on the page image), and B1-B2 is Maglemose-exclusive but unboxed. Separately, the export precision of matrix m was changed between run-04 and run-05 after a comparison against S3 had been run. That changes capture only. T03 is not credited, and the executor escalated it, but the favourable class should not stand without a ruling (MINOR, MAJOR, or PAPER_ERROR on deposited S1).",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/comparison.json",
+          "comparisons/t03-boxes-vs-lookup.csv",
+          "log.md",
+          "/review/paper/vor.pdf"
+        ]
+      },
+      {
+        "concern_id": "C6",
+        "dimension": "confirmation_bias",
+        "scope": "targets",
+        "targets": [
+          "T05"
+        ],
+        "summary": "T05's PAPER_ERROR is sound at tier 2 for the four bigram cells at frequencies 8, 7, 4 and 3: the reviewer confirmed S3 has 5, 9, 31 and 60, matching the reproduction and not Table 1. The other four cells (bigram and trigram frequencies 1 and 2) rest only on tier 3, which here is the reproduction's own output. The report says in advance that a rejected PAPER_ERROR 'would most likely be MINOR_DISCREPANCY, and the verdict would stand', even though the plan's tolerance is 0 and the instrument reads deterministic differences as a bug. Its suggested cause (a different version-1 S1, with md5 and size taken from an 'evidence pack') cannot be verified from the attempt's artefacts. The ruling on T05 should be made without that presumption.",
+        "evidence": [
+          "comparisons/comparison-report.md",
+          "comparisons/comparison.json",
+          "comparisons/t05-table1.csv",
+          "deposit/Herskind&Riede_S3.xlsx",
+          "reproduction-plan.json"
+        ]
+      }
+    ],
+    "method_assessment": [
+      {
+        "target_id": "T01",
+        "conditions": [
+          {
+            "plan": "Bar panel: run the authors' code, extract the per-segment counts from the ggplot layer data",
+            "file": "run-analysis.R",
+            "script": "layer2 <- built2$data[[1]]",
+            "same": "yes"
+          },
+          {
+            "plan": "compare the category set, category order, and stacked composition visually with the published bars",
+            "file": "comparisons/compare.py",
+            "script": "ok = worst <= 1 and abs(int(p[\"total\"]) - total_rep) <= 1",
+            "same": "yes"
+          },
+          {
+            "plan": "Map panel: verification aid (ggplot2 point plot of S1 coordinates coloured by Chronology), compared visually for spatial distribution and colour assignment",
+            "file": "verification-aids.R",
+            "script": "map <- ggplot2::ggplot(s1_map, ggplot2::aes(x = lon, y = lat, colour = Chronology)) +",
+            "same": "yes"
+          },
+          {
+            "plan": "Both panels must pass for the target to count.",
+            "file": "comparisons/comparison-report.md",
+            "script": "Not credited: T01 and T03 (MINOR_DISCREPANCY), T04 (CANNOT_COMPARE,",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/compare.py",
+          "comparisons/t01-fig2-bars.csv",
+          "comparisons/comparison-report.md"
+        ]
+      },
+      {
+        "target_id": "T02",
+        "conditions": [
+          {
+            "plan": "Run the authors' code and compare the six saved panels plus the captured ggplot data with the published figure.",
+            "file": "comparisons/compare.py",
+            "script": "[cite(f\"files/deposit/{n}.png\") for n in (",
+            "same": "no"
+          },
+          {
+            "plan": "For all 128 bars, check identity, order, and 4-decimal PMI label exactly",
+            "file": "comparisons/compare.py",
+            "script": "label_ok = r.get(\"pmi_label\") == p[\"pmi_label\"]",
+            "same": "yes"
+          },
+          {
+            "plan": "total frequency exactly, and chronology composition",
+            "file": "comparisons/compare.py",
+            "script": "total_ok = r and int(r[\"total\"]) == int(p[\"total\"])",
+            "same": "yes"
+          },
+          {
+            "plan": "Cross-check the PMI labels against the S3 sheets.",
+            "file": null,
+            "script": null,
+            "same": "no"
+          }
+        ],
+        "as_planned": "no",
+        "aspects": [
+          "method"
+        ],
+        "departure": "The S3 cross-check of the PMI labels is not done by any line of compare.py. The six saved PNG panels are only cited by hash, never compared. Neither is declared (method_as_planned is true). The reviewer's own check found all 128 published labels agree with S3 at 4 dp.",
+        "outcome_affected": "no",
+        "after_published_value": "yes",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/compare.py",
+          "comparisons/comparison.json",
+          "log.md"
+        ]
+      },
+      {
+        "target_id": "T03",
+        "conditions": [
+          {
+            "plan": "Compare the matrix m (165 non-zero pair values) numerically with the S3 bigrams sheet",
+            "file": "comparisons/compare.py",
+            "script": "ok = key in s3_bi and agree15(v, s3_bi[key])",
+            "same": "yes"
+          },
+          {
+            "plan": "compare the 49-token axis order with the figure",
+            "file": "comparisons/compare.py",
+            "script": "axis_ok = [a.upper() for a in axis] == pub_axis",
+            "same": "yes"
+          },
+          {
+            "plan": "compare the colour pattern visually",
+            "file": "comparisons/comparison-report.md",
+            "script": "- **Scientific content:** colour pattern matches: I5-I13 the deepest red; the",
+            "same": "yes"
+          },
+          {
+            "plan": "Check the small culture-exclusive boxes with a verification aid (S1 lookup of the chronology of objects bearing each pair)",
+            "file": "comparisons/compare.py",
+            "script": "state = (\"agree\" if pub and excl and pub == excl else",
+            "same": "yes"
+          },
+          {
+            "plan": "Large boxes are checked visually, since their PMI threshold is unpublished.",
+            "file": "comparisons/comparison-report.md",
+            "script": "large boxes (I5-I13; C4 C5 C12 C13 D7; D33-H1; B10-F38; A14-A24) mark pairs",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "no",
+        "aspects": [
+          "classification"
+        ],
+        "departure": "The comparison follows the plan, but the class does not. The tolerance requires exact box placement against the lookup and allows MINOR_DISCREPANCY only for GIMP styling. Two content mismatches (C5-F13 coloured wrongly, B1-B2 unboxed) were still classed MINOR_DISCREPANCY. Separately, the matrix-m export precision was changed from 15 to 17 digits after a run-04 comparison against S3 (capture only).",
+        "outcome_affected": "unknown",
+        "after_published_value": "yes",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/comparison.json",
+          "comparisons/t03-boxes-vs-lookup.csv",
+          "log.md"
+        ]
+      },
+      {
+        "target_id": "T04",
+        "conditions": [
+          {
+            "plan": "Verification aid: S1 lookup of coordinates and cluster-motif presence for the 10 Table 3 objects",
+            "file": "verification-aids.R",
+            "script": "t04$cluster_motifs <- sapply(seq_len(nrow(t04)), function(i) {",
+            "same": "yes"
+          },
+          {
+            "plan": "plotted with ggplot2 and compared visually for relative positions, numbering, and pie composition",
+            "file": "comparisons/compare.py",
+            "script": "ok = set(p[\"pie_motifs\"].split()) == set(r[\"cluster_motifs\"].split())",
+            "same": "yes"
+          },
+          {
+            "plan": "The motif-extent patches have no code or stated method.",
+            "file": "comparisons/comparison-report.md",
+            "script": "- **Scientific content:** motif-extent patches cannot be compared (no code,",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t04-fig5.csv",
+          "comparisons/comparison.json"
+        ]
+      },
+      {
+        "target_id": "T05",
+        "conditions": [
+          {
+            "plan": "Run the authors' code and compare the captured table(freqs), table(bigramfreqs), table(trigramfreqs), table(quadrigramfreqs), and length() outputs cell by cell with the published table.",
+            "file": "comparisons/compare.py",
+            "script": "n_ok = got == int(p[\"n\"])",
+            "same": "yes"
+          },
+          {
+            "plan": "and length() outputs cell by cell with the published table.",
+            "file": "comparisons/compare.py",
+            "script": "ok = tot_rep.get(level) == n",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t05-table1.csv",
+          "outputs/run-05/stdout.log"
+        ]
+      },
+      {
+        "target_id": "T06",
+        "conditions": [
+          {
+            "plan": "Run the authors' code, capture the three summary() prints and the full-precision PMI vectors",
+            "file": "run-analysis.R",
+            "script": "unclass(summary(get_g(obj)$PMI))",
+            "same": "yes"
+          },
+          {
+            "plan": "compare all 18 values at 2 decimal places",
+            "file": "comparisons/compare.py",
+            "script": "ok = Decimal(r2) == Decimal(p[col])",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t06-table2.csv"
+        ]
+      },
+      {
+        "target_id": "T07",
+        "conditions": [
+          {
+            "plan": "Verification aid: read-only lookup of each row in S1, identified by Płonka figure number and site",
+            "file": "verification-aids.R",
+            "script": "rows <- s1[as.character(s1$Figure) == table3_figures[i], ]",
+            "same": "yes"
+          },
+          {
+            "plan": "comparing Region, Artefact type, the Motifs list as a set, and Figure.",
+            "file": "comparisons/compare.py",
+            "script": "\"motifs\": set(p[\"motifs\"].split()) == set((r[\"motifs\"] or \"\").split()),",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t07-table3.csv"
+        ]
+      },
+      {
+        "target_id": "T08",
+        "conditions": [
+          {
+            "plan": "Run the authors' code and compare Bigrams.csv, Trigrams.csv, and Quadrigrams.csv with the S3 sheets, keyed by motif tuple, cell by cell.",
+            "file": "comparisons/compare.py",
+            "script": "rep_by_key = {tuple(r[c] for c in cols[:n]): r for r in rep}",
+            "same": "yes"
+          },
+          {
+            "plan": "Also check the row sets and row order.",
+            "file": "comparisons/compare.py",
+            "script": "order_same[sheet] = s3_keys == [tuple(r[c] for c in cols[:n]) for r in rep]",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t08-s3-cells.csv"
+        ]
+      },
+      {
+        "target_id": "T09",
+        "conditions": [
+          {
+            "plan": "Verification aid: count of S1 Data rows with an object number",
+            "file": "comparisons/compare.py",
+            "script": "nv(\"T09\", \"objects (S1 rows with a number)\", 483, t09[\"S1 Data rows with an object number\"],",
+            "same": "yes"
+          },
+          {
+            "plan": "plus length of the authors' corpus object",
+            "file": "verification-aids.R",
+            "script": "value = c(nrow(s1), quanteda::ndoc(authors$corpus), authors$data_nrow, authors$t)),",
+            "same": "yes"
+          },
+          {
+            "plan": "The code's t = 482, which excludes one empty string, is recorded as context and is not a discrepancy for this target.",
+            "file": "comparisons/comparison.json",
+            "script": "The code's t = 482 (one empty motif string) is context, as planned.",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "outputs/run-05/files/captured/aid-T09-object-count.csv"
+        ]
+      },
+      {
+        "target_id": "T10",
+        "conditions": [
+          {
+            "plan": "Verification aid: maximum of quanteda::ntoken() over the authors' tokens of the corpus",
+            "file": "verification-aids.R",
+            "script": "nt <- quanteda::ntoken(authors$toks)",
+            "same": "yes"
+          },
+          {
+            "plan": "k is checked by inspecting the code (k <- 0:13).",
+            "file": "comparisons/compare.py",
+            "script": "nv(\"T10\", \"k\", 13, t10[\"authors' k (max)\"], \"aid-T10 (authors' k <- 0:13)\")",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "outputs/run-05/files/captured/aid-T10-max-motifs.csv"
+        ]
+      },
+      {
+        "target_id": "T11",
+        "conditions": [
+          {
+            "plan": "From the authors' bigram frequency table output: the number of bigrams with frequency 44 and their frequency.",
+            "file": "comparisons/compare.py",
+            "script": "nv(\"T11\", \"combinations occurring 44 times\", 2, tab1.get((\"bigrams\", 44)), \"table(bigramfreqs)\")",
+            "same": "yes"
+          },
+          {
+            "plan": "The percentage is 44 divided by the paper's printed 483, an arithmetic check on printed inputs.",
+            "file": "comparisons/compare.py",
+            "script": "pct = Decimal(44 * 100) / Decimal(483)",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t09-t18-named-values.csv"
+        ]
+      },
+      {
+        "target_id": "T12",
+        "conditions": [
+          {
+            "plan": "From the authors' bigrams table (S2 Part 3)",
+            "file": "comparisons/compare.py",
+            "script": "bi = read_csv(OUT / \"files/deposit/Bigrams.csv\")",
+            "same": "no"
+          },
+          {
+            "plan": "sorted by observed frequency.",
+            "file": "comparisons/compare.py",
+            "script": "bi_sorted = sorted(bi, key=lambda r: -int(r[\"observed_freq\"]))",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "no",
+        "aspects": [
+          "inputs"
+        ],
+        "departure": "The input is the Part 8 export Bigrams.csv, which is filtered to observed_freq > 2 and comes from the Part 5 recomputation, not the Part 3 bigrams table the plan names. The departure is undeclared. The top three (44, 44, 28) are unaffected by the filter.",
+        "outcome_affected": "no",
+        "after_published_value": "yes",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/compare.py",
+          "deposit/Herskind&Riede_S2.R"
+        ]
+      },
+      {
+        "target_id": "T13",
+        "conditions": [
+          {
+            "plan": "Compare the six named motifs with the six highest unigram frequencies in the authors' captured token_freqs (set comparison; the paper claims no order).",
+            "file": "verification-aids.R",
+            "script": "tf <- Matrix::colSums(quanteda::dfm(quanteda::tokens(authors$corpus)))",
+            "same": "no"
+          }
+        ],
+        "as_planned": "no",
+        "aspects": [
+          "inputs"
+        ],
+        "departure": "Declared. token_freqs is local to ngramfunction() and cannot be captured without editing the authors' code. The aid recomputes it with the same quanteda calls on the authors' corpus and cross-checks it against the authors' global freqs. Both give the same top six, with no tie at rank 6.",
+        "outcome_affected": "no",
+        "after_published_value": "yes",
+        "evidence": [
+          "comparisons/comparison.json",
+          "verification-aids.R",
+          "outputs/run-05/files/captured/aid-T13-unigram-top.csv",
+          "log.md"
+        ]
+      },
+      {
+        "target_id": "T14",
+        "conditions": [
+          {
+            "plan": "From the chronology composition of the Fig. 3b bars, taken from the authors' createResultTable output captured in the ggplot data",
+            "file": "comparisons/compare.py",
+            "script": "fig3b = [r for r in read_csv(OUT / \"files/captured/fig3-reproduced.csv\") if r[\"panel\"] == \"b\"]",
+            "same": "yes"
+          },
+          {
+            "plan": "cross-checked by an S1 lookup aid",
+            "file": "comparisons/compare.py",
+            "script": "agree_sources = all(plot_excl[k] == aid_excl.get(k, \"\") for k in plot_excl)",
+            "same": "yes"
+          },
+          {
+            "plan": "count the bigrams whose bearing objects are all Maglemose, all Kongemose, and all Ertebølle, and check the listed identities.",
+            "file": "comparisons/compare.py",
+            "script": "for listed in [\"I5 I13\", \"C5 D7\", \"C4 C12\", \"C12 C13\", \"C4 C5\", \"I1 I13\", \"C5 C13\", \"I1 I5\"]:",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t09-t18-named-values.csv"
+        ]
+      },
+      {
+        "target_id": "T15",
+        "conditions": [
+          {
+            "plan": "Maximum total frequency among the culture-exclusive Fig. 3b bigrams",
+            "file": "comparisons/compare.py",
+            "script": "max(int(r[\"total\"]) for r in culture_specific), \"Fig. 3b plot data\")",
+            "same": "yes"
+          },
+          {
+            "plan": "from the authors' bigram table and the captured Fig. 3b data.",
+            "file": "comparisons/compare.py",
+            "script": "max(int(r[\"total\"]) for r in culture_specific), \"Fig. 3b plot data\")",
+            "same": "no"
+          }
+        ],
+        "as_planned": "no",
+        "aspects": [
+          "inputs"
+        ],
+        "departure": "Only the captured Fig. 3b data is used. The authors' bigram table, which the plan also names, is not read for this target. The departure is undeclared. The reviewer's check of Bigrams.csv gives the same maximum, 5 (C4 C5).",
+        "outcome_affected": "no",
+        "after_published_value": "yes",
+        "evidence": [
+          "reproduction-plan.json",
+          "comparisons/compare.py",
+          "outputs/run-05/files/deposit/Bigrams.csv"
+        ]
+      },
+      {
+        "target_id": "T16",
+        "conditions": [
+          {
+            "plan": "Pair PMI values among the five motifs (observed frequency of 3 or more) come from the authors' bigram output.",
+            "file": "verification-aids.R",
+            "script": "bf <- authors$bigrams_final                     # observed_freq > 2, as Fig. 4",
+            "same": "yes"
+          },
+          {
+            "plan": "A verification aid looks up in S1 the chronology of objects bearing each pair, to test Ertebølle exclusivity.",
+            "file": "verification-aids.R",
+            "script": "chron_summary(bearing(c(a, b))))",
+            "same": "yes"
+          },
+          {
+            "plan": "'High PMI' has no published threshold and is judged against the Fig. 4 colour pattern.",
+            "file": "comparisons/comparison.json",
+            "script": "appearing among the darkest cells of Fig. 4 (visual)",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t16-cluster-pairs.csv"
+        ]
+      },
+      {
+        "target_id": "T17",
+        "conditions": [
+          {
+            "plan": "Verification aid: S1 lookup of objects bearing at least two of the five cluster motifs.",
+            "file": "verification-aids.R",
+            "script": "t17 <- s1[n_cluster >= 2, ]",
+            "same": "yes"
+          },
+          {
+            "plan": "This selection rule is inferred from Table 3, so under ruling Q5 it is credited only if it reproduces the printed 10 and the Table 3 object set.",
+            "file": "comparisons/compare.py",
+            "script": "\"identical_sets\": pub_set == t17_set}])",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t17-cluster-objects-vs-table3.csv"
+        ]
+      },
+      {
+        "target_id": "T18",
+        "conditions": [
+          {
+            "plan": "Verification aid: S1 lookup of Artefact type and Material for the ten Table 3 objects.",
+            "file": "comparisons/compare.py",
+            "script": "types = [f\"{look[i]['material']} {look[i]['artefact_type']}\" for i in range(1, 11)]",
+            "same": "yes"
+          }
+        ],
+        "as_planned": "yes",
+        "aspects": [],
+        "departure": null,
+        "outcome_affected": "no",
+        "after_published_value": "no",
+        "evidence": [
+          "comparisons/t18-artefact-types.csv"
+        ]
+      }
+    ],
+    "overall": "QUALIFIED",
+    "verdict_challenge": {
+      "executor_verdict": "SUCCESSFUL",
+      "reviewer_supports_verdict": true,
+      "rationale": "The authors' byte-identical script ran in a sealed, network-less container. Every value it produces was reproduced exactly or within S3 storage precision: Fig. 3 (128 bars), Table 2 (18), S3 (2329 cells) and the Fig. 4 matrix. I checked the key values independently. The paper's conclusions (no overt semiotic structure; an Ertebolle-exclusive C4/C5/C12/C13/D7 cluster on ten antler objects) are confirmed. SUCCESSFUL ('nearly all values reproduced; conclusions confirmed') is defensible. It is provisional, though, on the human ruling on the T05 PAPER_ERROR. That ruling is strong at tier 2 for four cells but tier 3 only for the other four. T03's MINOR_DISCREPANCY class goes further than the approved tolerance allows. Four targets (T02, T12, T13, T15) carry method departures that do not change their outcomes, and three of them are undeclared. Hence QUALIFIED, not CONFIRMED."
+    },
+    "spot_checks": [
+      {
+        "check": "Run-05 outputs match the sealed record",
+        "method": "sha256 of all 52 files under outputs/run-05 against lane-records/run-05/outputs.json",
+        "result": "52/52 match; stdout.log and the authors' CSV/PNG outputs are identical across runs 01-05"
+      },
+      {
+        "check": "Published values transcribed before the first run",
+        "method": "sha256 of the 13 published-values files compared with lane-records/run-01/pre.json (taken 05:37:27)",
+        "result": "All 13 unchanged since before run-01"
+      },
+      {
+        "check": "Hook binding",
+        "method": "sha256 of /review/runtime/hook.R, r-shim.sh and littler-shim.sh against lane_files in each run.json",
+        "result": "hook.R 653914a6... matches in runs 01-05; the shims match"
+      },
+      {
+        "check": "Evaluator record",
+        "method": "Parsed lane-records/run-05/events.log (STMT/EVAL/RUNCTX/HOOKERR)",
+        "result": "133 statements: 132 ok, 1 tolerated (statement 8, line 27 font_import); no HOOKERR; RUNCTX shows no pre-defined global functions"
+      },
+      {
+        "check": "107 run-time texts",
+        "method": "Rebuilt the filter strings from the 107 unique skipgrams in captured/fig3-reproduced.csv using the authors' paste() rule; set compared with the gate obligation",
+        "result": "Identical sets (107 = 107)"
+      },
+      {
+        "check": "T05 PAPER_ERROR tier-2 evidence",
+        "method": "openpyxl count of observed frequencies in the S3 bigrams and trigrams sheets",
+        "result": "Bigrams 5@8, 9@7, 31@4, 60@3 (reproduction, not Table 1); trigram classes at 3 or more equal Table 1"
+      },
+      {
+        "check": "Table 1 transcription",
+        "method": "published-values/table1-published.csv compared with the Table 1 image (p. 4)",
+        "result": "All cells agree"
+      },
+      {
+        "check": "Table 2 recomputation",
+        "method": "Type-7 quantiles/mean/min/max of PMI in captured/*_ksngram_subset.csv",
+        "result": "Equal to the reported values; all 18 round to the p. 6 values"
+      },
+      {
+        "check": "S3 against Bigrams.csv and PMI formula",
+        "method": "Cell comparison; ln(obs/(a*b/482)) on sample rows",
+        "result": "Maximum absolute difference 0; the formula reproduces S3 (natural log, t = 482)"
+      },
+      {
+        "check": "Fig. 3 labels against S3 (the plan's omitted cross-check)",
+        "method": "Each of the 128 published labels compared with the S3 PMI formatted to 4 dp",
+        "result": "128/128 agree"
+      },
+      {
+        "check": "Fig. 3a and Fig. 4 transcription",
+        "method": "Viewed crops of p. 5 panel a and the p. 6 heatmap",
+        "result": "Labels and composition as transcribed (e.g. A24 C1 -0.1764); the C5-F13 cell has a yellow box, as reported"
+      },
+      {
+        "check": "T15 from the bigram table",
+        "method": "observed_freq in Bigrams.csv for the ten culture-exclusive Fig. 3b bigrams",
+        "result": "Maximum 5 (C4 C5), the same as the plot-data result"
+      },
+      {
+        "check": "Fig. 2 visual",
+        "method": "Viewed artefact_type_chronology.png and aid-T01-map.png against p. 3; summed fig2-layer-data counts",
+        "result": "Bars match in order and composition; the map pattern matches; the bar counts total 483"
+      }
+    ],
+    "recommendations": [
+      "Rule the T05 PAPER_ERROR on its evidence: tier 2 (S3) for bigram classes 8/7/4/3, tier 3 only for classes 1/2. Disregard the report's presumption that a rejection would leave T05 MINOR_DISCREPANCY with the verdict unchanged.",
+      "Rule T03's class against the plan's tolerance: content mismatches in box placement are not 'GIMP styling'. Choose MINOR, MAJOR, or PAPER_ERROR on deposited S1.",
+      "Record the T02, T12 and T15 departures as undeclared method deviations. The outcomes are unaffected (the reviewer verified them), but method_as_planned should read false for these targets.",
+      "Rule on the declared T13 substitution. It looks justified, since token_freqs is local to ngramfunction().",
+      "Keep the run-04 to run-05 export-precision change on record as a capture change made after a comparison against S3.",
+      "Either add the 'evidence pack' version-1 md5/size record to the attempt or remove the claim from the report."
+    ],
+    "escalate_reason": null
   }
 }
