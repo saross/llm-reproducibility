@@ -2,7 +2,7 @@
 title: "llm-reproducibility — Continuity (Living Doc)"
 tags: [infrastructure, coding-practices]
 created: 2026-06-07
-updated: 2026-12-16
+updated: 2026-12-31
 status: active
 ---
 
@@ -32,7 +32,71 @@ merged here as PR #1).
 
 ## Repo state (2026-10-09, session be70c3be, Shawn's rulings) — START HERE
 
-- **⏩ NEXT SESSION: back to the project, at gate 1.3.2 (2026-12-16
+- **⏩ NEXT SESSION: the research, and the infrastructure that it waits on
+  (2026-12-31, from the personal-assistant session `codex-infra`).** Shawn:
+  "we need to both continue the research and finish related infra fixes".
+  That session built the boxed reviewer and ran the reviewer-only pilot. It
+  looked at the infrastructure alone: **nothing below this block is
+  replaced,** and the state of the research is as the older blocks give it.
+
+  **The research, carried from the older blocks and not checked again:**
+  - [ ] **The registration's §8 regression gate:** the re-runs of the pilot
+    papers (dye, key, crema, marwick; herskind's attempt 02 is the
+    baseline), against the frozen correction ledger. The list is "Work the
+    rulings created", in the 2026-10-06 section. It waits on gate 1.3.2,
+    and so on the lineage fix.
+  - [ ] **Before census scoring:** the 0-only platform-row rules (D-2), the
+    amendment on the census curation procedure (D-4), and a usage source
+    for cost tracking. Same section.
+  - [ ] **Amendment 4:** its running list is in
+    `studies/open-science-compliance/prereg/erratum-log.md`, "Queued
+    amendment 4 scope". Two reviews for each paper (below) would join it.
+  - [ ] **Start by checking which of these is still open,** and let Shawn
+    choose how to divide the time between them and the infrastructure.
+
+  **Done since 2026-12-16,** all merged by Shawn's word: #17 (an
+  independent re-review), #20 (the boxed reviewer, reviewer v1.5, lane
+  1.10), #21 (the pilot's record), and #22 (lane 1.11: the run audit asks
+  about every credited target whose plan says that its rule was inferred).
+  The pilot's results:
+  `studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/results-2026-12-31.md`.
+  Known weaknesses: `wiki/planning/boxed-reviewer-known-limits.md`. The
+  open items about #17 and the pilot in the older blocks below are done.
+
+  **The infrastructure, in order:**
+  - [ ] **1. The lineage fix** ("The long-term planner fix", below): a plan
+    names the source of each input that an inferred rule uses, and the lane
+    works out the credit. Astra's conditions of 2026-11-20 stand; branch +
+    PR. It comes before any new plan, and attempt 05 stays on hold until
+    its re-plan.
+  - [ ] **2. Two decisions for Shawn before that re-plan:** the blinded
+    references in the planner's definition (below), and the wording of the
+    verdict rules without the pilot papers as examples for the planner and
+    the executor (he said yes to trimming them on 2026-12-26; it changes
+    two governed definitions, so it is its own piece of work).
+  - [ ] **3. Two independent reviews for each paper** (Shawn, 2026-12-31:
+    yes in principle; whatever either review raises goes to him; built
+    after the lineage fix). Why: the same reviewer read the same files
+    twice, missed T17's wrong credit once, and caught it once. A full run
+    already ends with one review; the lane cannot yet use a second, since
+    it replaces the first and every ruling lapses. Test it with the
+    registration's §8 regression gate. It needs an OSF amendment before any
+    study paper is run. The proposal is in Shawn's private notes
+    (personal-assistant, `two-reviews-proposal.md`).
+    **For Shawn, before any study paper:** the review that ends a full run
+    comes from `adversarial-reviewer`, which is not boxed (limit C3), and
+    none of December's reviews used it. Either box it too, or test it
+    first. The regression re-runs end with it anyway, so they can test it
+    at no extra cost.
+  - [ ] **4. Attempt 04's rulings do not mention** the departures in T02 and
+    T15 that the pilot found. Its credit would not change. For Shawn.
+
+  **Before the next real run of the boxed reviewer, rehearse it:** Claude
+  Code updates itself again since 2026-12-31, and the audit depends on how
+  it keeps its records. No reviewer run, push, or merge without Shawn's
+  yes.
+
+- **⏩ Earlier: back to the project, at gate 1.3.2 (2026-12-16
   handoff, session ed45c5ae; block first written at the 2026-11-20
   handoff, session e765dd2a).** The talk is done. Shawn, 2026-12-16:
   "when we return next time, we'll go back to working on the actual
@@ -76,7 +140,7 @@ merged here as PR #1).
       yet), and re-running F-UJI's research-software metrics with a
       GitHub token. Three F-UJI images (about 2.5 GB) stay in zbook's
       Docker for that; the removal command is in the review guide.
-  - [ ] **PR #17, Astra's review (deferred, Shawn 2026-11-20).**
+  - [x] 2026-12-23 (merged) **PR #17, Astra's review (deferred, Shawn 2026-11-20).**
     https://github.com/saross/llm-reproducibility/pull/17, branch
     `fix/review-only-independence`, head `003a8e0` (lane v1.9: the
     re-review's independence, the gate-ordering guard, and the pre-launch
@@ -120,8 +184,8 @@ merged here as PR #1).
       subtests as well. A second
       checkout needs a `venv` link, since two tests call
       `venv/bin/python`.
-  - [ ] **Then the reviewer-only pilot**, from a fresh session after the
-    merge: the launch checklist in
+  - [x] 2026-12-31 (run, ruled, and merged as #21) **Then the reviewer-only
+    pilot**, from a fresh session after the merge: the launch checklist in
     `studies/open-science-compliance/outputs/validation/gate-1-3-2-reviewer-pilot/api-gate-brief.md`,
     a pre-run review, and the API gate ($3.50 to $5.50). Attempt 04's
     image is on zbook (loaded 2026-12-16, its ID checked against
@@ -3182,6 +3246,21 @@ February). Low priority; logged from llm-observations 2026-07-06.
   B as its own migration commit).
 
 ## Session log
+
+### 2026-12-23 to 12-31 (from personal-assistant, workstream codex-infra) — the boxed reviewer, and the reviewer-only pilot
+
+Written from there on 2026-12-31. The detailed log is in that repository.
+
+- **The boxed reviewer (#20):** the reviewer of a review-only run can open
+  only the files sealed for it, and the audit checks what it was given.
+  Reviewer v1.5 quotes each condition of the plan beside the line that
+  carries it out. Tried first on copies with planted faults.
+- **The pilot (#21):** attempt 04's labelled copy, clean, 28 rulings by
+  Shawn, 13 of 18 targets, SUCCESSFUL, as the original.
+- **What it missed:** T17's credit, which October's review had caught. The
+  lane now asks about such targets itself (#22), and a repeat of the same
+  review caught it. Hence two reviews for each paper, in principle.
+- **Tests:** 1,214 pass on amd2, and one is skipped.
 
 ### 2026-12-16 (session ed45c5ae) — lane images loaded on zbook; the NEESF-ISAP talk built and closed
 
